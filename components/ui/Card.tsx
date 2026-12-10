@@ -12,6 +12,8 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   key?: React.Key | null | undefined;
   id?: string;
   borderBeam?: boolean;
+  /** Superfície intercalada ENFapp: 'raised' (#12191d), 'elevated' (#172227) ou 'accent' (destaque atmosférico esmeralda) */
+  tone?: "raised" | "elevated" | "accent";
 }
 
 export const Card = ({
@@ -23,32 +25,42 @@ export const Card = ({
   onClick,
   id,
   borderBeam = false,
+  tone = "raised",
   ...rest
 }: CardProps) => {
+  const toneClass =
+    tone === "elevated"
+      ? "gm-card--elevated gm-surface-alt"
+      : tone === "accent"
+        ? "gm-card--accent gm-surface-accent"
+        : "";
+
   return (
     <div
       id={id}
       className={cn(
-        "forge-spec relative overflow-hidden transition-all",
-        onClick && "cursor-pointer active:scale-[0.99] transition-transform duration-150",
+        "gm-card relative overflow-hidden transition-all",
+        toneClass,
+        onClick && "cursor-pointer active:scale-[0.985] transition-transform duration-150",
         className
       )}
       onClick={onClick}
       style={style}
       {...rest}
     >
-      {/* Feixe de Luz BorderBeam se habilitado */}
-      {borderBeam && <BorderBeam duration={6} borderWidth={1.2} color="#f65a1a" />}
+      {borderBeam && (
+        <BorderBeam duration={6} borderWidth={1.1} color="var(--gm-primary, #FE540B)" />
+      )}
 
       {(title || right) && (
-        <div className="forge-spec__bar">
+        <div className="forge-spec__bar flex items-center justify-between gap-3">
           <div className="forge-spec__title min-w-0 truncate">
-            {title ? <h3 className="truncate">{title}</h3> : null}
+            {title ? <h3 className="truncate font-semibold text-white">{title}</h3> : null}
           </div>
           {right ? <div className="ml-auto shrink-0">{right}</div> : null}
         </div>
       )}
-      <div className="relative z-10 w-full p-4 sm:p-5">
+      <div className="relative z-10 w-full p-5 sm:p-6">
         {children}
       </div>
     </div>

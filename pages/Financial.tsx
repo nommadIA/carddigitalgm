@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { Card } from "../components/ui/Card";
-import { Grid } from "../components/ui/Grid";
 import ChartBox from "../components/ui/ChartBox";
 import { Page } from "../components/ui/Page";
 import { CURRENCY_FORMATTER } from "../constants";
@@ -9,7 +7,6 @@ import SafeResponsive from "../components/ui/SafeResponsive";
 import { pushToast } from "../store/toast";
 import { FileText, Save, History, X, Download, Trash2, ChevronLeft, ChevronRight, Calendar, Share2, Copy, Mail, TrendingUp, TrendingDown, Wallet, BarChart3 } from "lucide-react";
 import { WhatsAppIcon } from "../components/ui/WhatsAppIcon";
-import { SectionDivider } from "../components/ui/SectionDivider";
 import { AnimatedNumber } from "../components/ui/AnimatedNumber";
 import { useAuth } from "../store/AuthContext";
 import { generateFinanceReportPdf } from "../services/pdfService";
@@ -24,18 +21,28 @@ import {
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
+import { TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
 
 const cardBase =
-  "relative rounded-xl border border-[#26262A] bg-[#131315] text-[#F2F2F3] shadow-sm overflow-hidden transition-all";
+  "gm-bg-glass-card relative rounded-[24px] border border-white/[0.08] bg-[#131419] text-[#F5F5F7] shadow-[0_12px_30px_rgba(0,0,0,0.28)] overflow-hidden transition-all";
 
 const listBtnClass = (tone: "neutral" | "green" | "red" | "orange" = "neutral") => {
   const base =
-    "w-10 h-10 flex items-center justify-center shrink-0 rounded-md transition-all duration-150 border border-[#26262A] bg-[#131315] hover:bg-[#1B1B1E] cursor-pointer active:scale-95";
-  if (tone === "orange") return `${base} text-[var(--gm-primary,#FE540B)] hover:border-[var(--gm-primary,#FE540B)] hover:text-[var(--gm-accent,#FF7A38)]`;
-  if (tone === "green") return `${base} text-emerald-400 hover:border-emerald-500 hover:text-emerald-300`;
-  if (tone === "red") return `${base} text-red-400 hover:border-red-500 hover:text-red-300`;
-  return `${base} text-[#8B8B92] hover:border-[#F2F2F3]/40 hover:text-[#F2F2F3]`;
+    "w-10 h-10 flex items-center justify-center shrink-0 rounded-[12px] transition-all duration-150 border border-white/[0.08] bg-[#16171E] hover:bg-[#1E2029] cursor-pointer active:scale-95";
+  if (tone === "orange")
+    return `${base} text-[var(--gm-primary,#FE540B)] hover:border-[var(--gm-primary,#FE540B)]/55 hover:text-[var(--gm-accent,#FF7A38)]`;
+  if (tone === "green")
+    return `${base} text-emerald-400 hover:border-emerald-500/55 hover:text-emerald-300`;
+  if (tone === "red")
+    return `${base} text-rose-400 hover:border-rose-500/55 hover:text-rose-300`;
+  return `${base} text-[#A1A1AA] hover:border-white/25 hover:text-white`;
 };
+
+function formatAxisCurrency(val: number) {
+  if (!Number.isFinite(val)) return "R$ 0";
+  if (val < 0) return `-R$ ${Math.abs(val)}`;
+  return `R$ ${val}`;
+}
 
 // Recharts
 import {
@@ -93,6 +100,28 @@ export default function Financial() {
   const [historyReports, setHistoryReports] = useState<FinanceReport[]>([]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [shareData, setShareData] = useState<{ title: string; message: string } | null>(null);
+  const [isLightMode, setIsLightMode] = useState<boolean>(() => {
+    if (typeof document !== "undefined") {
+      return document.documentElement.classList.contains("light") || document.documentElement.getAttribute("data-theme") === "light";
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    const syncMode = () => {
+      setIsLightMode(
+        document.documentElement.classList.contains("light") ||
+          document.documentElement.getAttribute("data-theme") === "light"
+      );
+    };
+    window.addEventListener("gm_color_mode_changed", syncMode);
+    const observer = new MutationObserver(syncMode);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    return () => {
+      window.removeEventListener("gm_color_mode_changed", syncMode);
+      observer.disconnect();
+    };
+  }, []);
 
   function normalizeStatus(v?: string | null) {
     if (!v) return "AGUARDANDO";
@@ -191,8 +220,16 @@ export default function Financial() {
       out.push({ day: day.slice(5), entradas: v.entradas, saidas: v.saidas, saldoDia, acumulado });
     }
 
-    // 3. Sort Transactions (Receitas first, then Despesas, then by Date)
-    allTrans.sort((a, b) => {
+    // 3. Deduplicate & Sort Transactions (Receitas first, then Despesas, then by Date)
+    const seenTrans = new Set<string>();
+    const uniqueTrans = allTrans.filter((t) => {
+      const k = `${t.type}-${t.id}`;
+      if (seenTrans.has(k)) return false;
+      seenTrans.add(k);
+      return true;
+    });
+
+    uniqueTrans.sort((a, b) => {
       if (a.type !== b.type) {
         return a.type === "receita" ? -1 : 1;
       }
@@ -200,7 +237,7 @@ export default function Financial() {
     });
 
     setRows(out);
-    setTransactions(allTrans);
+    setTransactions(uniqueTrans);
     setLoading(false);
   };
 
@@ -359,7 +396,15 @@ export default function Financial() {
     setHistoryLoading(true);
     try {
       const data = await listFinanceReports(tenantId, "active");
-      setHistoryReports(data);
+      const seenRep = new Set<string>();
+      const uniqueReps = (data || []).filter((r: any) => {
+        if (!r?.id) return false;
+        const k = String(r.id);
+        if (seenRep.has(k)) return false;
+        seenRep.add(k);
+        return true;
+      });
+      setHistoryReports(uniqueReps);
     } catch (e) {
       console.error(e);
       pushToast({ type: "error", title: "Erro", message: "Não foi possível carregar o histórico." });
@@ -421,394 +466,706 @@ export default function Financial() {
     );
   }
 
+  const monthLabel = selectedDate.toLocaleString("pt-BR", { month: "long", year: "numeric" });
+  const receitasList = useMemo(() => transactions.filter((t) => t.type === "receita"), [transactions]);
+  const despesasList = useMemo(() => transactions.filter((t) => t.type === "despesa"), [transactions]);
+
+  const chartGridColor = isLightMode ? "rgba(15, 23, 42, 0.09)" : "rgba(255, 255, 255, 0.08)";
+  const chartAxisColor = isLightMode ? "#64748B" : "#A1A1AA";
+  const chartCursorFill = isLightMode ? "rgba(15, 23, 42, 0.04)" : "rgba(255, 255, 255, 0.04)";
+  const chartTooltipStyle: React.CSSProperties = {
+    backgroundColor: isLightMode ? "#FFFFFF" : "#111216",
+    border: isLightMode ? "1px solid rgba(15, 23, 42, 0.12)" : "1px solid rgba(255, 255, 255, 0.12)",
+    borderRadius: "14px",
+    color: isLightMode ? "#0F172A" : "#F5F5F7",
+    fontSize: 12,
+    fontWeight: 600,
+    boxShadow: "none",
+  };
+
   return (
-    <Page
-      title="Relatórios Financeiros"
-      actions={
-        <div className="flex flex-col md:flex-row gap-2.5 w-full md:w-auto items-stretch md:items-center justify-center md:justify-end">
-          <div className="flex items-center rounded-[6px] p-1 w-full md:w-auto justify-between md:justify-start h-10 border border-[#26262A] bg-[#131315]">
-            <button 
+    <Page>
+      <div className="w-full space-y-6 pb-8 sm:pb-12">
+        {/* HERO BANNER FINANCEIRO (PADRONIZADO NO MESMO TAMANHO DO DASHBOARD NO MOBILE) */}
+        <section className="gm-enf-hero gm-page-hero relative overflow-hidden">
+          <TopBannerBackground slotId="hero_financial" />
+          <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-5 w-full">
+            <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+              <div className="gm-hero-icon-box w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0">
+                <Wallet size={24} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+              </div>
+              <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
+                <h1 className="truncate max-w-full">
+                  Relatórios Financeiros
+                </h1>
+                <span className="gm-hero-kicker leading-tight mt-0.5">
+                  Gestão Financeira
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2">
+                  <span className="gm-hero-badge-dark inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-extrabold capitalize leading-snug">
+                    {monthLabel}
+                  </span>
+                  <span className="gm-hero-badge-glass inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold tabular-nums leading-snug">
+                    {transactions.length} {transactions.length === 1 ? "registro" : "registros"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Controles de Período + Ações Principais (DESKTOP: dentro do banner) */}
+            <div className="hidden md:flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 xl:justify-end">
+              {/* Seletor de Mês */}
+              <div className="gm-hero-toolbar flex items-center rounded-full p-1 h-11 justify-between sm:justify-start">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1))}
+                  className="w-9 h-9 rounded-full hover:bg-white/15 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                  title="Mês anterior"
+                  aria-label="Mês anterior"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <div className="px-3 flex items-center gap-2 font-bold text-[13px] min-w-[152px] justify-center">
+                  <Calendar size={14} className="shrink-0" />
+                  <span className="capitalize truncate">{monthLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1))}
+                  className="w-9 h-9 rounded-full hover:bg-white/15 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                  title="Próximo mês"
+                  aria-label="Próximo mês"
+                >
+                  <ChevronRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(new Date())}
+                  className="gm-hero-today-btn ml-1 px-3.5 h-9 rounded-full text-[12px] font-bold transition-all flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  Hoje
+                </button>
+              </div>
+
+              {/* Barra de Ações */}
+              <div className="grid grid-cols-4 sm:flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleShare(resumo, monthLabel, transactions)}
+                  className="gm-hero-secondary-btn h-11 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.97]"
+                  title="Compartilhar Relatório"
+                >
+                  <Share2 size={15} className="shrink-0" />
+                  <span className="hidden 2xl:inline">Compartilhar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handlePDF(transactions, monthLabel)}
+                  className="gm-hero-secondary-btn h-11 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.97]"
+                  title="Exportar PDF"
+                >
+                  <FileText size={15} className="shrink-0" />
+                  <span className="hidden sm:inline">PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openHistory}
+                  className="gm-hero-secondary-btn h-11 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.97]"
+                  title="Histórico de Relatórios"
+                >
+                  <History size={15} className="shrink-0" />
+                  <span className="hidden sm:inline">Histórico</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  className="gm-primary-solid-btn h-11 px-4 rounded-full font-bold text-[12.5px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 active:scale-[0.97]"
+                  title="Fechar e Salvar Mês"
+                >
+                  <Save size={15} strokeWidth={2.3} className="shrink-0" />
+                  <span className="hidden sm:inline">Salvar mês</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* CONTROLES DE PERÍODO + AÇÕES NO MOBILE: FORA E ABAIXO DO BANNER SUPERIOR */}
+        <div className="flex flex-col gap-2.5 md:hidden">
+          <div className="gm-bg-glass-card flex items-center justify-between gap-1.5 rounded-[16px] bg-[#111216] border border-[var(--color-border-default)] p-1.5">
+            <button
               type="button"
               onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1))}
-              className="w-8 h-8 hover:bg-[#1B1B1E] rounded-[4px] transition-colors text-[#8B8B92] hover:text-[#F2F2F3] flex items-center justify-center cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
               title="Mês anterior"
+              aria-label="Mês anterior"
             >
               <ChevronLeft size={16} />
             </button>
-            <div className="px-3 flex items-center gap-2 font-bold text-xs uppercase tracking-wider min-w-[136px] justify-center text-[#F2F2F3]">
+            <div className="px-2 flex items-center gap-1.5 font-bold text-[13px] text-white min-w-0 justify-center">
               <Calendar size={14} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-              <span className="capitalize truncate">{selectedDate.toLocaleString("pt-BR", { month: "long", year: "numeric" })}</span>
+              <span className="capitalize truncate">{monthLabel}</span>
             </div>
-            <button 
-              type="button"
-              onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1))}
-              className="w-8 h-8 hover:bg-[#1B1B1E] rounded-[4px] transition-colors text-[#8B8B92] hover:text-[#F2F2F3] flex items-center justify-center cursor-pointer shrink-0"
-              title="Próximo mês"
-            >
-              <ChevronRight size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedDate(new Date())}
-              className="ml-1 px-2.5 text-[11px] uppercase font-black bg-[#1B1B1E] hover:bg-[var(--gm-primary,#FE540B)] text-[#8B8B92] hover:text-[var(--gm-primary-foreground,#0B0B0C)] border border-[#26262A] rounded-[4px] transition-all h-8 flex items-center justify-center cursor-pointer shadow-none shrink-0"
-            >
-              Hoje
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1))}
+                className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                title="Próximo mês"
+                aria-label="Próximo mês"
+              >
+                <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(new Date())}
+                className="h-9 px-3 rounded-[11px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/35 text-[var(--gm-primary,#FE540B)] text-[11.5px] font-bold flex items-center justify-center cursor-pointer shrink-0"
+              >
+                Hoje
+              </button>
+            </div>
           </div>
-          
-          <div className="grid grid-cols-4 md:flex flex-row gap-2 w-full md:w-auto">
+
+          <div className="grid grid-cols-4 gap-1.5">
             <button
               type="button"
-              onClick={() => handleShare(resumo, selectedDate.toLocaleString("pt-BR", { month: "long", year: "numeric" }), transactions)}
-              className="forge-btn forge-btn--secondary w-full md:!w-10 !h-10 !min-w-[40px] !p-0 !rounded-[6px] cursor-pointer"
+              onClick={() => handleShare(resumo, monthLabel, transactions)}
+              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
               title="Compartilhar Relatório"
             >
-              <Share2 size={15} />
+              <Share2 size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <span className="leading-none whitespace-nowrap">Enviar</span>
             </button>
-            <button 
+
+            <button
               type="button"
-              onClick={() => handlePDF(transactions, selectedDate.toLocaleString("pt-BR", { month: "long", year: "numeric" }))} 
-              className="forge-btn forge-btn--secondary w-full md:!w-10 !h-10 !min-w-[40px] !p-0 !rounded-[6px] cursor-pointer" 
-              title="Gerar PDF"
+              onClick={() => handlePDF(transactions, monthLabel)}
+              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              title="Exportar PDF"
             >
-              <FileText size={15} />
+              <FileText size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <span className="leading-none whitespace-nowrap">PDF</span>
             </button>
-            <button 
+
+            <button
               type="button"
-              onClick={handleSave} 
-              className="forge-btn forge-btn--primary w-full md:!w-10 !h-10 !min-w-[40px] !p-0 !rounded-[6px] cursor-pointer" 
+              onClick={openHistory}
+              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              title="Histórico de Relatórios"
+            >
+              <History size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <span className="leading-none whitespace-nowrap">Histórico</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              className="gm-grid-action-btn gm-fin-mobile-btn gm-fin-mobile-btn--primary h-[52px] rounded-[14px] bg-[var(--gm-primary,#FE540B)] text-white text-[11px] font-bold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
               title="Fechar e Salvar Mês"
             >
-              <Save size={15} />
-            </button>
-            <button 
-              type="button"
-              onClick={openHistory} 
-              className="forge-btn forge-btn--secondary w-full md:!w-10 !h-10 !min-w-[40px] !p-0 !rounded-[6px] cursor-pointer" 
-              title="Histórico"
-            >
-              <History size={15} />
+              <Save size={15} strokeWidth={2.2} className="text-white shrink-0" />
+              <span className="leading-none whitespace-nowrap">Salvar</span>
             </button>
           </div>
         </div>
-      }
-    >
-      {loading ? (
-        <div className="p-10 text-center opacity-60">Carregando dados financeiros...</div>
-      ) : (
-        <div className="w-full space-y-6 pb-6 sm:pb-10 mb-4">
-          <div className="mb-2">
-            <SectionDivider label="Resumo do mês" />
+
+        {loading ? (
+          <div className={`${cardBase} p-12 text-center`}>
+            <p className="text-[14px] font-medium text-white/60">Carregando dados financeiros...</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-            <div className={`p-5 flex flex-col justify-between space-y-3 group ${cardBase} hover:border-emerald-500/40`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                    Entradas
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1.5 tracking-tight tabular-nums">
-                    <AnimatedNumber value={resumo.entradas} currency decimals={2} replayKey={`${selectedDate.getFullYear()}-${selectedDate.getMonth()}`} />
+        ) : (
+          <>
+            {/* SEÇÃO 1: RESUMO DO MÊS */}
+            <section className="space-y-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
+                  <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
+                    Resumo do mês
+                  </h2>
+                </div>
+                <span className="text-[12px] font-semibold text-white/55 capitalize">{monthLabel}</span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* KPI 1: Entradas */}
+                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-emerald-500/45`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[12.5px] font-semibold text-white/65 block">
+                        Entradas
+                      </span>
+                      <div className="text-[clamp(1.6rem,2.4vw,2rem)] font-extrabold text-emerald-500 dark:text-emerald-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
+                        <AnimatedNumber
+                          value={resumo.entradas}
+                          currency
+                          decimals={2}
+                          replayKey={`${selectedDate.getFullYear()}-${selectedDate.getMonth()}`}
+                        />
+                      </div>
+                    </div>
+                    <div className="w-11 h-11 rounded-[14px] bg-emerald-500/12 border border-emerald-500/28 text-emerald-500 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <TrendingUp size={20} />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
+                    <span className="text-white/55 font-medium">Receitas recebidas</span>
+                    <span className="font-bold text-emerald-500 dark:text-emerald-400 tabular-nums">
+                      {receitasList.length} {receitasList.length === 1 ? "registro" : "registros"}
+                    </span>
                   </div>
                 </div>
-                <div className="w-11 h-11 rounded-[6px] barra border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 shadow-none">
-                  <TrendingUp size={20} />
-                </div>
-              </div>
-            </div>
 
-            <div className={`p-5 flex flex-col justify-between space-y-3 group ${cardBase} hover:border-red-500/40`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                    Saídas
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-extrabold text-red-400 mt-1.5 tracking-tight tabular-nums">
-                    <AnimatedNumber value={resumo.saidas} currency decimals={2} replayKey={`${selectedDate.getFullYear()}-${selectedDate.getMonth()}`} />
+                {/* KPI 2: Saídas */}
+                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-rose-500/45`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[12.5px] font-semibold text-white/65 block">
+                        Saídas
+                      </span>
+                      <div className="text-[clamp(1.6rem,2.4vw,2rem)] font-extrabold text-rose-500 dark:text-rose-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
+                        <AnimatedNumber
+                          value={resumo.saidas}
+                          currency
+                          decimals={2}
+                          replayKey={`${selectedDate.getFullYear()}-${selectedDate.getMonth()}`}
+                        />
+                      </div>
+                    </div>
+                    <div className="w-11 h-11 rounded-[14px] bg-rose-500/12 border border-rose-500/28 text-rose-500 dark:text-rose-400 flex items-center justify-center shrink-0">
+                      <TrendingDown size={20} />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
+                    <span className="text-white/55 font-medium">Despesas lançadas</span>
+                    <span className="font-bold text-rose-500 dark:text-rose-400 tabular-nums">
+                      {despesasList.length} {despesasList.length === 1 ? "registro" : "registros"}
+                    </span>
                   </div>
                 </div>
-                <div className="w-11 h-11 rounded-[6px] barra border border-red-500/25 text-red-400 flex items-center justify-center shrink-0 shadow-none">
-                  <TrendingDown size={20} />
-                </div>
-              </div>
-            </div>
 
-            <div className={`p-5 md:col-span-2 lg:col-span-1 flex flex-col justify-between space-y-3 group ${cardBase} hover:border-[color:var(--gm-primary)]/40`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                    Saldo Acumulado
-                  </span>
-                  <div className={`text-2xl sm:text-3xl font-extrabold mt-1.5 tracking-tight tabular-nums ${
-                    resumo.acumulado >= 0 ? "text-[color:var(--gm-primary)]" : "text-red-400"
-                  }`}>
-                    <AnimatedNumber value={resumo.acumulado} currency decimals={2} replayKey={`${selectedDate.getFullYear()}-${selectedDate.getMonth()}`} />
+                {/* KPI 3: Saldo Acumulado */}
+                <div
+                  className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 ${
+                    resumo.acumulado >= 0
+                      ? "border-[var(--gm-primary,#FE540B)]/30 hover:border-[var(--gm-primary,#FE540B)]/55"
+                      : "border-rose-500/30 hover:border-rose-500/55"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[12.5px] font-semibold text-white/75 block">
+                        Saldo Acumulado
+                      </span>
+                      <div
+                        className={`text-[clamp(1.6rem,2.4vw,2rem)] font-extrabold mt-1.5 tracking-[-0.03em] leading-none tabular-nums ${
+                          resumo.acumulado >= 0
+                            ? "text-[var(--gm-primary,#FE540B)]"
+                            : "text-rose-500 dark:text-rose-400"
+                        }`}
+                      >
+                        <AnimatedNumber
+                          value={resumo.acumulado}
+                          currency
+                          decimals={2}
+                          replayKey={`${selectedDate.getFullYear()}-${selectedDate.getMonth()}`}
+                        />
+                      </div>
+                    </div>
+                    <div
+                      className={`w-11 h-11 rounded-[14px] border flex items-center justify-center shrink-0 ${
+                        resumo.acumulado >= 0
+                          ? "bg-[var(--gm-primary,#FE540B)]/14 border-[var(--gm-primary,#FE540B)]/32 text-[var(--gm-primary,#FE540B)]"
+                          : "bg-rose-500/12 border-rose-500/28 text-rose-500 dark:text-rose-400"
+                      }`}
+                    >
+                      <Wallet size={20} />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
+                    <span className="text-white/55 font-medium">Resultado líquido</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        resumo.acumulado >= 0
+                          ? "bg-[var(--gm-primary,#FE540B)]/14 text-[var(--gm-primary,#FE540B)]"
+                          : "bg-rose-500/14 text-rose-500 dark:text-rose-400"
+                      }`}
+                    >
+                      {resumo.acumulado >= 0 ? "Positivo" : "Negativo"}
+                    </span>
                   </div>
                 </div>
-                <div className={`w-11 h-11 rounded-[6px] barra border ${
-                  resumo.acumulado >= 0 ? "border-[color:var(--gm-primary)]/25 text-[color:var(--gm-primary)]" : "border-red-500/25 text-red-400"
-                } flex items-center justify-center shrink-0 shadow-none`}>
-                  <Wallet size={20} />
-                </div>
               </div>
-            </div>
-          </div>
+            </section>
 
-          <div className="mb-4">
-            <SectionDivider label="Gráficos" />
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className={`p-5 flex flex-col justify-between space-y-3 group ${cardBase}`}>
-              <div className="flex items-start justify-between mb-1">
-                <div>
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Fluxo Diário</span>
-                  <h3 className="text-base font-bold text-white mt-1">Entradas x Saídas</h3>
-                </div>
-                <div className="w-8 h-8 rounded-[6px] barra border border-white/15 text-slate-400 flex items-center justify-center shrink-0 shadow-none">
-                  <BarChart3 size={16} />
-                </div>
+            {/* SEÇÃO 2: GRÁFICOS */}
+            <section className="space-y-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
+                <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
+                  Gráficos e evolução
+                </h2>
               </div>
-              <div className="mt-2">
-                <ChartBox height={300}>
-                  <SafeResponsive height={300}>
-                    <BarChart data={rows}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="day" stroke="#888" fontSize={11} tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#888" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => `R$${val}`} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: "#141418",
-                          border: "1px solid rgba(255, 255, 255, 0.1)",
-                          borderRadius: "8px",
-                          color: "#fff",
-                          fontSize: 12,
-                          boxShadow: "none",
-                        }}
-                        cursor={{ fill: "rgba(255,255,255,0.03)" }}
-                      />
-                      <Legend wrapperStyle={{ paddingTop: "20px" }} />
-                      <Bar name="Receita" dataKey="entradas" fill="var(--gm-accent)" radius={[4, 4, 0, 0]} barSize={12} />
-                      <Bar name="Despesa" dataKey="saidas" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={12} />
-                    </BarChart>
-                  </SafeResponsive>
-                </ChartBox>
-              </div>
-            </div>
 
-            <div className={`p-5 flex flex-col justify-between space-y-3 group ${cardBase}`}>
-              <div className="flex items-start justify-between mb-1">
-                <div>
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Evolução</span>
-                  <h3 className="text-base font-bold text-white mt-1">Saldo Acumulado</h3>
-                </div>
-                <div className="w-8 h-8 rounded-[6px] barra border border-[color:var(--gm-primary)]/25 text-[color:var(--gm-primary)] flex items-center justify-center shrink-0 shadow-none">
-                  <TrendingUp size={16} />
-                </div>
-              </div>
-              <div className="mt-2">
-                <ChartBox height={300}>
-                  <SafeResponsive height={300}>
-                    <LineChart data={rows}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="day" stroke="#888" fontSize={11} tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#888" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => `R$${val}`} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: "#141418",
-                          border: "1px solid rgba(255, 255, 255, 0.1)",
-                          borderRadius: "8px",
-                          color: "#fff",
-                          fontSize: 12,
-                          boxShadow: "none",
-                        }}
-                      />
-                      <Legend wrapperStyle={{ paddingTop: "20px" }} />
-                      <Line name="Saldo" type="monotone" dataKey="acumulado" stroke="var(--gm-primary)" strokeWidth={3} dot={false} activeDot={{ r: 6, fill: "var(--gm-primary)" }} />
-                    </LineChart>
-                  </SafeResponsive>
-                </ChartBox>
-              </div>
-            </div>
-          </div>
-
-          {/* Detailed Report */}
-          <div className="mt-8">
-            <SectionDivider label="Extrato detalhado" />
-            <div className="mt-4">
-              <div className={`overflow-hidden ${cardBase}`}>
-                <div className="p-5 border-b border-white/10 flex items-center justify-between barra">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Gráfico 1: Fluxo Diário */}
+                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-white/50 block">
+                        Fluxo Diário
+                      </span>
+                      <h3 className="text-[17px] font-bold text-white mt-0.5 tracking-[-0.02em]">
+                        Entradas x Saídas
+                      </h3>
+                    </div>
+                    <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/28 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                      <BarChart3 size={18} />
+                    </div>
+                  </div>
                   <div>
-                    <h3 className="text-lg font-bold text-white">Relatório Detalhado</h3>
-                    <span className="text-xs text-slate-400">Movimentações de {selectedDate.toLocaleString("pt-BR", { month: "long", year: "numeric" })}</span>
-                  </div>
-                  <div className="px-3 py-1 rounded-[4px] border border-[var(--gm-primary)]/25 text-[var(--gm-primary)] text-xs font-bold bg-[var(--gm-primary)]/10 flex items-center gap-1.5 tabular-nums">
-                    <FileText size={14} />
-                    <span>{transactions.length} {transactions.length === 1 ? "registro" : "registros"}</span>
+                    <ChartBox height={300}>
+                      <SafeResponsive height={300}>
+                        <BarChart data={rows} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
+                          <XAxis dataKey="day" stroke={chartAxisColor} fontSize={11} tickLine={false} axisLine={false} dy={10} />
+                          <YAxis
+                            stroke={chartAxisColor}
+                            fontSize={11}
+                            tickLine={false}
+                            axisLine={false}
+                            width={64}
+                            tickFormatter={formatAxisCurrency}
+                          />
+                          <Tooltip
+                            formatter={(val: any) => CURRENCY_FORMATTER.format(Number(val) || 0)}
+                            contentStyle={chartTooltipStyle}
+                            cursor={{ fill: chartCursorFill }}
+                          />
+                          <Legend wrapperStyle={{ paddingTop: "18px", fontSize: "12.5px", fontWeight: 600 }} />
+                          <Bar name="Receita" dataKey="entradas" fill="#10B981" radius={[6, 6, 0, 0]} barSize={12} />
+                          <Bar name="Despesa" dataKey="saidas" fill="#F43F5E" radius={[6, 6, 0, 0]} barSize={12} />
+                        </BarChart>
+                      </SafeResponsive>
+                    </ChartBox>
                   </div>
                 </div>
 
+                {/* Gráfico 2: Evolução do Saldo */}
+                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-white/50 block">
+                        Evolução
+                      </span>
+                      <h3 className="text-[17px] font-bold text-white mt-0.5 tracking-[-0.02em]">
+                        Saldo Acumulado
+                      </h3>
+                    </div>
+                    <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/28 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                      <TrendingUp size={18} />
+                    </div>
+                  </div>
+                  <div>
+                    <ChartBox height={300}>
+                      <SafeResponsive height={300}>
+                        <LineChart data={rows} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
+                          <XAxis dataKey="day" stroke={chartAxisColor} fontSize={11} tickLine={false} axisLine={false} dy={10} />
+                          <YAxis
+                            stroke={chartAxisColor}
+                            fontSize={11}
+                            tickLine={false}
+                            axisLine={false}
+                            width={68}
+                            tickFormatter={formatAxisCurrency}
+                          />
+                          <Tooltip
+                            formatter={(val: any) => CURRENCY_FORMATTER.format(Number(val) || 0)}
+                            contentStyle={chartTooltipStyle}
+                          />
+                          <Legend wrapperStyle={{ paddingTop: "18px", fontSize: "12.5px", fontWeight: 600 }} />
+                          <Line
+                            name="Saldo"
+                            type="monotone"
+                            dataKey="acumulado"
+                            stroke="var(--gm-primary, #FE540B)"
+                            strokeWidth={3}
+                            dot={false}
+                            activeDot={{ r: 6, fill: "var(--gm-primary, #FE540B)", strokeWidth: 0 }}
+                          />
+                        </LineChart>
+                      </SafeResponsive>
+                    </ChartBox>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* SEÇÃO 3: EXTRATO DETALHADO */}
+            <section className="space-y-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
+                <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
+                  Extrato detalhado
+                </h2>
+              </div>
+
+              <div className={cardBase}>
+                {/* Header do Extrato */}
+                <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[16.5px] sm:text-[17.5px] font-bold text-white tracking-[-0.015em]">
+                      Relatório Detalhado
+                    </h3>
+                    <p className="text-[12.5px] text-white/55 mt-0.5 capitalize">
+                      Movimentações de {monthLabel}
+                    </p>
+                  </div>
+                  <div className="px-3.5 py-1.5 rounded-full border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] text-[12px] font-bold bg-[var(--gm-primary,#FE540B)]/12 inline-flex items-center gap-1.5 tabular-nums">
+                    <FileText size={14} />
+                    <span>
+                      {transactions.length} {transactions.length === 1 ? "registro" : "registros"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Lista de Lançamentos */}
                 <div className="overflow-x-auto">
                   {transactions.length === 0 ? (
-                    <div className="text-center p-8 opacity-50">Sem movimentações no período.</div>
+                    <div className="text-center py-12 px-6 text-[14px] text-white/50">
+                      Sem movimentações registradas em {monthLabel}.
+                    </div>
                   ) : (
                     <div className="text-sm">
-                      <div className="grid grid-cols-[auto_1fr_auto] gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 font-bold text-xs text-slate-400 uppercase tracking-wider barra bg-transparent">
+                      <div className="grid grid-cols-[100px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-3 sm:gap-4 px-5 sm:px-6 py-3 border-b border-white/[0.08] font-bold text-[11px] text-white/50 uppercase tracking-[0.1em] bg-[#16171E]">
                         <div>Data</div>
                         <div>Descrição</div>
                         <div className="text-right">Valor</div>
                       </div>
-                      <div className="pb-6">
+
+                      <div>
                         {/* RECEITAS */}
-                        {transactions.filter(t => t.type === "receita").length > 0 && (
-                          <>
-                            <div className="px-4 sm:px-6 py-2.5 flex items-center gap-2 border-y border-white/10 bg-emerald-500/10 text-emerald-400 font-bold text-xs uppercase tracking-wider">
-                              <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                              Ganhos / Receitas
+                        {receitasList.length > 0 && (
+                          <div>
+                            <div className="px-5 sm:px-6 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 font-bold text-[11.5px] uppercase tracking-[0.1em]">
+                              <span className="inline-flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                                Ganhos / Receitas
+                              </span>
+                              <span className="tabular-nums">{CURRENCY_FORMATTER.format(resumo.entradas)}</span>
                             </div>
-                            {transactions.filter(t => t.type === "receita").map((t) => (
+                            {receitasList.map((t, idx) => (
                               <div
-                                key={t.id}
-                                className="grid grid-cols-[auto_1fr_auto] gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/5 hover:bg-white/[0.04] transition-colors items-center"
+                                key={`rec-${t.id}-${idx}`}
+                                className="grid grid-cols-[100px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-3 sm:gap-4 px-5 sm:px-6 py-3.5 border-b border-white/[0.06] hover:bg-white/[0.03] transition-colors items-center"
                               >
-                                <div className="text-slate-400 font-mono text-xs tabular-nums">{new Date(t.date).toLocaleDateString("pt-BR")}</div>
-                                <div className="font-medium text-slate-100 min-w-0 truncate">{t.desc}</div>
-                                <div className="text-right font-bold text-emerald-400 tabular-nums whitespace-nowrap">
+                                <div className="text-white/55 text-[12.5px] font-medium tabular-nums">
+                                  {new Date(t.date).toLocaleDateString("pt-BR")}
+                                </div>
+                                <div className="font-semibold text-white/90 min-w-0 truncate">{t.desc}</div>
+                                <div className="text-right font-bold text-emerald-500 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                                   + {CURRENCY_FORMATTER.format(t.amount)}
                                 </div>
                               </div>
                             ))}
-                          </>
+                          </div>
                         )}
 
                         {/* DESPESAS */}
-                        {transactions.filter(t => t.type === "despesa").length > 0 && (
-                          <>
-                            <div className="px-4 sm:px-6 py-2.5 flex items-center gap-2 border-y border-white/10 bg-red-500/10 text-red-400 font-bold text-xs uppercase tracking-wider mt-4">
-                              <span className="w-2 h-2 rounded-full bg-red-400 shadow-[0_0_6px_rgba(248,113,113,0.8)]" />
-                              Despesas / Saídas
+                        {despesasList.length > 0 && (
+                          <div>
+                            <div className="px-5 sm:px-6 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-rose-500/10 text-rose-500 dark:text-rose-400 font-bold text-[11.5px] uppercase tracking-[0.1em]">
+                              <span className="inline-flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-rose-500 dark:bg-rose-400" />
+                                Despesas / Saídas
+                              </span>
+                              <span className="tabular-nums">{CURRENCY_FORMATTER.format(resumo.saidas)}</span>
                             </div>
-                            {transactions.filter(t => t.type === "despesa").map((t) => (
+                            {despesasList.map((t, idx) => (
                               <div
-                                key={t.id}
-                                className="grid grid-cols-[auto_1fr_auto] gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/5 hover:bg-white/[0.04] transition-colors items-center"
+                                key={`desp-${t.id}-${idx}`}
+                                className="grid grid-cols-[100px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-3 sm:gap-4 px-5 sm:px-6 py-3.5 border-b border-white/[0.06] hover:bg-white/[0.03] transition-colors items-center"
                               >
-                                <div className="text-slate-400 font-mono text-xs tabular-nums">{new Date(t.date).toLocaleDateString("pt-BR")}</div>
-                                <div className="font-medium text-slate-100 min-w-0 truncate">{t.desc}</div>
-                                <div className="text-right font-bold text-red-400 tabular-nums whitespace-nowrap">
+                                <div className="text-white/55 text-[12.5px] font-medium tabular-nums">
+                                  {new Date(t.date).toLocaleDateString("pt-BR")}
+                                </div>
+                                <div className="font-semibold text-white/90 min-w-0 truncate">{t.desc}</div>
+                                <div className="text-right font-bold text-rose-500 dark:text-rose-400 tabular-nums whitespace-nowrap">
                                   - {CURRENCY_FORMATTER.format(t.amount)}
                                 </div>
                               </div>
                             ))}
-                          </>
+                          </div>
                         )}
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* ✅ Totais detalhados */}
-                <div className="mt-4 pt-4 border-t border-white/10 px-4 sm:px-6 pb-6 barra">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="font-bold text-slate-400 text-sm">Total de Ganhos:</span>
-                        <span className="text-base font-extrabold text-emerald-400 tabular-nums">
-                          {CURRENCY_FORMATTER.format(resumo.entradas)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="font-bold text-slate-400 text-sm">Total de Despesas:</span>
-                        <span className="text-base font-extrabold text-red-400 tabular-nums">
-                          {CURRENCY_FORMATTER.format(resumo.saidas)}
-                        </span>
-                      </div>
+                {/* Rodapé de Totais Simétrico */}
+                <div className="px-5 sm:px-6 py-5 border-t border-white/[0.08] bg-[#16171E]">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-[16px] border border-white/[0.07] bg-[#111216]">
+                      <span className="text-[12.5px] font-semibold text-white/60">Total de Ganhos</span>
+                      <span className="text-[15.5px] font-extrabold text-emerald-500 dark:text-emerald-400 tabular-nums">
+                        {CURRENCY_FORMATTER.format(resumo.entradas)}
+                      </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-4 sm:min-w-[280px] barra p-3.5 rounded-lg border border-white/10 bg-white/[0.02]">
-                      <span className="font-bold text-slate-300 text-sm">Total Líquido:</span>
-                      <span className={`text-xl font-extrabold ${resumo.acumulado >= 0 ? "text-[var(--gm-primary)]" : "text-red-400"}`}>
+                    <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-[16px] border border-white/[0.07] bg-[#111216]">
+                      <span className="text-[12.5px] font-semibold text-white/60">Total de Despesas</span>
+                      <span className="text-[15.5px] font-extrabold text-rose-500 dark:text-rose-400 tabular-nums">
+                        {CURRENCY_FORMATTER.format(resumo.saidas)}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`flex items-center justify-between gap-3 px-4 py-3 rounded-[16px] border ${
+                        resumo.acumulado >= 0
+                          ? "border-[var(--gm-primary,#FE540B)]/35 bg-[var(--gm-primary,#FE540B)]/10"
+                          : "border-rose-500/35 bg-rose-500/10"
+                      }`}
+                    >
+                      <span className="text-[12.5px] font-bold text-white/85">Total Líquido</span>
+                      <span
+                        className={`text-[17px] font-extrabold tabular-nums ${
+                          resumo.acumulado >= 0
+                            ? "text-[var(--gm-primary,#FE540B)]"
+                            : "text-rose-500 dark:text-rose-400"
+                        }`}
+                      >
                         {CURRENCY_FORMATTER.format(resumo.acumulado)}
                       </span>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+            </section>
+          </>
+        )}
+      </div>
 
       {/* Modal Histórico */}
       {showHistory && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onClick={() => setShowHistory(false)}>
-          <div className={`gm-modal ${cardBase} rounded-lg w-full max-w-2xl flex flex-col max-h-[90vh] overflow-hidden shadow-2xl`} onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-5 border-b border-[#26262A] bg-[#0B0B0C]">
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white">Histórico de Relatórios</h2>
-              <button onClick={() => setShowHistory(false)} className="w-8 h-8 rounded-[4px] bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46] flex items-center justify-center transition-colors text-slate-400 hover:text-white cursor-pointer">
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setShowHistory(false)}
+        >
+          <div
+            className="gm-modal w-full max-w-2xl rounded-[24px] border border-white/[0.10] bg-[#131419] flex flex-col max-h-[88vh] overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-5 border-b border-white/[0.08] bg-[#111216]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                  <History size={18} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-[18px] sm:text-[20px] font-extrabold text-white tracking-[-0.02em] truncate">
+                    Histórico de Relatórios
+                  </h2>
+                  <p className="text-[12px] text-white/55">Fechamentos mensais salvos na nuvem</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHistory(false)}
+                className="w-9 h-9 rounded-full bg-[#181920] border border-white/[0.10] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center transition-colors text-white/65 hover:text-white cursor-pointer shrink-0"
+                aria-label="Fechar histórico"
+              >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
+            <div className="p-5 sm:p-6 overflow-y-auto flex-1">
               {historyLoading ? (
-                <div className="text-center text-slate-400 py-8 text-base">Carregando histórico...</div>
+                <div className="text-center text-white/55 py-10 text-[14px]">Carregando histórico...</div>
               ) : historyReports.length === 0 ? (
-                <div className="text-center text-slate-400 py-8 text-base">Nenhum relatório salvo encontrado.</div>
+                <div className="text-center text-white/55 py-10 text-[14px]">
+                  Nenhum relatório salvo encontrado.
+                </div>
               ) : (
-                <div className="space-y-4">
-                  {historyReports.map((rep) => (
-                    <div
-                      key={rep.id}
-                      className="p-4 rounded-md border border-[#26262A] bg-[#0B0B0C] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div>
-                        <h4 className="font-bold text-lg text-white">{rep.title}</h4>
-                        <p className="text-sm text-slate-400 mt-1 tabular-nums">
-                          Salvo em {new Date(rep.created_at).toLocaleDateString("pt-BR")} às{" "}
-                          {new Date(rep.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                        </p>
-                        <div className="flex flex-wrap gap-4 mt-2 text-sm font-medium tabular-nums">
-                          <span className="text-emerald-400">Entradas: {CURRENCY_FORMATTER.format(rep.totals?.entradas || 0)}</span>
-                          <span className="text-red-400">Saídas: {CURRENCY_FORMATTER.format(rep.totals?.saidas || 0)}</span>
-                          <span className={rep.totals?.acumulado >= 0 ? "text-[var(--gm-primary)]" : "text-emerald-400"}>
-                            Saldo: {CURRENCY_FORMATTER.format(rep.totals?.acumulado || 0)}
-                          </span>
+                <div className="space-y-3.5">
+                  {historyReports.map((rep, idx) => {
+                    const acc = Number(rep.totals?.acumulado || 0);
+                    return (
+                      <div
+                        key={`${rep.id}-${idx}`}
+                        className="p-4 sm:p-5 rounded-[18px] border border-white/[0.08] bg-[#16171E] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-[16px] text-white capitalize truncate">{rep.title}</h4>
+                          <p className="text-[12px] text-white/55 mt-0.5 tabular-nums">
+                            Salvo em {new Date(rep.created_at).toLocaleDateString("pt-BR")} às{" "}
+                            {new Date(rep.created_at).toLocaleTimeString("pt-BR", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-[12.5px] font-bold tabular-nums">
+                            <span className="text-emerald-500 dark:text-emerald-400">
+                              Entradas: {CURRENCY_FORMATTER.format(rep.totals?.entradas || 0)}
+                            </span>
+                            <span className="text-rose-500 dark:text-rose-400">
+                              Saídas: {CURRENCY_FORMATTER.format(rep.totals?.saidas || 0)}
+                            </span>
+                            <span
+                              className={
+                                acc >= 0
+                                  ? "text-[var(--gm-primary,#FE540B)]"
+                                  : "text-rose-500 dark:text-rose-400"
+                              }
+                            >
+                              Saldo: {CURRENCY_FORMATTER.format(acc)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleShare(rep.totals, rep.title, rep.items)}
+                            className={listBtnClass("orange")}
+                            title="Compartilhar Relatório"
+                          >
+                            <Share2 size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handlePDF(rep.items, rep.title)}
+                            className={listBtnClass("orange")}
+                            title="Baixar PDF"
+                          >
+                            <Download size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteReport(rep.id);
+                            }}
+                            className={
+                              confirmDeleteId === rep.id
+                                ? "h-10 px-4 rounded-[12px] bg-rose-600 hover:bg-rose-700 text-white font-bold text-[12px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                : listBtnClass("red")
+                            }
+                            title={
+                              confirmDeleteId === rep.id
+                                ? "Clique novamente para confirmar"
+                                : "Excluir Relatório"
+                            }
+                          >
+                            <Trash2 size={16} />
+                            {confirmDeleteId === rep.id && <span>Confirmar?</span>}
+                          </button>
                         </div>
                       </div>
-
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => handleShare(rep.totals, rep.title, rep.items)}
-                          className={listBtnClass("orange")}
-                          title="Compartilhar Relatório"
-                        >
-                          <Share2 size={16} />
-                        </button>
-                        <button
-                          onClick={() => handlePDF(rep.items, rep.title)}
-                          className={listBtnClass("orange")}
-                          title="Abrir PDF"
-                        >
-                          <Download size={16} />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteReport(rep.id);
-                          }}
-                          className={confirmDeleteId === rep.id 
-                            ? "h-10 px-4 rounded-[6px] bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                            : listBtnClass("red")
-                          }
-                          title={confirmDeleteId === rep.id ? "Clique novamente para confirmar" : "Excluir Relatório"}
-                        >
-                          <Trash2 size={16} />
-                          {confirmDeleteId === rep.id && <span>Confirmar?</span>}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -818,66 +1175,111 @@ export default function Financial() {
 
       {/* Modal de Compartilhamento */}
       {shareData && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onClick={() => setShareData(null)}>
-          <div className={`gm-modal ${cardBase} rounded-lg w-full max-w-md overflow-hidden shadow-2xl`} onClick={e => e.stopPropagation()}>
-            <div className="p-5 border-b border-[#26262A] bg-[#0B0B0C] flex justify-between items-center">
-              <h3 className="text-xl font-extrabold text-white">Compartilhar Relatório</h3>
-              <button onClick={() => setShareData(null)} className="w-8 h-8 rounded-[4px] bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46] flex items-center justify-center transition-colors text-slate-400 hover:text-white cursor-pointer">
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setShareData(null)}
+        >
+          <div
+            className="gm-modal w-full max-w-md rounded-[24px] border border-white/[0.10] bg-[#131419] overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-5 border-b border-white/[0.08] bg-[#111216] flex justify-between items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                  <Share2 size={17} />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[17px] font-extrabold text-white tracking-[-0.02em] truncate">
+                    Compartilhar Relatório
+                  </h3>
+                  <p className="text-[12px] text-white/55 truncate capitalize">{shareData.title}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareData(null)}
+                className="w-9 h-9 rounded-full bg-[#181920] border border-white/[0.10] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center transition-colors text-white/65 hover:text-white cursor-pointer shrink-0"
+                aria-label="Fechar compartilhamento"
+              >
                 <X size={16} />
               </button>
             </div>
-            <div className="p-6 space-y-3">
+
+            <div className="p-5 space-y-2.5">
               <button
+                type="button"
                 onClick={() => {
                   openWhatsapp("", shareData.message);
                   setShareData(null);
                 }}
-                className={`w-full p-3.5 rounded-lg flex items-center gap-3 transition-all text-left cursor-pointer ${cardBase} hover:border-emerald-500/50`}
+                className="w-full p-3.5 rounded-[16px] border border-white/[0.08] bg-[#16171E] hover:border-emerald-500/50 flex items-center gap-3.5 transition-all text-left cursor-pointer"
               >
-                <div className="shrink-0">
-                  <WhatsAppIcon size={22} className="text-emerald-400" />
+                <div className="w-10 h-10 rounded-[12px] bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                  <WhatsAppIcon size={20} className="text-emerald-500 dark:text-emerald-400" />
                 </div>
-                <div className="text-left">
-                  <p className="font-bold text-sm text-emerald-400 leading-tight">WhatsApp</p>
-                  <p className="text-xs text-slate-400 leading-tight mt-0.5">Enviar diretamente para um contato</p>
+                <div className="min-w-0">
+                  <p className="font-bold text-[14px] text-emerald-500 dark:text-emerald-400 leading-tight">
+                    WhatsApp
+                  </p>
+                  <p className="text-[12px] text-white/55 leading-tight mt-0.5">
+                    Enviar resumo diretamente para um contato
+                  </p>
                 </div>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
-                  window.open(`mailto:?subject=${encodeURIComponent(shareData.title)}&body=${encodeURIComponent(shareData.message)}`, "_blank");
+                  window.open(
+                    `mailto:?subject=${encodeURIComponent(shareData.title)}&body=${encodeURIComponent(
+                      shareData.message
+                    )}`,
+                    "_blank"
+                  );
                   setShareData(null);
                 }}
-                className={`w-full p-3.5 rounded-lg flex items-center gap-3 transition-all text-left cursor-pointer ${cardBase} hover:border-[var(--gm-primary)]/50`}
+                className="w-full p-3.5 rounded-[16px] border border-white/[0.08] bg-[#16171E] hover:border-[var(--gm-primary,#FE540B)]/50 flex items-center gap-3.5 transition-all text-left cursor-pointer"
               >
-                <div className="shrink-0">
-                  <Mail size={22} className="text-[var(--gm-primary)]" />
+                <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/25 flex items-center justify-center shrink-0">
+                  <Mail size={19} className="text-[var(--gm-primary,#FE540B)]" />
                 </div>
-                <div className="text-left">
-                  <p className="font-bold text-sm text-[var(--gm-primary)] leading-tight">E-mail</p>
-                  <p className="text-xs text-slate-400 leading-tight mt-0.5">Enviar por correio eletrônico</p>
+                <div className="min-w-0">
+                  <p className="font-bold text-[14px] text-[var(--gm-primary,#FE540B)] leading-tight">
+                    E-mail
+                  </p>
+                  <p className="text-[12px] text-white/55 leading-tight mt-0.5">
+                    Enviar por correio eletrônico
+                  </p>
                 </div>
               </button>
 
               <button
+                type="button"
                 onClick={async () => {
                   await navigator.clipboard.writeText(shareData.message);
-                  pushToast({ type: "success", title: "Copiado", message: "Texto copiado para a área de transferência!" });
+                  pushToast({
+                    type: "success",
+                    title: "Copiado",
+                    message: "Texto copiado para a área de transferência!",
+                  });
                   setShareData(null);
                 }}
-                className={`w-full p-3.5 rounded-lg flex items-center gap-3 transition-all text-left cursor-pointer ${cardBase} hover:border-white/30`}
+                className="w-full p-3.5 rounded-[16px] border border-white/[0.08] bg-[#16171E] hover:border-white/25 flex items-center gap-3.5 transition-all text-left cursor-pointer"
               >
-                <div className="shrink-0">
-                  <Copy size={22} className="text-slate-300" />
+                <div className="w-10 h-10 rounded-[12px] bg-white/[0.06] border border-white/[0.10] flex items-center justify-center shrink-0">
+                  <Copy size={18} className="text-white/80" />
                 </div>
-                <div className="text-left">
-                  <p className="font-bold text-sm text-white leading-tight">Copiar Texto</p>
-                  <p className="text-xs text-slate-400 leading-tight mt-0.5">Copiar para a área de transferência</p>
+                <div className="min-w-0">
+                  <p className="font-bold text-[14px] text-white leading-tight">Copiar Texto</p>
+                  <p className="text-[12px] text-white/55 leading-tight mt-0.5">
+                    Copiar para a área de transferência
+                  </p>
                 </div>
               </button>
 
               {navigator.share && (
                 <button
+                  type="button"
                   onClick={async () => {
                     try {
                       await navigator.share({
@@ -889,14 +1291,18 @@ export default function Financial() {
                       console.warn("Share failed", e);
                     }
                   }}
-                  className={`w-full p-3.5 rounded-lg flex items-center gap-3 transition-all text-left cursor-pointer ${cardBase} hover:border-[var(--gm-primary)]/50`}
+                  className="w-full p-3.5 rounded-[16px] border border-white/[0.08] bg-[#16171E] hover:border-[var(--gm-primary,#FE540B)]/50 flex items-center gap-3.5 transition-all text-left cursor-pointer"
                 >
-                  <div className="shrink-0">
-                    <Share2 size={22} className="text-[var(--gm-primary)]" />
+                  <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/25 flex items-center justify-center shrink-0">
+                    <Share2 size={18} className="text-[var(--gm-primary,#FE540B)]" />
                   </div>
-                  <div className="text-left">
-                    <p className="font-bold text-[var(--gm-primary)] leading-tight">Mais Opções</p>
-                    <p className="text-[11px] text-slate-400 leading-tight">Menu de compartilhamento do sistema</p>
+                  <div className="min-w-0">
+                    <p className="font-bold text-[14px] text-[var(--gm-primary,#FE540B)] leading-tight">
+                      Mais Opções
+                    </p>
+                    <p className="text-[12px] text-white/55 leading-tight mt-0.5">
+                      Menu de compartilhamento do sistema
+                    </p>
                   </div>
                 </button>
               )}

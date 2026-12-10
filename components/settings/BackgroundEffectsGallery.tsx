@@ -4,7 +4,6 @@ import {
   MousePointer2,
   Activity,
   Compass,
-  Sparkles,
   Orbit,
   Check,
   Power,
@@ -354,13 +353,13 @@ export function BackgroundEffectsGallery({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border border-[#26262A] bg-[#131315] p-4 sm:p-5">
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[var(--gm-primary)]" />
-            <span className="font-extrabold text-sm sm:text-base text-[#F2F2F3] uppercase tracking-wider">
-              Galeria de Efeitos do Plano de Fundo (6 Efeitos)
+            <Layers className="w-4 h-4 text-[var(--gm-primary)]" />
+            <span className="font-bold text-sm sm:text-base text-[#F2F2F3] tracking-tight">
+              Efeitos de Plano de Fundo
             </span>
           </div>
-          <div className="text-xs text-[#8B8B92] mt-1 max-w-2xl leading-relaxed">
-            Clique em qualquer efeito para <strong className="text-[#F2F2F3]">ver a prévia em tempo real instantaneamente</strong> antes de salvar. Configure efeitos independentes para a <strong className="text-[#F2F2F3]">Área de Trabalho</strong> e <strong className="text-[#F2F2F3]">Tela de Bloqueio</strong>.
+          <div className="text-xs text-[#8B8B92] mt-1 max-w-xl leading-relaxed">
+            Toque em um efeito para visualizar ao vivo. Configure opções independentes para a área de trabalho e tela de bloqueio.
           </div>
         </div>
 
@@ -609,8 +608,8 @@ export function BackgroundEffectsGallery({
                   }`}
                   title="Espelha o efeito da tela de bloqueio na janela inteira da área de trabalho agora mesmo"
                 >
-                  <Sparkles className={mirrorLockOnDesktop ? "w-3.5 h-3.5 text-white shrink-0" : "w-3.5 h-3.5 shrink-0"} />
-                  <span>{mirrorLockOnDesktop ? "Espelhado no Fundo (Ativo)" : "Espelhar no Fundo Agora"}</span>
+                  <Eye className={mirrorLockOnDesktop ? "w-3.5 h-3.5 text-white shrink-0" : "w-3.5 h-3.5 shrink-0"} />
+                  <span>{mirrorLockOnDesktop ? "Espelhado no Fundo" : "Espelhar no Fundo"}</span>
                 </button>
 
                 <button

@@ -4,7 +4,6 @@ import {
   QrCode,
   Link as LinkIcon,
   Download,
-  Sparkles,
   Zap,
   Image as ImageIcon,
   Check,
@@ -25,7 +24,6 @@ import {
   AlertTriangle,
   Loader2,
   ArrowLeftRight,
-  Wand2,
   ShieldCheck,
   Info,
   ChevronDown,
@@ -601,9 +599,9 @@ export default function SmartQrCodeGenerator() {
           {/* 3. SISTEMA DE CORES INTELIGENTE (ALTO CONTRASTE & LEITURA FUNCIONAL) */}
           <div className="p-4 sm:p-5 rounded-md bg-[#0B0B0C] border border-[#26262A] flex flex-col gap-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[#F2F2F3] flex items-center gap-2">
+              <span className="text-xs font-bold tracking-tight text-[#F2F2F3] flex items-center gap-2">
                 <Palette size={14} className="text-[var(--gm-primary)]" />
-                <span>Opções de Cores Inteligentes (Alta Legibilidade)</span>
+                <span>Cores & Contraste</span>
               </span>
 
               {/* Botões de Ações Rápidas de Cor */}
@@ -611,7 +609,7 @@ export default function SmartQrCodeGenerator() {
                 <button
                   type="button"
                   onClick={handleInvertColors}
-                  className="px-2.5 py-1 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-[#CBD5E1] hover:text-white text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1 rounded-[8px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-[#CBD5E1] hover:text-white text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   title="Trocar a cor do QR Code com a cor do fundo"
                 >
                   <ArrowLeftRight size={12} className="text-amber-400" />
@@ -621,11 +619,11 @@ export default function SmartQrCodeGenerator() {
                 <button
                   type="button"
                   onClick={handleAutoOptimizeContrast}
-                  className="px-2.5 py-1 rounded-[6px] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  title="Ajusta automaticamente o melhor contraste para que o QR Code seja 100% legível por câmeras"
+                  className="px-2.5 py-1 rounded-[8px] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Ajusta automaticamente o melhor contraste para leitura por câmeras"
                 >
-                  <Wand2 size={12} className="text-amber-300" />
-                  <span>Auto-Ajustar Contraste</span>
+                  <Sliders size={12} className="text-amber-300" />
+                  <span>Ajustar Contraste</span>
                 </button>
               </div>
             </div>

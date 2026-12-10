@@ -1,0 +1,98 @@
+/* ===== JS — MOTOR ÓPTICO SVG (#liquid-refraction) REATIVO À ROLAGEM ===== */
+(function initRealLiquidGlassEngine() {
+  const ua = navigator.userAgent || '';
+  const isChromium =
+    (!!window.chrome || /Chrome|Chromium|Edg|Android.*AppleWebKit/i.test(ua)) &&
+    !/CriOS|FxiOS|Firefox/i.test(ua);
+  if (!isChromium) return;
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.id = 'lg_refract_svg';
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:fixed;width:0;height:0;left:-9999px;top:-9999px;pointer-events:none';
+
+  const defs = document.createElementNS(ns, 'defs');
+  const f = document.createElementNS(ns, 'filter');
+  f.id = 'liquid-refraction';
+  f.setAttribute('x', '-15%'); f.setAttribute('y', '-15%');
+  f.setAttribute('width', '130%'); f.setAttribute('height', '130%');
+  f.setAttribute('color-interpolation-filters', 'sRGB');
+
+  const tb = document.createElementNS(ns, 'feTurbulence');
+  tb.setAttribute('type', 'fractalNoise');
+  tb.setAttribute('baseFrequency', '0.018 0.032');
+  tb.setAttribute('numOctaves', '3');
+  tb.setAttribute('seed', '7');
+  tb.setAttribute('x', '-25%'); tb.setAttribute('y', '-25%');
+  tb.setAttribute('width', '150%'); tb.setAttribute('height', '150%');
+  tb.setAttribute('result', 'rawWave');
+
+  const wb = document.createElementNS(ns, 'feGaussianBlur');
+  wb.setAttribute('in', 'rawWave');
+  wb.setAttribute('stdDeviation', '1.35');
+  wb.setAttribute('result', 'smoothWave');
+
+  const ct = document.createElementNS(ns, 'feComponentTransfer');
+  ct.setAttribute('in', 'smoothWave');
+  ct.setAttribute('result', 'liquidMap');
+  const fr = document.createElementNS(ns, 'feFuncR');
+  fr.setAttribute('type', 'linear'); fr.setAttribute('slope', '2.6'); fr.setAttribute('intercept', '-0.8');
+  const fg = document.createElementNS(ns, 'feFuncG');
+  fg.setAttribute('type', 'linear'); fg.setAttribute('slope', '1.35'); fg.setAttribute('intercept', '-0.175');
+  const fa = document.createElementNS(ns, 'feFuncA');
+  fa.setAttribute('type', 'discrete'); fa.setAttribute('tableValues', '1');
+  ct.append(fr, fg, fa);
+
+  const wo = document.createElementNS(ns, 'feOffset');
+  wo.setAttribute('in', 'liquidMap');
+  wo.setAttribute('dx', '0'); wo.setAttribute('dy', '0');
+  wo.setAttribute('result', 'movingWave');
+
+  const dm = document.createElementNS(ns, 'feDisplacementMap');
+  dm.setAttribute('in', 'SourceGraphic');
+  dm.setAttribute('in2', 'movingWave');
+  dm.setAttribute('scale', '28');
+  dm.setAttribute('xChannelSelector', 'R');
+  dm.setAttribute('yChannelSelector', 'G');
+  dm.setAttribute('result', 'refracted');
+
+  const ef = document.createElementNS(ns, 'feGaussianBlur');
+  ef.setAttribute('in', 'SourceGraphic');
+  ef.setAttribute('stdDeviation', '7');
+  ef.setAttribute('result', 'edgeFill');
+
+  const cp = document.createElementNS(ns, 'feComposite');
+  cp.setAttribute('in', 'refracted');
+  cp.setAttribute('in2', 'edgeFill');
+  cp.setAttribute('operator', 'over');
+
+  f.append(tb, wb, ct, wo, dm, ef, cp);
+  defs.appendChild(f);
+  svg.appendChild(defs);
+  document.body.appendChild(svg);
+  document.documentElement.classList.add('lg-refract');
+
+  // Pulso turbulento ao rolar a página
+  let phase = 0, energy = 0, lastY = 0, raf = 0;
+  const baseScale = 28;
+  const step = () => {
+    raf = 0;
+    if (energy < 0.012) { energy = 0; dm.setAttribute('scale', String(baseScale)); return; }
+    phase += 0.09 + energy * 0.20;
+    wo.setAttribute('dx', (Math.sin(phase) * 16).toFixed(1));
+    wo.setAttribute('dy', (Math.cos(phase * 0.85) * 12).toFixed(1));
+    dm.setAttribute('scale', (baseScale + energy * 14).toFixed(1));
+    energy *= 0.90;
+    raf = requestAnimationFrame(step);
+  };
+  window.addEventListener('scroll', () => {
+    const curY = window.scrollY || 0;
+    const dy = Math.abs(curY - lastY);
+    lastY = curY;
+    if (dy > 0.5) {
+      energy = Math.min(1, energy + Math.min(0.45, dy / 55));
+      if (!raf) raf = requestAnimationFrame(step);
+    }
+  }, { passive: true });
+})();

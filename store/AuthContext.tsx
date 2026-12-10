@@ -43,18 +43,29 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const checkedRef = React.useRef(false);
+  const initializingUserIdRef = React.useRef<string | null | undefined>(undefined);
   const lastUserIdRef = React.useRef<string | null | undefined>(undefined);
 
-  const initializeUser = async (sessionUser: any) => {
+  const markChecked = () => {
+    checkedRef.current = true;
+    setChecked(true);
+  };
+
+  const initializeUser = async (sessionUser: any, force = false) => {
     const currentId = sessionUser?.id || null;
-    if (lastUserIdRef.current === currentId && checked) {
+    if (!force && checkedRef.current && lastUserIdRef.current === currentId) {
       return;
     }
-    lastUserIdRef.current = currentId;
+    if (!force && initializingUserIdRef.current === currentId) {
+      return;
+    }
+    initializingUserIdRef.current = currentId;
 
     try {
       if (!sessionUser?.email) {
         if (localStorage.getItem("gm_master_admin_session") === "true") {
+          lastUserIdRef.current = MASTER_TENANT_ID;
           setUser(MASTER_ADMIN_PROFILE);
           setTenantId(MASTER_TENANT_ID);
           setIsAdmin(true);
@@ -64,12 +75,14 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
           }).catch(() => {});
           return;
         }
+        lastUserIdRef.current = null;
         setUser(null);
         setTenantId(null);
         setIsAdmin(false);
         localStorage.removeItem("tenant_id");
         return;
       }
+      lastUserIdRef.current = currentId;
 
       const email = String(sessionUser.email).trim().toLowerCase();
       const userIsAdmin = isUserAdminEmail(email);
@@ -174,7 +187,8 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
       setTenantId(null);
       localStorage.removeItem("tenant_id");
     } finally {
-      setChecked(true);
+      initializingUserIdRef.current = undefined;
+      markChecked();
     }
   };
 
@@ -184,10 +198,11 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
     // 1. Verificação instantânea do localStorage (Master ADM) para carregar sem delay
     try {
       if (localStorage.getItem("gm_master_admin_session") === "true") {
+        lastUserIdRef.current = MASTER_TENANT_ID;
         setUser(MASTER_ADMIN_PROFILE);
         setTenantId(MASTER_TENANT_ID);
         setIsAdmin(true);
-        setChecked(true);
+        markChecked();
       }
     } catch {}
 
@@ -198,31 +213,35 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
       }
     }).catch(() => {
       if (mounted) {
-        setChecked(true);
+        markChecked();
       }
     });
 
-    // 3. Ouvinte para eventos de alteração de estado (login, logout, recuperação)
+    // 3. Ouvinte para eventos de alteração de estado (ignora TOKEN_REFRESHED redundante para evitar recarregamentos em loop)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         window.location.replace(`${window.location.origin}/update-password`);
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED' && checkedRef.current && session?.user?.id && lastUserIdRef.current === session.user.id) {
+        return;
       }
       if (event === 'SIGNED_IN') {
         markNewDeviceLoginSession();
       }
       if (event === 'SIGNED_OUT') {
-        if (mounted) initializeUser(null);
+        if (mounted) initializeUser(null, true);
         return;
       }
       if (mounted) initializeUser(session?.user);
     });
 
-    // 4. Timer de segurança: garante que a tela nunca fique preta travada
+    // 4. Timer de segurança rápido: garante que a tela nunca fique travada carregando
     const safetyTimer = setTimeout(() => {
       if (mounted) {
-        setChecked(true);
+        markChecked();
       }
-    }, 1200);
+    }, 900);
 
     return () => {
       mounted = false;
@@ -279,6 +298,10 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
   };
 
   const performSignOut = async (skipCloudRemoval = false) => {
+    try {
+      const { cleanupNotificationsOnLogout } = await import("../lib/notificationEngine");
+      await cleanupNotificationsOnLogout();
+    } catch {}
     if (!skipCloudRemoval && user?.email) {
       await removeCurrentDeviceOnSignOut({
         tenantId,

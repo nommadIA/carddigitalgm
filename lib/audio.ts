@@ -677,6 +677,98 @@ export function playNotificationSound(soundId?: string) {
   }
 }
 
+let sharedUnlockedCtx: AudioContext | null = null;
+let ringtoneIntervalId: ReturnType<typeof setInterval> | null = null;
+let ringtoneStopTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Desbloqueia o AudioContext no primeiro gesto do usuário (obrigatório em iOS/Safari/Chrome).
+ */
+export async function unlockAudioContext(): Promise<boolean> {
+  try {
+    const AudioContextClass =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return false;
+    if (!sharedUnlockedCtx || sharedUnlockedCtx.state === "closed") {
+      sharedUnlockedCtx = new AudioContextClass();
+    }
+    if (sharedUnlockedCtx.state === "suspended") {
+      await sharedUnlockedCtx.resume();
+    }
+    // Pulso silencioso mínimo para desbloquear saída no Safari/iOS
+    const osc = sharedUnlockedCtx.createOscillator();
+    const gain = sharedUnlockedCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, sharedUnlockedCtx.currentTime);
+    osc.connect(gain);
+    gain.connect(sharedUnlockedCtx.destination);
+    osc.start();
+    osc.stop(sharedUnlockedCtx.currentTime + 0.02);
+    return sharedUnlockedCtx.state === "running";
+  } catch {
+    return false;
+  }
+}
+
+export function stopAlarmRingtone() {
+  if (ringtoneIntervalId) {
+    clearInterval(ringtoneIntervalId);
+    ringtoneIntervalId = null;
+  }
+  if (ringtoneStopTimeoutId) {
+    clearTimeout(ringtoneStopTimeoutId);
+    ringtoneStopTimeoutId = null;
+  }
+}
+
+export function isAlarmRingtonePlaying(): boolean {
+  return ringtoneIntervalId !== null;
+}
+
+/**
+ * Toca toque contínuo de alarme crítico por até 2 minutos (120.000ms) ou até o usuário silenciar.
+ * Respeita a preferência de mudo do usuário, a menos que forcePlay=true (ex: botão Testar Som).
+ */
+export function startAlarmRingtone(
+  soundId?: string,
+  maxDurationMs = 120000,
+  forcePlay = false
+): boolean {
+  try {
+    if (!forcePlay && localStorage.getItem("gm.notificationsMuted") === "true") {
+      return false;
+    }
+    stopAlarmRingtone();
+
+    const triggerOnce = () => {
+      try {
+        if (!forcePlay && localStorage.getItem("gm.notificationsMuted") === "true") {
+          stopAlarmRingtone();
+          return;
+        }
+        // Temporariamente permite som se forcePlay=true
+        const prevMuted = localStorage.getItem("gm.notificationsMuted");
+        if (forcePlay && prevMuted === "true") {
+          localStorage.setItem("gm.notificationsMuted", "false");
+          playNotificationSound(soundId);
+          localStorage.setItem("gm.notificationsMuted", "true");
+        } else {
+          playNotificationSound(soundId);
+        }
+      } catch {}
+    };
+
+    triggerOnce();
+    ringtoneIntervalId = setInterval(triggerOnce, 2800);
+    ringtoneStopTimeoutId = setTimeout(() => {
+      stopAlarmRingtone();
+    }, Math.max(3000, Math.min(maxDurationMs, 180000)));
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Re-exporta as funções de efeitos sonoros táteis e reações da interface
 export {
   playUiSound,

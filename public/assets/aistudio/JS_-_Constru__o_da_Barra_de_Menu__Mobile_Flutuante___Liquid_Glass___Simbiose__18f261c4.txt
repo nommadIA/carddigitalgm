@@ -1,0 +1,16 @@
+/* ===== JS — ATIVAÇÃO DA BARRA DE MENU COM SIMBIOSE ===== */
+const barEl = document.getElementById('main_bar');
+const moveSymb = createSymbiosisController(barEl, 'x');
+
+// Posiciona no item ativo inicial
+moveSymb(barEl.querySelector('.bar-btn.on'), false);
+
+barEl.querySelectorAll('.bar-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    barEl.querySelectorAll('.bar-btn').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    moveSymb(btn, true);
+  });
+});
+
+window.addEventListener('resize', () => moveSymb(barEl.querySelector('.bar-btn.on'), false));

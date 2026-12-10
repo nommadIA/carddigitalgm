@@ -4,6 +4,7 @@ import { WhatsAppIcon } from "./WhatsAppIcon";
 import { WhatsAppSelectorModal } from "./WhatsAppSelectorModal";
 import { openWhatsapp } from "../../services/whatsApp";
 import AppTutorial from "./AppTutorial";
+import PWAInstallButton from "./PWAInstallButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -14,27 +15,19 @@ import {
   Users,
   Receipt,
   ShoppingCart,
-  BrainCircuit,
   Wallet,
   Settings,
-  Moon,
-  Sun,
   ChevronLeft,
   ChevronRight,
   LogOut,
-  Search,
   X,
-  ArrowDown,
-  ArrowUp,
   ChevronUp,
   ChevronDown,
   StickyNote,
   Bell,
-  Sparkles,
   MessageSquare,
   Clock,
   Check,
-  CheckCircle2,
   Smartphone,
   ShieldCheck,
   RefreshCw,
@@ -43,6 +36,16 @@ import {
   Crown,
   Radio,
   Lock,
+  Search,
+  Plus,
+  Home,
+  Layers,
+  Sun,
+  Moon,
+  AlarmClock,
+  BellRing,
+  ClipboardList,
+  CheckCircle2,
 } from "lucide-react";
 import {
   playNotificationSound,
@@ -59,14 +62,65 @@ import {
   BgEffectConfig,
 } from "../../lib/backgroundEffects";
 import { useAuth } from "../../store/AuthContext";
-import { fetchSettingsSupabase, applySettingsToDOM, readSettingsLocal } from "../../lib/settings";
-import { initSyncHub, getSavedNotifications, saveNotifications } from "../../lib/syncHub";
+
+function stripLeadingNotifEmoji(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\u20E3\uFFFD\s]+/u, "")
+    .trim() || text.trim();
+}
+
+type NotifGlassTone = "primary" | "amber" | "emerald" | "sky";
+
+function resolveNotificationVisual(noti: {
+  title?: string;
+  message?: string;
+  type?: string;
+}): {
+  Icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+  tone: NotifGlassTone;
+} {
+  const hay = `${noti.title || ""} ${noti.message || ""}`.toLowerCase();
+
+  if (hay.includes("alarme") || hay.includes("lembrete") || hay.includes("crítico") || hay.includes("prazo")) {
+    return { Icon: AlarmClock, tone: "primary" };
+  }
+  if (hay.includes("produção") || hay.includes("orçamento") || hay.includes("orcamento") || hay.includes("proposta")) {
+    return { Icon: ClipboardList, tone: "amber" };
+  }
+  if (hay.includes("pix") || hay.includes("pagamento") || hay.includes("fatura") || hay.includes("receb")) {
+    return { Icon: Wallet, tone: "emerald" };
+  }
+  if (hay.includes("plano") || hay.includes("assinatura") || hay.includes("libera") || hay.includes("upgrade")) {
+    return { Icon: Crown, tone: "amber" };
+  }
+  if (hay.includes("confirmad") || hay.includes("sucesso") || hay.includes("conclu")) {
+    return { Icon: CheckCircle2, tone: "emerald" };
+  }
+  if (noti.type === "direct" || hay.includes("mensagem") || hay.includes("aviso")) {
+    return { Icon: MessageSquare, tone: "sky" };
+  }
+  if (noti.type === "update" || hay.includes("atualiza") || hay.includes("sincron")) {
+    return { Icon: RefreshCw, tone: "amber" };
+  }
+  if (hay.includes("teste") || hay.includes("servidor") || hay.includes("push") || hay.includes("carddigital")) {
+    return { Icon: BellRing, tone: "primary" };
+  }
+  return { Icon: Bell, tone: "primary" };
+}
+import { useOfficialBranding } from "../../store/OfficialBrandingContext";
+import { DEFAULT_OFFICIAL_APP_LOGO, isRenderableLogoUrl } from "../../lib/officialBranding";
+import { initRealLiquidGlassEngine, createSymbiosisController, SymbiosisController } from "../../lib/liquidGlassEngine";
+import { fetchSettingsSupabase, applySettingsToDOM, readSettingsLocal, DEFAULT_SETTINGS, invalidateSettingsMemoryCache } from "../../lib/settings";
+import { initSyncHub, getSavedNotifications } from "../../lib/syncHub";
+import { preloadRoute } from "../../lib/routePreloader";
 import AlarmToast from "./AlarmToast";
 import SmartphonePermissionModal from "./SmartphonePermissionModal";
+import OfficialFooterBar from "./OfficialFooterBar";
 import NotificationCheckinModal from "../notifications/NotificationCheckinModal";
 import { ToastHost } from "./Toast";
 import BottomNav from "./BottomNav";
-import GoldCrownIcon from "./GoldCrownIcon";
+import SmartSearchModal from "./SmartSearchModal";
 import { usePlanAccess } from "../../hooks/usePlanAccess";
 import { FeatureKey } from "../../lib/subscriptionPlans";
 
@@ -130,13 +184,103 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
 
   const sidebarRef = useRef<HTMLElement | null>(null);
-  const handleRef = useRef<HTMLDivElement | null>(null);
+  const gsbNavRef = useRef<HTMLDivElement | null>(null);
+  const gsbHlRef = useRef<HTMLDivElement | null>(null);
+  const canScrollUpRef = useRef(false);
+  const canScrollDownRef = useRef(false);
+  const mobileScrollCompactRef = useRef(false);
+  const lastScrollYRef = useRef(0);
+  const lastScrollTargetRef = useRef<EventTarget | null>(null);
+  const [mobileScrollCompact, setMobileScrollCompact] = useState(false);
+  const [showSmartSearch, setShowSmartSearch] = useState(false);
+  const [sidebarMsgsOpen, setSidebarMsgsOpen] = useState(false);
+  const [modulesOpen, setModulesOpen] = useState(true);
+  const [gsbTip, setGsbTip] = useState<{ text: string; x: number; y: number; visible: boolean }>({
+    text: "",
+    x: 0,
+    y: 0,
+    visible: false,
+  });
 
-  const EXPANDED_SIDEBAR_WIDTH = 232;
-  const COLLAPSED_SIDEBAR_WIDTH = 58;
+  const setCompactSafe = (next: boolean) => {
+    if (mobileScrollCompactRef.current !== next) {
+      mobileScrollCompactRef.current = next;
+      setMobileScrollCompact(next);
+    }
+  };
+
+  const EXPANDED_SIDEBAR_WIDTH = 342;
+  const COLLAPSED_SIDEBAR_WIDTH = 124;
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("gm.sidebar") === "1");
   const sidebarWidth = collapsed ? COLLAPSED_SIDEBAR_WIDTH : EXPANDED_SIDEBAR_WIDTH;
+
+  const gsbSymbRef = useRef<SymbiosisController | null>(null);
+  const gsbSymbInitializedRef = useRef(false);
+
+  // Motor Óptico Real Liquid Glass (#liquid-refraction) com pulso turbulento na rolagem
+  useEffect(() => {
+    return initRealLiquidGlassEngine();
+  }, []);
+
+  // Controlador de Simbiose vertical na barra lateral desktop
+  useEffect(() => {
+    const navEl = gsbNavRef.current;
+    if (!navEl) return;
+    const ctrl = createSymbiosisController(navEl, "y");
+    gsbSymbRef.current = ctrl;
+    gsbSymbInitializedRef.current = false;
+
+    const syncNoAnim = () => {
+      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
+      ctrl.moveTo(activeEl, false);
+    };
+
+    const rafId = window.requestAnimationFrame(() => {
+      syncNoAnim();
+      gsbSymbInitializedRef.current = true;
+    });
+
+    window.addEventListener("resize", syncNoAnim, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncNoAnim);
+      ctrl.destroy();
+      gsbSymbRef.current = null;
+    };
+  }, []);
+
+  // Dispara a ponte líquida de Simbiose ao trocar de página / módulo na sidebar
+  useEffect(() => {
+    const navEl = gsbNavRef.current;
+    const ctrl = gsbSymbRef.current;
+    if (!navEl || !ctrl) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
+      ctrl.moveTo(activeEl, gsbSymbInitializedRef.current);
+      gsbSymbInitializedRef.current = true;
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [location.pathname, sidebarMsgsOpen]);
+
+  // Reposiciona instantaneamente sem distorção ao colapsar/expandir sidebar ou acordeão Módulos
+  useEffect(() => {
+    const navEl = gsbNavRef.current;
+    const ctrl = gsbSymbRef.current;
+    if (!navEl || !ctrl) return;
+    const t1 = window.setTimeout(() => {
+      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
+      ctrl.moveTo(activeEl, false);
+    }, 60);
+    const t2 = window.setTimeout(() => {
+      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
+      ctrl.moveTo(activeEl, false);
+    }, 280);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [collapsed, modulesOpen]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -153,6 +297,9 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
   }, [sidebarWidth]);
 
   const toggleSidebar = () => {
+    setSidebarMsgsOpen(false);
+    setGsbTip((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+    if (gsbHlRef.current) gsbHlRef.current.style.opacity = "0";
     setCollapsed((prev) => {
       const next = !prev;
       localStorage.setItem("gm.sidebar", next ? "1" : "0");
@@ -160,15 +307,59 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     });
   };
 
+  const handleGsbItemEnter = (e: React.MouseEvent<HTMLElement>, tipText: string) => {
+    const el = e.currentTarget;
+    if (gsbHlRef.current) {
+      gsbHlRef.current.style.height = `${el.offsetHeight}px`;
+      gsbHlRef.current.style.transform = `translateY(${el.offsetTop}px)`;
+      gsbHlRef.current.style.opacity = !collapsed ? "1" : "0";
+    }
+    el.classList.remove("pop");
+    void el.offsetWidth;
+    el.classList.add("pop");
+    if (collapsed) {
+      const r = el.getBoundingClientRect();
+      setGsbTip({
+        text: tipText,
+        x: r.right + 16,
+        y: r.top + r.height / 2 - 19,
+        visible: true,
+      });
+    }
+  };
+
+  const handleGsbNavLeave = () => {
+    if (gsbHlRef.current) gsbHlRef.current.style.opacity = "0";
+    setGsbTip((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+  };
+
+  const { branding, resolvedLogos, refreshBranding } = useOfficialBranding();
+  const customMenuLogo = resolvedLogos.menuLogo;
+  const officialIconFallback = isRenderableLogoUrl(branding.favicon_url)
+    ? branding.favicon_url!
+    : DEFAULT_OFFICIAL_APP_LOGO;
+
   const [showTutorial, setShowTutorial] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showCheckinModal, setShowCheckinModal] = useState(false);
+
+  const dedupeNotis = (list: any[]) => {
+    const seen = new Set<string>();
+    return (Array.isArray(list) ? list : []).filter((item) => {
+      if (!item || item.id == null) return false;
+      const k = String(item.id);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
 
   const [notifications, setNotifications] = useState<any[]>(() => {
     const cached = localStorage.getItem("gm.notifications");
     if (cached) {
       try {
-        return JSON.parse(cached);
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return dedupeNotis(parsed);
       } catch (e) {
         // fall through
       }
@@ -241,44 +432,118 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       mainRef.current.scrollTo({ top: 0, behavior: "auto" });
     }
     window.scrollTo({ top: 0, behavior: "auto" });
+    lastScrollYRef.current = 0;
+    setCompactSafe(false);
   }, [location.pathname]);
+
+  // Atalho Cmd+K / Ctrl+K para abrir a Pesquisa Inteligente
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowSmartSearch((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
   
-  // ✅ 2) Search na Sidebar
-  const [menuSearch, setMenuSearch] = useState("");
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
 
-  const [themeMode, setThemeMode] = useState<"dark" | "light">("dark");
-
   const settingsCacheRef = useRef<any>(null);
-
-  const toggleTheme = () => {
-    setThemeMode("dark");
-    document.documentElement.setAttribute("data-theme", "dark");
-    document.documentElement.classList.remove("gm-light", "light");
-    document.documentElement.classList.add("gm-dark", "dark");
-    localStorage.setItem("theme", "dark");
-  };
 
   useEffect(() => localStorage.setItem("gm.sidebar", collapsed ? "1" : "0"), [collapsed]);
 
-  useEffect(() => {
-    localStorage.setItem("theme", "dark");
-    document.documentElement.setAttribute("data-theme", "dark");
-    document.documentElement.classList.remove("gm-light", "light");
-    document.documentElement.classList.add("gm-dark", "dark");
+  const [colorMode, setColorMode] = useState<"dark" | "light">(() => {
+    if (typeof localStorage !== "undefined" && localStorage.getItem("theme") === "light") {
+      return "light";
+    }
+    return "dark";
+  });
 
-    const savedBtnStyle = localStorage.getItem("gm_button_style_fallback") || "vazado";
-    document.documentElement.setAttribute("data-button-style", savedBtnStyle);
-  }, []);
+  const themeSwitchRafRef = useRef<number | null>(null);
+
+  const applyColorModeDOM = (mode: "dark" | "light", freezeTransitions = false) => {
+    const root = document.documentElement;
+    if (freezeTransitions) {
+      root.classList.add("gm-theme-switching");
+      if (themeSwitchRafRef.current) {
+        cancelAnimationFrame(themeSwitchRafRef.current);
+      }
+    }
+
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("theme", mode);
+    }
+
+    const isLight = mode === "light";
+    root.setAttribute("data-theme", mode);
+    if (isLight) {
+      root.classList.remove("gm-dark", "dark");
+      root.classList.add("gm-light", "light");
+    } else {
+      root.classList.remove("gm-light", "light");
+      root.classList.add("gm-dark", "dark");
+    }
+
+    const effectiveBg = isLight ? "#F1F4F9" : "#09090B";
+    root.style.setProperty("--gm-bg", effectiveBg);
+    root.style.setProperty("--bg", effectiveBg);
+    root.style.setProperty("--brand-bg", effectiveBg);
+    root.style.setProperty("--gm-title", isLight ? "#0F172A" : "#F5F5F7");
+    root.style.setProperty("--gm-subtitle", isLight ? "#64748B" : "#A1A1AA");
+    root.style.setProperty("--gm-menu-bg", isLight ? "#FFFFFF" : "#121318");
+    root.style.setProperty("--gm-menu-title", isLight ? "#0F172A" : "#FFFFFF");
+    root.style.setProperty("--gm-menu-subtitle", isLight ? "#64748B" : "#A1A1AA");
+    root.style.backgroundColor = effectiveBg;
+    if (document.body) {
+      document.body.style.backgroundColor = effectiveBg;
+    }
+
+    if (freezeTransitions) {
+      themeSwitchRafRef.current = requestAnimationFrame(() => {
+        themeSwitchRafRef.current = requestAnimationFrame(() => {
+          root.classList.remove("gm-theme-switching");
+          themeSwitchRafRef.current = null;
+        });
+      });
+    }
+  };
+
+  const hasMountedThemeRef = useRef(false);
+  useEffect(() => {
+    const isInitial = !hasMountedThemeRef.current;
+    hasMountedThemeRef.current = true;
+    applyColorModeDOM(colorMode, !isInitial);
+
+    if (isInitial) {
+      const savedBtnStyle = localStorage.getItem("gm_button_style_fallback") || "vazado";
+      document.documentElement.setAttribute("data-button-style", savedBtnStyle);
+      const currentSettings = settingsCacheRef.current || readSettingsLocal() || DEFAULT_SETTINGS;
+      applySettingsToDOM(currentSettings, false);
+    }
+
+    const notifyId = requestAnimationFrame(() => {
+      window.dispatchEvent(new CustomEvent("gm_color_mode_changed", { detail: { mode: colorMode } }));
+    });
+    return () => cancelAnimationFrame(notifyId);
+  }, [colorMode]);
+
+  const toggleColorMode = () => {
+    const nextMode: "dark" | "light" = colorMode === "dark" ? "light" : "dark";
+    applyColorModeDOM(nextMode, true);
+    setColorMode(nextMode);
+    playUiSound(nextMode === "light" ? "toggle_on" : "toggle_off");
+  };
 
   useEffect(() => {
     const handleThemeUpdate = (e: any) => {
-      localStorage.setItem("theme", "dark");
-      document.documentElement.setAttribute("data-theme", "dark");
-      document.documentElement.classList.remove("gm-light", "light");
-      document.documentElement.classList.add("gm-dark", "dark");
-      setThemeMode("dark");
+      const activeMode: "dark" | "light" =
+        typeof localStorage !== "undefined" && localStorage.getItem("theme") === "light"
+          ? "light"
+          : "dark";
+      applyColorModeDOM(activeMode);
 
       if (e?.detail) {
         // Aplica cores do evento de preview diretamente sem ler cache antigo
@@ -324,21 +589,21 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       .catch(() => {});
 
     const handleSettingsUpdate = (e: any) => {
-      if (e?.detail) {
-        setAppSettings(e.detail);
+      if (e?.detail && typeof e.detail === "object") {
+        setAppSettings((prev: any) => ({ ...(prev || {}), ...e.detail }));
       } else if (tenantId) {
         fetchSettingsSupabase(tenantId).then((s) => {
           if (s) setAppSettings(s);
-        });
+        }).catch(() => {});
       }
     };
 
     const handleNotificationsChanged = (e: any) => {
       if (e?.detail && Array.isArray(e.detail)) {
-        setNotifications(e.detail);
+        setNotifications(dedupeNotis(e.detail));
       } else {
         const saved = getSavedNotifications();
-        if (saved.length > 0) setNotifications(saved);
+        if (saved.length > 0) setNotifications(dedupeNotis(saved));
       }
     };
 
@@ -354,26 +619,66 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
 
 
 
-  const nav = useMemo(
+  const nav = useMemo(() => {
+    const baseNav: Array<{
+      to: string;
+      label: string;
+      icon: any;
+      feature?: FeatureKey;
+      group: "principal" | "atendimento" | "financeiro" | "sistema";
+      badge?: string;
+      isDanger?: boolean;
+    }> = [
+      { to: "/", label: "Início", icon: Home, group: "principal" },
+      { to: "/budgets", label: "Orçamentos", icon: FileText, feature: "budgets", group: "principal" },
+      { to: "/minha-bio", label: "Minha Bio", icon: Smartphone, feature: "bio", group: "principal" },
+      { to: "/clients", label: "Clientes", icon: Users, feature: "clients", group: "atendimento" },
+      { to: "/notes", label: "Notas", icon: StickyNote, feature: "notes", group: "atendimento" },
+      { to: "/financial", label: "Financeiro", icon: Wallet, feature: "financial", group: "financeiro" },
+      { to: "/expenses", label: "Despesas", icon: Receipt, feature: "expenses", group: "financeiro" },
+      { to: "/market", label: "Mercado", icon: ShoppingCart, feature: "market", group: "financeiro" },
+      { to: "/planos", label: "Planos", icon: Crown, group: "sistema" },
+      { to: "/configuracoes", label: "Ajustes", icon: Settings, group: "sistema" },
+    ];
+
+    return baseNav;
+  }, []);
+
+  const filteredNav = nav;
+
+  const gsbPrimaryItems = useMemo(
     () => [
-      { to: "/", label: "Início", icon: LayoutGrid },
+      { to: "/", label: "Início", icon: LayoutGrid, feature: undefined as FeatureKey | undefined },
       { to: "/budgets", label: "Orçamentos", icon: FileText, feature: "budgets" as FeatureKey },
       { to: "/clients", label: "Clientes", icon: Users, feature: "clients" as FeatureKey },
-      { to: "/expenses", label: "Despesas", icon: Receipt, feature: "expenses" as FeatureKey },
-      { to: "/market", label: "Mercado", icon: ShoppingCart, feature: "market" as FeatureKey },
-      { to: "/notes", label: "Notas", icon: StickyNote, feature: "notes" as FeatureKey },
       { to: "/financial", label: "Financeiro", icon: Wallet, feature: "financial" as FeatureKey },
-      { to: "/minha-bio", label: "Bio", icon: Smartphone, feature: "bio" as FeatureKey },
-      { to: "/planos", label: "Planos", icon: Crown },
-      { to: "/configuracoes", label: "Configurações", icon: Settings }
     ],
     []
   );
 
-  const filteredNav = useMemo(() => {
-    if (!menuSearch) return nav;
-    return nav.filter(n => n.label.toLowerCase().includes(menuSearch.toLowerCase()));
-  }, [nav, menuSearch]);
+  const gsbModuleSubItems = useMemo(
+    () => [
+      { to: "/expenses", label: "Despesas", color: "#FE540B", feature: "expenses" as FeatureKey },
+      { to: "/market", label: "Mercado", color: "#F59E0B", feature: "market" as FeatureKey },
+      { to: "/notes", label: "Notas", color: "#A78BFA", feature: "notes" as FeatureKey },
+    ],
+    []
+  );
+
+  const currentPageLabel = useMemo(() => {
+    if (location.pathname === "/") return "Início";
+    if (location.pathname.startsWith("/admin/banners")) return "Banners";
+    if (location.pathname.startsWith("/admin")) return "Painel ADM";
+    const found = filteredNav.find((it) => it.to !== "/" && location.pathname.startsWith(it.to));
+    return found?.label || "Painel";
+  }, [filteredNav, location.pathname]);
+
+  const userDisplayName = useMemo(() => {
+    if (appSettings?.company_name?.trim()) return appSettings.company_name.trim();
+    if (user?.full_name?.trim()) return user.full_name.trim();
+    if (user?.email) return user.email.split("@")[0];
+    return "CardDigital GM";
+  }, [appSettings?.company_name, user]);
 
   const mainRef = useRef<HTMLElement | null>(null);
 
@@ -463,7 +768,105 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     return () => cancelAnimationFrame(rafId);
   }, [location.pathname]);
 
-  // Efeito de Parallax Suave Contínuo no Plano de Fundo (Mouse + Scroll)
+  // Listener universal de rolagem (Mobile + Desktop) — controla a cápsula do topo, os 2 botões flutuantes do rodapé e as setas laterais em TODAS as páginas
+  useEffect(() => {
+    let activeScrollElement: HTMLElement | null = null;
+
+    const handleGlobalScroll = (e: Event) => {
+      const rawTarget = e.target;
+      const scrollEl: HTMLElement | null =
+        rawTarget === document || rawTarget === window
+          ? ((document.scrollingElement as HTMLElement) || document.documentElement)
+          : rawTarget instanceof HTMLElement
+            ? rawTarget
+            : null;
+
+      if (!scrollEl) return;
+
+      // Ignora rolagem interna de barras horizontais, modais ou menus
+      if (
+        scrollEl.closest(".gm-bottom-nav") ||
+        scrollEl.closest(".gm-smart-search-panel") ||
+        scrollEl.closest('[role="dialog"]') ||
+        scrollEl.closest(".gm-modal")
+      ) {
+        return;
+      }
+
+      const isRootScroll =
+        scrollEl === document.documentElement ||
+        scrollEl === document.body ||
+        scrollEl === document.scrollingElement;
+      const isMainScroll = scrollEl === mainRef.current || scrollEl.classList.contains("gm-main");
+      const isVerticallyScrollable =
+        isRootScroll || isMainScroll || scrollEl.scrollHeight > scrollEl.clientHeight + 12;
+
+      if (!isVerticallyScrollable) return;
+
+      if (scrollEl.scrollHeight > scrollEl.clientHeight + 10) {
+        if (activeScrollElement !== scrollEl) {
+          if (activeScrollElement) {
+            activeScrollElement.removeAttribute("data-active-scroll");
+          }
+          activeScrollElement = scrollEl;
+          activeScrollElement.setAttribute("data-active-scroll", "true");
+        }
+      }
+
+      const currentY = isRootScroll
+        ? Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0)
+        : scrollEl.scrollTop || 0;
+      const maxScroll = Math.max(
+        0,
+        (scrollEl.scrollHeight || document.documentElement.scrollHeight) -
+          (isRootScroll ? window.innerHeight : scrollEl.clientHeight)
+      );
+
+      const nextUp = currentY > 60;
+      const nextDown = maxScroll > 20 && currentY < maxScroll - 40;
+      if (nextUp !== canScrollUpRef.current) {
+        canScrollUpRef.current = nextUp;
+        setCanScrollUp(nextUp);
+      }
+      if (nextDown !== canScrollDownRef.current) {
+        canScrollDownRef.current = nextDown;
+        setCanScrollDown(nextDown);
+      }
+
+      // Direção de rolagem no mobile: ao rolar para baixo, o topo vira cápsula central e o menu inferior recolhe em 2 botões circulares (Menu + Lupa); ao rolar para cima, restaura suavemente
+      if (lastScrollTargetRef.current !== scrollEl) {
+        lastScrollTargetRef.current = scrollEl;
+        lastScrollYRef.current = currentY;
+      } else {
+        const delta = currentY - lastScrollYRef.current;
+        lastScrollYRef.current = currentY;
+        if (currentY <= 16) {
+          setCompactSafe(false);
+        } else if (delta > 3 && currentY > 28) {
+          setCompactSafe(true);
+        } else if (delta < -6) {
+          setCompactSafe(false);
+        }
+      }
+    };
+
+    const mainEl = mainRef.current;
+    window.addEventListener("scroll", handleGlobalScroll, { passive: true, capture: true });
+    document.addEventListener("scroll", handleGlobalScroll, { passive: true, capture: true });
+    if (mainEl) {
+      mainEl.addEventListener("scroll", handleGlobalScroll, { passive: true });
+    }
+
+    return () => {
+      window.removeEventListener("scroll", handleGlobalScroll, { capture: true } as any);
+      document.removeEventListener("scroll", handleGlobalScroll, { capture: true } as any);
+      if (mainEl) {
+        mainEl.removeEventListener("scroll", handleGlobalScroll);
+      }
+    };
+  }, []);
+
+  // Efeito de Parallax Suave Contínuo no Plano de Fundo (Desktop: Mouse + Scroll)
   useEffect(() => {
     const reduced =
       typeof window !== "undefined" &&
@@ -485,13 +888,11 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-    // Scroll targets
     let targetScrollY = 0;
     let currentScrollY = 0;
     let targetDepth = 1.04;
     let currentDepth = 1.04;
 
-    // Mouse targets
     let targetMouseX = 0;
     let targetMouseY = 0;
     let currentMouseX = 0;
@@ -500,9 +901,8 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     let raf = 0;
     let isRunning = false;
 
-    // Constantes de física ultra suave (damping suave, sem solavancos e sem falhas nas bordas)
-    const SCROLL_STRENGTH = 0.015; // Suave e contínuo ao rolar
-    const MAX_SCROLL_Y = 24; // Mantém o deslocamento restrito à margem de sangria (bleed), sem expor bordas
+    const SCROLL_STRENGTH = 0.015;
+    const MAX_SCROLL_Y = 24;
     const BASE_DEPTH = 1.05;
     const DEPTH_GAIN = 0.00001;
     const MAX_DEPTH_ADD = 0.025;
@@ -524,7 +924,6 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     };
 
     const tick = () => {
-      // Interpolação amortecida suave (smooth ease-out)
       currentScrollY = lerp(currentScrollY, targetScrollY, 0.045);
       currentDepth = lerp(currentDepth, targetDepth, 0.045);
       currentMouseX = lerp(currentMouseX, targetMouseX, 0.04);
@@ -554,36 +953,17 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       }
     };
 
-    let activeScrollElement: HTMLElement | null = null;
-
-    const onScroll = (e: Event) => {
-      const target = e.target as HTMLElement;
-      if (target && target.scrollHeight && target.scrollHeight > target.clientHeight + 10) {
-        if (activeScrollElement !== target) {
-          if (activeScrollElement) {
-            activeScrollElement.removeAttribute('data-active-scroll');
-          }
-          activeScrollElement = target;
-          activeScrollElement.setAttribute('data-active-scroll', 'true');
-        }
-      }
-
-      updateScrollTargets();
-      startAnimation();
-
-      if (target) {
-        const currentY = target.scrollTop || window.scrollY || 0;
-        const maxScroll = (target.scrollHeight || document.documentElement.scrollHeight) - (target.clientHeight || window.innerHeight);
-        setCanScrollUp(currentY > 60);
-        setCanScrollDown(maxScroll > 20 && currentY < maxScroll - 40);
+    const onParallaxScroll = () => {
+      const cfg = bgEffectRef.current;
+      if (isEffectActiveFor("desktop", cfg)) {
+        updateScrollTargets();
+        startAnimation();
       }
     };
 
     const onMouseMove = (e: MouseEvent | PointerEvent) => {
-      // Ignora eventos de toque no mobile para não interferir na rolagem
       if ("pointerType" in e && e.pointerType === "touch") return;
 
-      // Verifica se o efeito do mouse está habilitado para a Área de Trabalho
       const currentCfg = bgEffectRef.current;
       const isMouseActive = isEffectActiveFor("desktop", currentCfg) && getEffectFor("desktop", currentCfg) === "mouse";
       if (!isMouseActive) {
@@ -595,16 +975,12 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         return;
       }
 
-      // Coordenadas normalizadas [-1, 1]
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = (e.clientY / window.innerHeight) * 2 - 1;
-
-      // Nível de força configurado para o Parallax do Mouse
       const strength = (getEffectStrength("desktop", "mouse", currentCfg) || 100) / 100;
       const effectiveMaxX = MOUSE_MAX_X * strength;
       const effectiveMaxY = MOUSE_MAX_Y * strength;
 
-      // Movimento suave proporcional e orgânico
       targetMouseX = clamp(nx * effectiveMaxX, -effectiveMaxX, effectiveMaxX);
       targetMouseY = clamp(-ny * effectiveMaxY, -effectiveMaxY, effectiveMaxY);
 
@@ -612,22 +988,26 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     };
 
     const onMouseLeave = () => {
-      // Retorna com calma para o centro se o mouse sair da janela
-      targetMouseX = 0;
-      targetMouseY = 0;
-      startAnimation();
+      if (targetMouseX !== 0 || targetMouseY !== 0) {
+        targetMouseX = 0;
+        targetMouseY = 0;
+        startAnimation();
+      }
     };
 
-    // Inicialização
-    updateScrollTargets();
-    startAnimation();
-
-    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    const mainEl = mainRef.current;
+    window.addEventListener("scroll", onParallaxScroll, { passive: true, capture: true });
+    if (mainEl) {
+      mainEl.addEventListener("scroll", onParallaxScroll, { passive: true });
+    }
     window.addEventListener("pointermove", onMouseMove, { passive: true });
     window.addEventListener("mouseleave", onMouseLeave, { passive: true });
 
     return () => {
-      window.removeEventListener("scroll", onScroll, { capture: true } as any);
+      window.removeEventListener("scroll", onParallaxScroll, { capture: true } as any);
+      if (mainEl) {
+        mainEl.removeEventListener("scroll", onParallaxScroll);
+      }
       window.removeEventListener("pointermove", onMouseMove as any);
       window.removeEventListener("mouseleave", onMouseLeave);
       if (raf) cancelAnimationFrame(raf);
@@ -689,70 +1069,62 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     }
   };
 
-  const handleSyncClick = () => {
+  const handleSyncClick = async () => {
+    if (isSyncing) return;
     setIsSyncing(true);
-    setTimeout(() => setIsSyncing(false), 900);
-    window.dispatchEvent(new CustomEvent("open-smartphone-permissions"));
-    window.dispatchEvent(new CustomEvent("trigger-app-sync"));
-  };
+    try {
+      invalidateSettingsMemoryCache();
 
-  const renderSoundToggleButton = (isCollapsed = false) => {
-    if (isCollapsed) {
-      return (
-        <button
-          type="button"
-          onClick={toggleUiSounds}
-          title={uiSoundsActive ? "Sons dos Botões: Ligados" : "Sons dos Botões: Desligados"}
-          aria-label={uiSoundsActive ? "Sons dos Botões Ligados" : "Sons dos Botões Desligados"}
-          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-[6px] flex items-center justify-center transition-all duration-150 relative cursor-pointer bg-[#131315] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#38383F] active:scale-[0.95] shadow-none"
-        >
-          {uiSoundsActive ? (
-            <Volume2 size={18} className="text-[var(--gm-menu-icon,var(--gm-primary,#FE540B))]" />
-          ) : (
-            <VolumeX size={18} className="text-[#8B8B92]" />
-          )}
-        </button>
-      );
+      // Limpa caches antigos do PWA e verifica atualização do Service Worker sem travar a tela
+      if (typeof caches !== "undefined") {
+        const keys = await caches.keys().catch(() => []);
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith("carddigital-gm-pwa-"))
+            .map((k) => caches.delete(k).catch(() => false))
+        );
+      }
+
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+        if (reg) {
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: "SKIP_WAITING" });
+          }
+          await reg.update().catch(() => {});
+        }
+      }
+
+      // Sincroniza configurações e logos oficiais da nuvem em paralelo
+      const [freshSettings] = await Promise.all([
+        fetchSettingsSupabase(tenantId).catch(() => null),
+        refreshBranding().catch(() => {}),
+      ]);
+
+      if (freshSettings) {
+        settingsCacheRef.current = freshSettings;
+        setAppSettings(freshSettings);
+        applySettingsToDOM(freshSettings);
+      }
+
+      window.dispatchEvent(new CustomEvent("trigger-app-sync"));
+      window.dispatchEvent(new CustomEvent("gm_app_refresh"));
+      pushToast({
+        type: "success",
+        title: "Aplicativo atualizado",
+        message: "Dados e preferências sincronizados com sucesso.",
+        ttl: 2800,
+      });
+    } catch {
+      pushToast({
+        type: "info",
+        title: "Sincronização concluída",
+        message: "Verificação de atualização finalizada.",
+        ttl: 2400,
+      });
+    } finally {
+      setTimeout(() => setIsSyncing(false), 380);
     }
-
-    return (
-      <button
-        type="button"
-        onClick={toggleUiSounds}
-        title={`Sons dos Botões: clique para ${uiSoundsActive ? "desligar (off)" : "ligar (on)"}`}
-        aria-label={`Sons dos Botões: clique para ${uiSoundsActive ? "desligar (off)" : "ligar (on)"}`}
-        className="w-full h-11 px-3 rounded-[6px] border border-[#26262A] bg-[#131315] hover:bg-[#1B1B1E] hover:border-[#38383F] flex items-center justify-between gap-2 active:scale-[0.97] transition-[background-color,border-color,transform] duration-150 cursor-pointer select-none group shadow-none"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <div
-            className={`w-7 h-7 rounded-[4px] flex items-center justify-center shrink-0 transition-all ${
-              uiSoundsActive
-                ? "bg-[var(--gm-menu-icon,var(--gm-primary,#FE540B))]/15 text-[var(--gm-menu-icon,var(--gm-primary,#FE540B))]"
-                : "bg-white/5 text-[#8B8B92]"
-            }`}
-          >
-            {uiSoundsActive ? (
-              <Volume2 size={16} className="text-current" />
-            ) : (
-              <VolumeX size={16} className="text-[#8B8B92]" />
-            )}
-          </div>
-          <span className="text-[11px] font-mono font-semibold tracking-wide uppercase text-[#F2F2F3] truncate whitespace-nowrap text-left">
-            Sons dos Botões
-          </span>
-        </div>
-
-        <div
-          className={`flex items-center justify-center px-2 py-1 rounded-[4px] text-[11px] font-mono font-bold tracking-wider uppercase shrink-0 transition-all ${
-            uiSoundsActive
-              ? "bg-[var(--gm-btn-bg,var(--gm-primary,#FE540B))] text-[#0B0B0C]"
-              : "bg-[#18181B] text-[#8B8B92] border border-[#26262A]"
-          }`}
-        >
-          {uiSoundsActive ? "ON" : "OFF"}
-        </div>
-      </button>
-    );
   };
 
   const renderSyncButton = (isMobileHeader = false) => (
@@ -825,7 +1197,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       aria-label="Sair"
       className={`rounded-[6px] flex items-center justify-center active:scale-90 transition-[opacity,transform] duration-100 cursor-pointer shrink-0 grow-0 self-center group p-0 overflow-hidden shadow-none ${
         isMobileHeader
-          ? "gm-mobile-header-btn w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 !text-white hover:opacity-80"
+          ? "gm-mobile-header-btn gm-mobile-header-btn--logout w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 hover:opacity-80"
           : "w-10 h-10 min-w-[40px] min-h-[40px] hover:!text-white bg-[#131315] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46]"
       }`}
       style={{
@@ -835,7 +1207,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         minHeight: isMobileHeader ? '36px' : '40px',
         borderRadius: '6px',
         color: isMobileHeader
-          ? "#FFFFFF"
+          ? "#F43F5E"
           : "var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B)))",
       }}
     >
@@ -878,17 +1250,40 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     </button>
   );
 
+  const renderThemeToggleButton = (isMobileHeader = false) => (
+    <button
+      type="button"
+      onClick={toggleColorMode}
+      title={colorMode === "dark" ? "Mudar para Modo Claro" : "Mudar para Modo Escuro"}
+      aria-label={colorMode === "dark" ? "Mudar para Modo Claro" : "Mudar para Modo Escuro"}
+      className={`rounded-[12px] flex items-center justify-center active:scale-90 transition-[opacity,transform] duration-100 relative cursor-pointer shrink-0 grow-0 self-center group p-0 overflow-hidden shadow-none ${
+        isMobileHeader
+          ? "gm-mobile-header-btn gm-mobile-header-btn--theme w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0"
+          : "w-10 h-10 min-w-[40px] min-h-[40px]"
+      }`}
+    >
+      {colorMode === "dark" ? (
+        <Sun size={isMobileHeader ? 19 : 17} className="text-amber-400 shrink-0" />
+      ) : (
+        <Moon size={isMobileHeader ? 18 : 17} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+      )}
+    </button>
+  );
+
   const renderHeaderActionButtons = (extraClass = "") => (
     <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${extraClass}`}>
-      {renderSoundButton(true)}
-      {renderSyncButton(true)}
+      <PWAInstallButton variant="header-icon" />
+      {renderThemeToggleButton(true)}
       {renderBellButton(true)}
       {renderLogoutButton(true)}
     </div>
   );
 
   return (
-    <div className="gm-layout bg-[#0B0B0C] text-[#F2F2F3]">
+    <div className="gm-layout bg-[var(--color-surface-base,#09090B)] text-[var(--color-text-primary,#f4f4f6)]">
+      {/* Camada de plano de fundo fixa em tela cheia (cobre 100% da viewport sem cortes durante a rolagem) */}
+      <div className="gm-main-bg-layer" aria-hidden="true" />
+
       {/* CAMADA DINÂMICA AURORA BEAM GLOW (Quando efeito Aurora ativo na Área de Trabalho) */}
       {isEffectActiveFor("desktop", bgEffect) && getEffectFor("desktop", bgEffect) === "aurora" && (
         <div className="gm-bg-aurora-layer" />
@@ -908,300 +1303,646 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       {/* Tutorial Onboarding do Aplicativo */}
       {showTutorial && <AppTutorial onClose={() => setShowTutorial(false)} />}
 
-      {/* MOBILE TOP HEADER - GLASSMORPHISM FROSTED (PORTAL NO BODY PARA BLUR REAL) */}
+      {/* MOBILE TOP HEADER — APPLE LIQUID GLASS (VIRA CÁPSULA FLUTUANTE COM LOGO AO ROLAR PARA BAIXO) */}
       {typeof document !== "undefined" && createPortal(
-        <header 
-          className="fixed top-0 left-0 right-0 w-full z-[100] flex md:hidden items-center justify-between gap-2 px-3 sm:px-4 gm-mobile-header select-none"
-          style={{
-            zIndex: 100,
-            paddingTop: "env(safe-area-inset-top, 0px)",
-            height: "calc(64px + env(safe-area-inset-top, 0px))",
+        <header
+          onClick={() => {
+            if (mobileScrollCompact) {
+              setCompactSafe(false);
+              if (mainRef.current) {
+                mainRef.current.scrollTo({ top: 0, behavior: "smooth" });
+              }
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
           }}
+          className={
+            mobileScrollCompact
+              ? "fixed inset-x-0 mx-auto w-fit z-[100] flex md:hidden items-center justify-center px-2.5 h-[28px] rounded-full gm-mobile-header gm-mobile-header--capsule liquid-glass select-none cursor-pointer active:scale-95"
+              : "fixed top-0 left-0 right-0 w-full z-[100] flex md:hidden items-center justify-between gap-2 px-3.5 sm:px-4 gm-mobile-header liquid-glass select-none"
+          }
+          style={
+            mobileScrollCompact
+              ? {
+                  zIndex: 100,
+                  top: "calc(12px + env(safe-area-inset-top, 0px))",
+                  left: 0,
+                  right: 0,
+                  marginLeft: "auto",
+                  marginRight: "auto",
+                }
+              : {
+                  zIndex: 100,
+                  paddingTop: "env(safe-area-inset-top, 0px)",
+                  height: "calc(54px + env(safe-area-inset-top, 0px))",
+                }
+          }
+          title={mobileScrollCompact ? "Toque para voltar ao topo" : undefined}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative flex items-center justify-center shrink-0">
-                <div className="w-10 h-10 rounded-[9px] border border-white/25 flex items-center justify-center overflow-hidden shadow-none bg-[#333333] p-0">
-                  <img 
-                    src="https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/LOGO%20APP%20oficial.svg" 
-                    alt="Logo CardDigital GM" 
-                    className="w-full h-full object-cover scale-[1.06] transform block"
-                  />
+          <div className={`flex items-center min-w-0 ${mobileScrollCompact ? "gap-1" : "gap-1.5"}`}>
+            {customMenuLogo ? (
+              <div className="flex items-center min-w-0">
+                <img
+                  src={customMenuLogo}
+                  alt="Logo Oficial do App"
+                  referrerPolicy="no-referrer"
+                  className={
+                    mobileScrollCompact
+                      ? "gm-topbar-capsule-logo-img object-contain object-center block"
+                      : "gm-topbar-logo-img object-contain object-left block"
+                  }
+                />
+              </div>
+            ) : (
+              <>
+                <div className="relative flex items-center justify-center shrink-0">
+                  <div
+                    className={
+                      mobileScrollCompact
+                        ? "w-[12.6px] h-[12.6px] rounded-[3.5px] border border-white/20 flex items-center justify-center overflow-hidden bg-[#333333] p-0"
+                        : "w-[19px] h-[19px] rounded-[6px] border border-white/25 flex items-center justify-center overflow-hidden bg-[#333333] p-0"
+                    }
+                  >
+                    <img
+                      src={officialIconFallback}
+                      alt="Logo CardDigital GM"
+                      className="w-full h-full object-cover scale-[1.06] transform block"
+                    />
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-1.5 leading-none min-w-0">
-                <span 
-                  className="text-[15px] sm:text-base font-extrabold tracking-wide select-none flex items-center gap-1 truncate gm-mobile-brand-wrap"
-                  style={{ fontFamily: "'Funnel Display', sans-serif" }}
-                >
+                <div className="flex items-center gap-0.5 leading-none min-w-0">
                   <span
-                    className="gm-mobile-brand-card text-white truncate"
-                    style={{ color: "#FFFFFF" }}
+                    className={`${
+                      mobileScrollCompact ? "text-[9.5px]" : "text-[11.5px] sm:text-[12px]"
+                    } font-extrabold tracking-[-0.02em] select-none flex items-center gap-0.5 truncate gm-mobile-brand-wrap`}
                   >
-                    CardDigital
+                    <span className="gm-mobile-brand-card text-white truncate">
+                      CardDigital
+                    </span>
+                    <span
+                      className={`gm-mobile-brand-gm font-black ${
+                        mobileScrollCompact ? "text-[10px]" : "text-[12px] sm:text-[12.6px]"
+                      } inline-block shrink-0`}
+                      style={{ fontWeight: 900, color: "var(--gm-primary, #FE540B)" }}
+                    >
+                      GM
+                    </span>
                   </span>
-                  <span 
-                    className="gm-mobile-brand-gm font-black text-[17px] sm:text-lg inline-block shrink-0"
-                    style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 900, color: "#FE540B" }}
-                  >
-                    GM
-                  </span>
-                </span>
-              </div>
+                </div>
+              </>
+            )}
+            {mobileScrollCompact && (
+              <ChevronDown
+                size={11}
+                strokeWidth={2.4}
+                className="text-white/65 shrink-0"
+                aria-hidden="true"
+              />
+            )}
           </div>
 
-          {/* Botões do cabeçalho mobile: ícones brancos minimalistas */}
-          {renderHeaderActionButtons()}
+          {/* Botões do cabeçalho mobile: ocultos suavemente quando vira cápsula no scroll para baixo */}
+          {!mobileScrollCompact && renderHeaderActionButtons()}
         </header>,
         document.body
       )}
 
-      {/* DESKTOP SIDEBAR */}
-      <aside
-        ref={sidebarRef}
-        style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }}
-        className={`sidebar gm-sidebar fora ${collapsed ? "collapsed" : ""} hidden md:flex shrink-0 relative`}
-      >
-        {/* Toggle Button on the right edge (Seta de expansão com cápsula escura e chevron laranja igual ao print) */}
-        <div
-          style={{
-            position: "absolute",
-            top: "50%",
-            transform: "translateY(-50%)",
-            right: "-10px",
-            zIndex: 70,
-            pointerEvents: "auto"
-          }}
-          className="flex items-center justify-center"
+      {/* DESKTOP TOP HEADER BAR — PREMIUM LIQUID GLASS (TEMA DINÂMICO LARANJA) */}
+      {typeof document !== "undefined" && createPortal(
+        <header
+          aria-label="Barra superior desktop"
+          className="gm-desktop-topbar liquid-glass hidden md:flex fixed top-0 left-0 right-0 h-[62px] z-[95] items-center justify-between gap-4 px-5 lg:px-6 select-none"
         >
+          {/* Esquerda: Marca Oficial + Breadcrumb */}
+          <div className="flex items-center gap-3.5 min-w-0">
+            <NavLink
+              to="/"
+              className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
+              title="Ir para o Início"
+            >
+              {customMenuLogo ? (
+                <img
+                  src={customMenuLogo}
+                  alt="CardDigital GM"
+                  referrerPolicy="no-referrer"
+                  className="gm-desktop-topbar-logo-img object-contain object-left block"
+                />
+              ) : (
+                <>
+                  <span className="w-[21px] h-[21px] rounded-[6px] bg-[var(--gm-primary,#FE540B)]/18 border border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center overflow-hidden shrink-0">
+                    <img
+                      src={officialIconFallback}
+                      alt="CardDigital GM"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover scale-[1.06] block"
+                    />
+                  </span>
+                  <span className="text-[12px] font-bold tracking-[-0.02em] text-white whitespace-nowrap flex items-center gap-0.5">
+                    <span>CardDigital</span>
+                    <span className="text-[var(--gm-primary,#FE540B)] font-extrabold">GM</span>
+                  </span>
+                </>
+              )}
+            </NavLink>
+
+            <span aria-hidden="true" className="h-4.5 w-px bg-white/15 shrink-0" />
+
+            <nav aria-label="Localização atual" className="flex items-center gap-2 text-[13.5px] min-w-0">
+              <span className="text-[var(--color-text-secondary,#a1a1aa)] truncate">CardDigital GM</span>
+              <span className="text-white/30">/</span>
+              <span className="font-semibold text-white truncate">
+                {currentPageLabel}
+              </span>
+            </nav>
+          </div>
+
+          {/* Direita: Pesquisa Inteligente (Ctrl K) + CTA Primário (Tema) + Ações Rápidas */}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowSmartSearch(true)}
+              className="gm-topbar-search h-[40px] w-[250px] lg:w-[330px] px-3.5 rounded-full flex items-center justify-between gap-2 text-[13px] text-[var(--color-text-secondary,#a1a1aa)] hover:text-white transition-colors cursor-pointer"
+              title="Pesquisar no app (Ctrl + K)"
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Search size={16} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                <span className="truncate">Pesquisar no app...</span>
+              </span>
+              <kbd className="px-2 py-0.5 rounded-[7px] bg-white/[0.06] border border-white/[0.12] text-[11px] font-semibold text-[var(--color-text-secondary,#a1a1aa)] shrink-0 leading-none">
+                Ctrl K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/budgets?new=true")}
+              className="gm-primary-solid-btn h-[40px] px-5 rounded-full bg-[var(--gm-primary,#FE540B)] hover:brightness-110 active:scale-[0.97] text-white font-bold text-[13.5px] tracking-[-0.01em] inline-flex items-center gap-2 transition-all cursor-pointer shrink-0"
+              title="Criar novo orçamento"
+            >
+              <Plus size={16} strokeWidth={2.7} className="shrink-0" />
+              <span>Novo orçamento</span>
+            </button>
+
+            <PWAInstallButton variant="header-icon" />
+          </div>
+        </header>,
+        document.body
+      )}
+
+      {/* BARRA DE MENU GLASS SIDEBAR UI DESKTOP (FROSTED PILL + 2-PANE NOTIFICAÇÕES) */}
+      <aside ref={sidebarRef} id="dkSidebar" className="gm-gsb-wrap">
+        <nav
+          className={`gm-gsb${!collapsed ? " open" : ""}${sidebarMsgsOpen ? " msgs" : ""}`}
+          aria-label="Menu principal"
+        >
+          <div className="gm-gsb-glass liquid-glass">
+            <div className="gm-gsb-views">
+              {/* PANE 1: NAVEGAÇÃO PRINCIPAL */}
+              <div className="gm-gsb-pane">
+                <NavLink to="/" className="gm-gsb-head" title="CardDigital GM">
+                  <div className="gm-gsb-logo">
+                    <img
+                      src={officialIconFallback}
+                      alt="CardDigital GM"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover scale-[1.06] block"
+                    />
+                  </div>
+                  <div className="gm-gsb-fade">
+                    <div className="gm-gsb-head-title">
+                      CardDigital <span className="text-[var(--gm-primary,#FE540B)]">GM</span>
+                    </div>
+                    <p className="gm-gsb-head-sub">{userDisplayName}</p>
+                  </div>
+                </NavLink>
+
+                <div
+                  className="gm-gsb-nav symb-wrap symb-wrap--vertical"
+                  ref={gsbNavRef}
+                  onMouseLeave={handleGsbNavLeave}
+                >
+                  <span className="symb-trail" aria-hidden="true" />
+                  <span className="symb-pill" aria-hidden="true">
+                    <span className="symb-spread" />
+                  </span>
+                  <div className="gm-gsb-hl" ref={gsbHlRef} aria-hidden="true" />
+
+                  <div className="gm-gsb-main-links">
+                  <div className="gm-gsb-group">
+                    <div className="gm-gsb-sec">
+                      <span className="gm-gsb-fade">PRINCIPAL</span>
+                    </div>
+                    {(() => {
+                      const first = gsbPrimaryItems[0];
+                      const FirstIcon = first.icon;
+                      const isLocked = first.feature ? !canAccess(first.feature).allowed : false;
+                      const isActive =
+                        first.to === "/"
+                          ? location.pathname === "/"
+                          : location.pathname.startsWith(first.to);
+
+                      return (
+                        <NavLink
+                          key={first.to}
+                          to={first.to}
+                          onPointerEnter={() => preloadRoute(first.to)}
+                          onMouseEnter={(e) =>
+                            handleGsbItemEnter(
+                              e,
+                              isLocked ? `${first.label} (Bloqueado)` : first.label
+                            )
+                          }
+                          className={`gm-gsb-item${isActive ? " on" : ""}`}
+                        >
+                          <FirstIcon className="gm-gsb-ico" strokeWidth={1.85} />
+                          <span className="gm-gsb-lab gm-gsb-fade">{first.label}</span>
+                          {isLocked && !collapsed && (
+                            <Lock size={13} className="ml-auto shrink-0 text-amber-400/90" />
+                          )}
+                        </NavLink>
+                      );
+                    })()}
+                  </div>
+
+                  {gsbPrimaryItems.slice(1).map(({ to, label, icon: Icon, feature }) => {
+                    const isLocked = feature ? !canAccess(feature).allowed : false;
+                    const isActive =
+                      to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
+
+                    return (
+                      <NavLink
+                        key={to}
+                        to={to}
+                        onPointerEnter={() => preloadRoute(to)}
+                        onMouseEnter={(e) =>
+                          handleGsbItemEnter(e, isLocked ? `${label} (Bloqueado)` : label)
+                        }
+                        className={`gm-gsb-item${isActive ? " on" : ""}`}
+                      >
+                        <Icon className="gm-gsb-ico" strokeWidth={1.85} />
+                        <span className="gm-gsb-lab gm-gsb-fade">{label}</span>
+                        {isLocked && !collapsed && (
+                          <Lock size={13} className="ml-auto shrink-0 text-amber-400/90" />
+                        )}
+                      </NavLink>
+                    );
+                  })}
+
+                  <div className="gm-gsb-group">
+                    <div className="gm-gsb-sec">
+                      <span className="gm-gsb-fade">WORKSPACE</span>
+                    </div>
+
+                    {/* Botão Notificações — desliza para o Painel 2 dentro da sidebar */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (collapsed) {
+                          setCollapsed(false);
+                          localStorage.setItem("gm.sidebar", "0");
+                        }
+                        setSidebarMsgsOpen(true);
+                      }}
+                      onMouseEnter={(e) =>
+                        handleGsbItemEnter(
+                          e,
+                          unreadCount > 0 ? `Notificações · ${unreadCount}` : "Notificações"
+                        )
+                      }
+                      className={`gm-gsb-item${sidebarMsgsOpen ? " on" : ""}`}
+                    >
+                      <MessageSquare className="gm-gsb-ico" strokeWidth={1.85} />
+                      <span className="gm-gsb-lab gm-gsb-fade">Notificações</span>
+                      {unreadCount > 0 && (
+                        <>
+                          <span className="gm-gsb-badge accent">{unreadCount}</span>
+                          <i className="gm-gsb-dot" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Acordeão Módulos (Despesas, Mercado, Notas, Minha Bio) */}
+                  <div className="gm-gsb-group">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (collapsed) {
+                          setCollapsed(false);
+                          localStorage.setItem("gm.sidebar", "0");
+                          setModulesOpen(true);
+                        } else {
+                          setModulesOpen((v) => !v);
+                        }
+                      }}
+                      onMouseEnter={(e) => handleGsbItemEnter(e, "Módulos")}
+                      className={`gm-gsb-item gm-gsb-proj${!modulesOpen ? " closed" : ""}${
+                        gsbModuleSubItems.some((m) => location.pathname.startsWith(m.to))
+                          ? " on"
+                          : ""
+                      }`}
+                    >
+                      <Layers className="gm-gsb-ico" strokeWidth={1.85} />
+                      <span className="gm-gsb-lab gm-gsb-fade">Módulos</span>
+                      <ChevronUp size={17} strokeWidth={2.2} className="gm-gsb-chev" />
+                    </button>
+
+                    <div className="gm-gsb-subs">
+                      <div>
+                        {gsbModuleSubItems.map((sub) => {
+                          const subActive = location.pathname.startsWith(sub.to);
+                          const subLocked = !canAccess(sub.feature).allowed;
+                          return (
+                            <NavLink
+                              key={sub.to}
+                              to={sub.to}
+                              onPointerEnter={() => preloadRoute(sub.to)}
+                              className={`gm-gsb-sub${subActive ? " on" : ""}`}
+                            >
+                              <i style={{ background: sub.color }} aria-hidden="true" />
+                              <span className="truncate">{sub.label}</span>
+                              {subLocked && (
+                                <Lock size={11.5} className="ml-auto shrink-0 text-amber-400/85" />
+                              )}
+                            </NavLink>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Minha Bio (abaixo de Módulos) */}
+                  {(() => {
+                    const bioLocked = !canAccess("bio").allowed;
+                    const bioActive = location.pathname.startsWith("/minha-bio");
+                    return (
+                      <NavLink
+                        to="/minha-bio"
+                        onPointerEnter={() => preloadRoute("/minha-bio")}
+                        onMouseEnter={(e) =>
+                          handleGsbItemEnter(
+                            e,
+                            bioLocked ? "Minha Bio (Bloqueado)" : "Minha Bio"
+                          )
+                        }
+                        className={`gm-gsb-item${bioActive ? " on" : ""}`}
+                      >
+                        <Smartphone className="gm-gsb-ico" strokeWidth={1.85} />
+                        <span className="gm-gsb-lab gm-gsb-fade">Minha Bio</span>
+                        {bioLocked && !collapsed && (
+                          <Lock size={13} className="ml-auto shrink-0 text-amber-400/90" />
+                        )}
+                      </NavLink>
+                    );
+                  })()}
+
+                  {/* Planos */}
+                  <NavLink
+                    to="/planos"
+                    onPointerEnter={() => preloadRoute("/planos")}
+                    onMouseEnter={(e) => handleGsbItemEnter(e, "Planos")}
+                    className={`gm-gsb-item${location.pathname.startsWith("/planos") ? " on" : ""}`}
+                  >
+                    <Crown className="gm-gsb-ico" strokeWidth={1.85} />
+                    <span className="gm-gsb-lab gm-gsb-fade">Planos</span>
+                    {!isSuperAdmin && isExpired && (
+                      <span className="gm-gsb-badge accent">!</span>
+                    )}
+                  </NavLink>
+
+                  {/* Painel ADM (exclusivo SuperAdmin — logo após Planos) */}
+                  {isSuperAdmin && (
+                    <NavLink
+                      to="/admin/usuarios"
+                      onPointerEnter={() => preloadRoute("/admin/usuarios")}
+                      onMouseEnter={(e) => handleGsbItemEnter(e, "Painel ADM")}
+                      className={`gm-gsb-item${
+                        location.pathname.startsWith("/admin") ? " on" : ""
+                      }`}
+                    >
+                      <ShieldCheck className="gm-gsb-ico" strokeWidth={1.85} />
+                      <span className="gm-gsb-lab gm-gsb-fade">Painel ADM</span>
+                    </NavLink>
+                  )}
+
+                  {/* Configurações */}
+                  <NavLink
+                    to="/configuracoes"
+                    onPointerEnter={() => preloadRoute("/configuracoes")}
+                    onMouseEnter={(e) => handleGsbItemEnter(e, "Configurações")}
+                    className={`gm-gsb-item${
+                      location.pathname.startsWith("/configuracoes") ? " on" : ""
+                    }`}
+                  >
+                    <Settings className="gm-gsb-ico" strokeWidth={1.85} />
+                    <span className="gm-gsb-lab gm-gsb-fade">Configurações</span>
+                  </NavLink>
+                  </div>
+
+                  {/* Ações do Sistema (Modo Claro/Escuro, Atualizar, Sons do app, Sair) */}
+                  <div className="gm-gsb-utils">
+                    <div className="gm-gsb-sec">
+                      <span className="gm-gsb-fade">SISTEMA</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={colorMode === "light"}
+                      onClick={toggleColorMode}
+                      onMouseEnter={(e) =>
+                        handleGsbItemEnter(
+                          e,
+                          colorMode === "light"
+                            ? "Modo Claro ativo (clique para Escuro)"
+                            : "Modo Escuro ativo (clique para Claro)"
+                        )
+                      }
+                      className="gm-gsb-item"
+                    >
+                      {colorMode === "light" ? (
+                        <Sun className="gm-gsb-ico text-[var(--gm-primary,#FE540B)]" strokeWidth={1.95} />
+                      ) : (
+                        <Moon className="gm-gsb-ico" strokeWidth={1.85} />
+                      )}
+                      <span className="gm-gsb-lab gm-gsb-fade">
+                        {colorMode === "light" ? "Modo Claro" : "Modo Escuro"}
+                      </span>
+                      <span
+                        className={`gm-gsb-switch${colorMode === "light" ? " is-light" : ""}`}
+                        aria-hidden="true"
+                      >
+                        <span className="gm-gsb-switch-knob" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSyncClick}
+                      onMouseEnter={(e) => handleGsbItemEnter(e, "Atualizar / Sincronizar")}
+                      className="gm-gsb-item"
+                    >
+                      <RefreshCw
+                        className={`gm-gsb-ico${isSyncing ? " animate-spin" : ""}`}
+                        strokeWidth={1.85}
+                      />
+                      <span className="gm-gsb-lab gm-gsb-fade">Atualizar</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleUiSounds}
+                      onMouseEnter={(e) =>
+                        handleGsbItemEnter(
+                          e,
+                          uiSoundsActive ? "Sons do app: Ligados" : "Sons do app: Desligados"
+                        )
+                      }
+                      className="gm-gsb-item"
+                    >
+                      {uiSoundsActive ? (
+                        <Volume2 className="gm-gsb-ico" strokeWidth={1.85} />
+                      ) : (
+                        <VolumeX className="gm-gsb-ico opacity-60" strokeWidth={1.85} />
+                      )}
+                      <span className="gm-gsb-lab gm-gsb-fade">Sons do app</span>
+                      <span className={`gm-gsb-badge${uiSoundsActive ? " accent" : ""}`}>
+                        {uiSoundsActive ? "On" : "Off"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={signOut}
+                      onMouseEnter={(e) => handleGsbItemEnter(e, "Sair da conta")}
+                      className="gm-gsb-item gm-gsb-item--danger"
+                    >
+                      <LogOut className="gm-gsb-ico" strokeWidth={1.85} />
+                      <span className="gm-gsb-lab gm-gsb-fade">Sair</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Rodapé de Perfil */}
+                <NavLink
+                  to="/configuracoes"
+                  onPointerEnter={() => preloadRoute("/configuracoes")}
+                  className="gm-gsb-foot"
+                  title={`${userDisplayName} · Configurações`}
+                >
+                  <div className="gm-gsb-av">
+                    {appSettings?.company_logo_url ? (
+                      <img src={appSettings.company_logo_url} alt={userDisplayName} />
+                    ) : (
+                      userDisplayName.substring(0, 2).toUpperCase()
+                    )}
+                  </div>
+                  <div className="gm-gsb-fade">
+                    <b>{userDisplayName}</b>
+                    <span>{isSuperAdmin ? "Master" : subscription.planName || "Ativo"}</span>
+                  </div>
+                </NavLink>
+              </div>
+
+              {/* PANE 2: SUB-VIEW DE NOTIFICAÇÕES */}
+              <div className="gm-gsb-pane m">
+                <div className="gm-gsb-mhead">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarMsgsOpen(false)}
+                    className="gm-gsb-back"
+                    aria-label="Voltar ao menu"
+                  >
+                    <ChevronLeft size={20} strokeWidth={2.2} />
+                  </button>
+                  <div className="min-w-0">
+                    <h2>Notificações</h2>
+                    <p>
+                      {unreadCount > 0
+                        ? `${unreadCount} ${unreadCount === 1 ? "não lida" : "não lidas"}`
+                        : "Tudo em dia"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="gm-gsb-msglist space-y-1">
+                  {notifications.slice(0, 6).map((n, idx) => {
+                    const { Icon: NotifIcon, tone } = resolveNotificationVisual(n);
+                    const cleanTitle = stripLeadingNotifEmoji(n.title || "Notificação");
+                    return (
+                      <div
+                        key={`${n.id}-${idx}`}
+                        onClick={() => toggleRead(n.id)}
+                        className={`gm-gsb-msg ${n.read ? "is-read" : ""}`}
+                        style={{ opacity: n.read ? 0.64 : 1 }}
+                        title="Clique para alternar lida/não lida"
+                      >
+                        <div className={`gm-gsb-ini gm-notif-glass-orb gm-notif-glass-orb--${tone}`}>
+                          <NotifIcon size={18} strokeWidth={2.1} className="relative z-10" />
+                          {!n.read && <span className="gm-notif-glass-dot" aria-hidden="true" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <b>{cleanTitle}</b>
+                          <span>{n.message}</span>
+                        </div>
+                        <time>{n.time}</time>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarMsgsOpen(false);
+                    setShowUpdateModal(true);
+                  }}
+                  className="gm-gsb-new"
+                >
+                  Abrir central completa
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Botão circular branco saliente de expandir/recolher */}
           <button
             type="button"
+            id="sbToggle"
             onClick={toggleSidebar}
-            className="w-5 h-8 rounded-[4px] bg-[#131315] border border-[#26262A] flex items-center justify-center text-[var(--gm-menu-icon,var(--gm-primary,#FE540B))] active:scale-95 transition-all duration-100 shadow-none hover:bg-[#1B1B1E] hover:border-[#38383F] cursor-pointer outline-none !m-0 !p-0"
-            style={{
-              transformOrigin: "center center"
-            }}
+            className="gm-gsb-tog"
             title={collapsed ? "Expandir menu" : "Encolher menu"}
             aria-label={collapsed ? "Expandir menu" : "Encolher menu"}
           >
-            {collapsed ? (
-              <ChevronRight size={13} className="stroke-[2.5] text-[var(--gm-menu-icon,var(--gm-primary,#FE540B))]" />
-            ) : (
-              <ChevronLeft size={13} className="stroke-[2.5] text-[var(--gm-menu-icon,var(--gm-primary,#FE540B))]" />
-            )}
+            <ChevronRight size={18} strokeWidth={2.6} />
           </button>
-        </div>
-
-        <div className="sidebar-inner flex flex-col h-full w-full bg-[#0B0B0C]">
-          {/* Header exatamente como no print */}
-          <header className={`flex items-center gap-2.5 ${collapsed ? "justify-center px-2" : "px-4"} py-3.5 border-b border-[#26262A] shrink-0 bg-[#0B0B0C]`}>
-            <div className="w-10 h-10 rounded-[9px] flex items-center justify-center overflow-hidden shrink-0 shadow-none bg-[#333333] border border-[#26262A] p-0">
-              <img 
-                src="https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/LOGO%20APP%20oficial.svg" 
-                alt="Logo Official CardDigital GM" 
-                className="w-full h-full object-cover logo-icon scale-[1.06] transform block"
-              />
-            </div>
-            {!collapsed && (
-              <div className="flex items-center gap-1.5 leading-none overflow-hidden logo-text">
-                <span 
-                  className="font-extrabold text-white text-[15px] tracking-wide select-none flex items-center gap-1.5"
-                  style={{ fontFamily: "'Funnel Display', sans-serif" }}
-                >
-                  <span className="text-white">CardDigital</span>
-                  <span 
-                    className="font-black text-[#FE540B] text-[16px] inline-block tracking-normal"
-                    style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 800 }}
-                  >
-                    GM
-                  </span>
-                </span>
-              </div>
-            )}
-          </header>
-
-          {/* Navigation List - Forge UI */}
-          <ul className="flex-1 flex flex-col py-3 px-2 gap-1 overflow-y-auto no-scrollbar select-none w-full">
-            {filteredNav.map(({ to, label, icon: Icon, feature }) => {
-              const isLocked = feature ? !canAccess(feature).allowed : false;
-              return (
-                <li key={to} className="w-full flex items-center relative">
-                  <NavLink
-                    to={to}
-                    className={({ isActive }) =>
-                      `sidebar-btn group relative w-full h-10 flex items-center rounded-[6px] ${
-                        collapsed ? "justify-center !px-0" : "justify-start text-left px-3 gap-3"
-                      } active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-150 ${
-                        isActive
-                          ? "active bg-[#18181B] text-[#F2F2F3] font-bold border-l-[3px] border-[var(--gm-menu-primary,var(--gm-primary,#FE540B))]"
-                          : isLocked
-                            ? "text-[#63636B] hover:bg-[#18181B] hover:text-[#CBD5E1] border-l-[3px] border-transparent"
-                            : "text-[#8B8B92] hover:bg-[var(--gm-menu-primary,var(--gm-primary,#FE540B))] hover:text-[#0B0B0C] hover:border-[var(--gm-menu-primary,var(--gm-primary,#FE540B))] border-l-[3px] border-transparent"
-                      }`
-                    }
-                    title={
-                      collapsed
-                        ? isLocked
-                          ? `${label} (Bloqueado no plano atual)`
-                          : label
-                        : isLocked
-                          ? "Recurso bloqueado no plano atual — clique para ver opções"
-                          : undefined
-                    }
-                  >
-                    {/* Barra de destaque na extremidade esquerda do item ativo */}
-                    <span
-                      className="sidebar-window-indicator"
-                      aria-hidden="true"
-                    />
-
-                    {to === "/planos" ? (
-                      <GoldCrownIcon size={18} className="text-[var(--gm-menu-icon,var(--gm-menu-primary,var(--gm-primary,#FE540B)))]" />
-                    ) : (
-                      <Icon 
-                        size={18} 
-                        className={`shrink-0 stroke-[1.75] transition-colors duration-150 ${
-                          isLocked
-                            ? "text-[#63636B] group-hover:text-[var(--gm-menu-icon,var(--gm-menu-primary,var(--gm-primary,#FE540B)))]"
-                            : "text-[var(--gm-menu-icon,var(--gm-menu-primary,var(--gm-primary,#FE540B)))]"
-                        }`} 
-                      />
-                    )}
-
-                    {!collapsed && (
-                      <span className="truncate text-left text-[13px] font-mono tracking-wider uppercase font-semibold leading-tight whitespace-nowrap transition-colors duration-150 flex-1">
-                        {label}
-                      </span>
-                    )}
-
-                    {isLocked && !collapsed && (
-                      <Lock size={13} className="ml-auto shrink-0 opacity-75" />
-                    )}
-                    {isLocked && collapsed && (
-                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500/80 ring-1 ring-[#0B0B0C]" />
-                    )}
-                  </NavLink>
-                </li>
-              );
-            })}
-          </ul>
-
-          {/* Footer - Forge UI Organizado */}
-          <div className="sidebar-footer p-3.5 border-t border-[#26262A] shrink-0 flex flex-col gap-2.5 mt-auto w-full bg-[#0B0B0C]">
-            {collapsed ? (
-              <div className="flex flex-col items-center gap-2 w-full py-1">
-                {renderSyncButton()}
-                {renderBellButton()}
-                {renderLogoutButton()}
-                <div className="w-7 h-[1px] bg-[#26262A] my-0.5" />
-                {renderSoundToggleButton(true)}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2.5 w-full">
-                {/* Badge do Plano Atual */}
-                <button
-                  type="button"
-                  onClick={() => navigate("/planos")}
-                  className={`w-full px-2.5 py-1.5 rounded-[6px] border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-                    isExpired
-                      ? "bg-red-500/10 border-red-500/35 text-red-400 hover:bg-red-500/15"
-                      : "bg-[#131315] border-[#26262A] text-[#CBD5E1] hover:border-[var(--gm-primary,#FE540B)]/50"
-                  }`}
-                  title="Gerenciar seu plano e recursos disponíveis"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Crown size={13} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-                    <span className="text-[11px] font-mono font-bold uppercase tracking-wider truncate">
-                      {isSuperAdmin
-                        ? "ADM Master"
-                        : isExpired
-                          ? "Plano Expirado"
-                          : subscription.planName}
-                    </span>
-                  </div>
-                  {!isSuperAdmin && !isExpired && typeof subscription.daysRemaining === "number" && (
-                    <span className="text-[10px] font-mono font-bold text-[#8B8B92] shrink-0 tabular-nums">
-                      {subscription.daysRemaining}d
-                    </span>
-                  )}
-                </button>
-                {/* Linha 1: 3 Caixas sólidas Forge */}
-                <div className="grid grid-cols-3 gap-2 w-full">
-                  <button
-                    type="button"
-                    onClick={handleSyncClick}
-                    title="Sincronização do App"
-                    aria-label="Sincronização do App"
-                    className="h-10 w-full rounded-[6px] flex items-center justify-center transition-[background-color,border-color,transform] duration-150 cursor-pointer border border-[#26262A] bg-[#131315] hover:bg-[#1B1B1E] hover:border-[#3F3F46] active:scale-95 group shadow-none"
-                  >
-                    <RefreshCw 
-                      size={17} 
-                      className={`text-[var(--gm-menu-icon,var(--gm-menu-primary,var(--gm-primary,#FE540B)))] shrink-0 transition-transform duration-500 ${isSyncing ? "animate-spin" : "group-hover:rotate-90"}`} 
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleBellClick}
-                    title="Atualizações e Informações"
-                    aria-label="Atualizações e Informações"
-                    className="h-10 w-full rounded-[6px] flex items-center justify-center transition-[background-color,border-color,transform] duration-150 relative cursor-pointer border border-[#26262A] bg-[#131315] hover:bg-[#1B1B1E] hover:border-[#3F3F46] active:scale-95 group shadow-none"
-                  >
-                    <Bell size={17} className="text-[var(--gm-menu-icon,var(--gm-menu-primary,var(--gm-primary,#FE540B)))] shrink-0" />
-                    {unreadCount > 0 && (
-                      <span 
-                        className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#131315]" 
-                      />
-                    )}
-                  </button>
-
-                  <button 
-                    type="button"
-                    onClick={signOut}
-                    title="Sair da Conta"
-                    aria-label="Sair da Conta"
-                    className="h-10 w-full rounded-[6px] flex items-center justify-center transition-[background-color,border-color,transform] duration-150 cursor-pointer border border-[#26262A] bg-[#131315] hover:bg-[#1B1B1E] hover:border-[#3F3F46] active:scale-95 group shadow-none"
-                  >
-                    <LogOut size={17} className="text-[var(--gm-menu-icon,var(--gm-menu-primary,var(--gm-primary,#FE540B)))] shrink-0" />
-                  </button>
-                </div>
-
-                {/* Linha 2: Botão SONS DOS BOTÕES estilo Forge */}
-                {renderSoundToggleButton(false)}
-
-                {/* Linha 3: Rodapé empilhado sem colisão horizontal */}
-                <div className="pt-1.5 pb-0.5 text-center pointer-events-none select-none flex flex-col items-center gap-0.5">
-                  <span className="text-[11px] font-mono uppercase tracking-widest text-[#8B8B92] leading-tight">
-                    Desenvolvido por
-                  </span>
-                  <span
-                    className="text-[13px] font-extrabold leading-tight flex items-center justify-center gap-1 whitespace-nowrap"
-                    style={{ fontFamily: "'Funnel Display', sans-serif" }}
-                  >
-                    <span className="text-[#F2F2F3]">CardDigital</span>
-                    <span className="font-black text-[#FE540B]">GM</span>
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        </nav>
       </aside>
 
-      <main 
+      {/* Tooltip Flutuante Frosted quando a Glass Sidebar está recolhida */}
+      {typeof document !== "undefined" &&
+        collapsed &&
+        gsbTip.visible &&
+        createPortal(
+          <div
+            className="gm-gsb-tip hidden md:block"
+            style={{
+              opacity: 1,
+              transform: `translate(${gsbTip.x}px, ${gsbTip.y}px)`,
+            }}
+          >
+            {gsbTip.text}
+          </div>,
+          document.body
+        )}
+
+      <main
         ref={setMainRefs}
         className="gm-main flex-1 min-w-0 flex flex-col items-center justify-start h-full min-h-0 overflow-y-auto w-full p-0 relative"
       >
-        {/* CAMADA DO PLANO DE FUNDO DENTRO DO MAIN: Garante que o backdrop-filter dos containers/cards desfoque o background no Chrome e Safari */}
-        <div className="gm-main-bg-layer" aria-hidden="true" />
-        {isEffectActiveFor("desktop", bgEffect) && getEffectFor("desktop", bgEffect) === "aurora" && (
-          <div className="gm-bg-aurora-layer" style={{ zIndex: 0 }} aria-hidden="true" />
-        )}
-        {isEffectActiveFor("desktop", bgEffect) && getEffectFor("desktop", bgEffect) === "prism" && (
-          <div className="gm-bg-prism-layer" style={{ zIndex: 0 }} aria-hidden="true" />
-        )}
-
-        <div className="gm-container w-full max-w-[1440px] min-[1441px]:max-w-[1536px] mx-auto flex flex-col items-stretch px-4 sm:px-6 lg:px-10 xl:px-12 pt-20 md:pt-8 lg:pt-10 pb-[calc(var(--gm-mobile-nav-safe-height,108px)+28px)] md:pb-12 relative z-10">
+        <div className="gm-container w-full max-w-[1600px] mx-auto flex flex-col items-stretch pl-[max(14px,env(safe-area-inset-left,0px))] pr-[max(14px,env(safe-area-inset-right,0px))] sm:px-5 lg:px-7 xl:px-8 pt-[calc(66px+env(safe-area-inset-top,0px))] md:pt-[76px] lg:pt-[80px] pb-[calc(118px+env(safe-area-inset-bottom,0px))] md:pb-20 relative z-10">
           {children}
+          {/* Barra Oficial de Créditos consistente no final de todas as páginas no mobile */}
+          <OfficialFooterBar variant="inline" className="md:hidden pt-4 pb-1" />
         </div>
       </main>
       
@@ -1217,18 +1958,22 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 animate={{ scale: 1, opacity: 1, y: 0 }}
                 exit={{ scale: 0.85, opacity: 0, y: 8 }}
                 transition={{ type: "spring", damping: 32, stiffness: 580, mass: 0.55 }}
-                className="fixed bottom-[calc(var(--gm-mobile-nav-safe-height,108px)+14px)] md:bottom-7 right-4 md:right-7 z-[10002] pointer-events-auto"
+                className={`fixed right-3.5 md:right-7 z-[10002] pointer-events-auto transition-[bottom] duration-250 ${
+                  mobileScrollCompact
+                    ? "bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:bottom-[68px]"
+                    : "bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-[68px]"
+                }`}
               >
                 <button
                   type="button"
                   onClick={() => {
                     openWhatsapp("5598981120686", "Olá! CardDigital GM, preciso de outras informações.");
                   }}
-                  className="gm-floating-whatsapp-btn !p-0 flex items-center justify-center w-12 h-12 rounded-[6px] bg-[#25D366] hover:bg-[#20ba5a] text-white border border-white/20 shadow-[0_6px_20px_rgba(0,0,0,0.45)] active:scale-[0.95] transition-[background-color,transform] duration-100 cursor-pointer focus:outline-none"
+                  className="gm-floating-whatsapp-btn !p-0 flex items-center justify-center w-11 h-11 md:w-12 md:h-12 rounded-full md:rounded-[16px] bg-[#25D366] hover:bg-[#22c55e] text-white border border-white/20 md:border-[#16A34A] shadow-[0_10px_24px_-8px_rgba(37,211,102,0.55)] active:scale-[0.94] transition-[background-color,transform] duration-150 cursor-pointer focus:outline-none"
                   aria-label="Ajuda via WhatsApp"
                   title="Ajuda via WhatsApp"
                 >
-                  <WhatsAppIcon size={24} className="text-white shrink-0 pointer-events-none" />
+                  <WhatsAppIcon size={21} className="text-white shrink-0 pointer-events-none md:w-6 md:h-6" />
                 </button>
               </motion.div>
             )}
@@ -1259,7 +2004,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 <ChevronUp 
                   size={34} 
                   strokeWidth={2.8} 
-                  className="text-[var(--gm-primary,#FE540B)] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] group-active:scale-90 transition-transform duration-200" 
+                  className="text-[var(--gm-primary,#FE540B)] group-active:scale-90 transition-transform duration-150" 
                 />
               </button>
 
@@ -1282,7 +2027,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                       target.scrollBy({ top: Math.min(target.clientHeight * 0.7, 320), behavior: "smooth" });
                     }
                   }}
-                  className={`transition-all duration-300 flex items-center justify-center p-1.5 bg-transparent border-0 shadow-none pointer-events-auto cursor-pointer focus:outline-none group ${
+                  className={`transition-all duration-200 flex items-center justify-center p-1.5 bg-transparent border-0 shadow-none pointer-events-auto cursor-pointer focus:outline-none group ${
                     canScrollDown ? "opacity-85 hover:opacity-100 scale-100" : "opacity-0 scale-75 pointer-events-none"
                   }`}
                   aria-label="Rolar para baixo"
@@ -1291,7 +2036,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                   <ChevronDown 
                     size={34} 
                     strokeWidth={2.8} 
-                    className="text-[var(--gm-primary,#FE540B)] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] group-active:scale-90 transition-transform duration-200" 
+                    className="text-[var(--gm-primary,#FE540B)] group-active:scale-90 transition-transform duration-150" 
                   />
                 </button>
               )}
@@ -1307,10 +2052,10 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 transition={{ duration: 0.18 }}
                 className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[10000] pointer-events-none md:hidden"
               >
-                <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-md bg-[#131315] border border-[#26262A] text-[#F2F2F3] text-xs font-bold shadow-xl">
-                  {pageToast.dir === "left" && <ChevronLeft size={14} className="text-[var(--gm-primary)]" />}
-                  <span className="tracking-tight whitespace-nowrap">{pageToast.label}</span>
-                  {pageToast.dir === "right" && <ChevronRight size={14} className="text-[var(--gm-primary)]" />}
+                <div className="gm-liquid-glass-surface flex items-center gap-2 px-4 py-1.5 rounded-full text-[var(--color-text-tertiary,#f2faf6)] text-[12px] font-semibold">
+                  {pageToast.dir === "left" && <ChevronLeft size={14} className="text-[var(--color-text-inverse,#c4f5ec)]" />}
+                  <span className="tracking-[-0.01em] whitespace-nowrap">{pageToast.label}</span>
+                  {pageToast.dir === "right" && <ChevronRight size={14} className="text-[var(--color-text-inverse,#c4f5ec)]" />}
                 </div>
               </motion.div>
             )}
@@ -1319,7 +2064,23 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         document.body
       )}
 
-      <BottomNav />
+      {typeof document !== "undefined" &&
+        createPortal(
+          <OfficialFooterBar
+            sidebarWidth={sidebarWidth}
+            variant="workspace"
+          />,
+          document.body
+        )}
+      <BottomNav
+        compact={mobileScrollCompact}
+        onExpandRequest={() => setCompactSafe(false)}
+        onOpenSearch={() => setShowSmartSearch(true)}
+      />
+      <SmartSearchModal
+        isOpen={showSmartSearch}
+        onClose={() => setShowSmartSearch(false)}
+      />
       <ToastHost />
 
       {/* UPDATE DIALOG MODAL (NOTIFICAÇÕES CENTER EXPANDIDO) */}
@@ -1334,39 +2095,39 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           <div
             role="dialog"
             aria-modal="true"
-            className="relative w-full max-w-2xl rounded-lg border border-[#26262A] bg-[#131315] gm-modal overflow-hidden p-5 sm:p-6 flex flex-col gap-4 text-[#F2F2F3] font-sans max-h-[90vh]"
+            className="relative w-full max-w-2xl rounded-[24px] border border-[var(--color-border-default)] bg-[var(--color-surface-raised,#121318)] gm-modal overflow-hidden p-5 sm:p-6 flex flex-col gap-4 text-[var(--color-text-primary,#f1f7f5)] font-sans max-h-[90vh]"
           >
             {/* Header */}
-            <div className="flex items-center justify-between gap-3 shrink-0 pb-3.5 border-b border-[#26262A] relative z-10">
+            <div className="flex items-center justify-between gap-3 shrink-0 pb-4 border-b border-[var(--color-border-default)] relative z-10">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-md bg-[#1B1B1E] border border-[#26262A] flex items-center justify-center text-[#8B8B92] relative shrink-0">
-                  <Bell size={18} className={unreadCount > 0 ? "text-[var(--gm-primary)]" : "text-[#8B8B92]"} />
+                <div className="w-11 h-11 rounded-full gm-notif-glass-orb gm-notif-glass-orb--primary flex items-center justify-center relative shrink-0">
+                  <Bell size={19} strokeWidth={2.1} className="relative z-10" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-[#1B1B1E]" />
+                    <span className="gm-notif-glass-dot" aria-hidden="true" />
                   )}
                 </div>
                 <div className="text-left min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-extrabold text-base sm:text-lg tracking-tight text-white mb-0">
+                    <h3 className="font-bold text-[17px] sm:text-[18px] tracking-[-0.02em] text-[var(--color-text-tertiary,#f2faf6)] mb-0">
                       Notificações
                     </h3>
-                    <span className="text-[11px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] bg-[#1B1B1E] text-[#8B8B92] border border-[#26262A]">
+                    <span className="text-[11.36px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--color-surface-elevated,#172227)] border border-[var(--color-border-default)] text-[var(--color-text-secondary,#a2bfb7)]">
                       Central Push
                     </span>
                   </div>
-                  <span className="text-xs font-semibold text-[#8B8B92] tracking-wide">
+                  <span className="text-[12.32px] font-normal text-[var(--color-text-secondary,#a2bfb7)]">
                     {unreadCount > 0 ? `${unreadCount} pendentes` : "Tudo em dia"}
                   </span>
                 </div>
               </div>
               <button
                 type="button"
-                className="w-9 h-9 rounded-[4px] bg-[#1B1B1E] hover:bg-[#26262A] flex items-center justify-center transition-colors text-[#8B8B92] hover:text-white border border-[#26262A] hover:border-[#3F3F46] shrink-0 cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[var(--color-surface-elevated,#172227)] hover:bg-[#1b282e] border border-[var(--color-border-default)] flex items-center justify-center transition-colors text-[var(--color-text-secondary,#a2bfb7)] hover:text-[var(--color-text-tertiary,#f2faf6)] shrink-0 cursor-pointer"
                 onClick={() => setShowUpdateModal(false)}
                 title="Fechar Notificações"
                 aria-label="Fechar Notificações"
               >
-                <X size={16} />
+                <X size={16} strokeWidth={2.2} />
               </button>
             </div>
 
@@ -1377,28 +2138,28 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 setShowUpdateModal(false);
                 setShowCheckinModal(true);
               }}
-              className="w-full py-2.5 px-3.5 rounded-[6px] border border-[var(--gm-primary)]/40 bg-[var(--gm-primary)]/10 hover:bg-[var(--gm-primary)]/15 text-xs font-bold text-[#F2F2F3] flex items-center justify-between gap-2 active:scale-[0.98] transition-[background-color,border-color,transform] duration-150 cursor-pointer shrink-0 relative z-10"
+              className="w-full py-3 px-4 rounded-[14px] border border-[var(--gm-primary)]/30 bg-[var(--gm-primary)]/12 hover:bg-[var(--gm-primary)]/18 text-[13px] font-semibold text-[#F5F5F7] flex items-center justify-between gap-2 active:scale-[0.985] transition-[background-color,border-color,transform] duration-150 cursor-pointer shrink-0 relative z-10"
             >
-              <span className="flex items-center gap-2 min-w-0">
+              <span className="flex items-center gap-2.5 min-w-0">
                 <Radio size={15} className="text-[var(--gm-primary)] shrink-0" />
-                <span className="uppercase tracking-wide truncate">Check-in de Notificações (4 Estados)</span>
+                <span className="tracking-[-0.01em] truncate">Check-in de Notificações (4 Estados)</span>
               </span>
-              <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[4px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold shrink-0 hidden sm:inline-block">
+              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold shrink-0 hidden sm:inline-block">
                 Aberto · Minimizado · 2º Plano · Fechado
               </span>
             </button>
 
-            {/* Tabs Filter Bar */}
-            <div className="flex items-center gap-1.5 border border-[#26262A] bg-[#0B0B0C] rounded-md p-1 shrink-0 relative z-10">
+            {/* Apple iOS Segmented Control Filter Bar */}
+            <div className="flex items-center gap-1 bg-white/[0.06] rounded-[12px] p-1 shrink-0 relative z-10">
               <button
                 type="button"
                 aria-pressed={activeTab === "todas"}
                 data-selected={activeTab === "todas"}
                 onClick={() => setActiveTab("todas")}
-                className={`h-8 px-3 rounded-[4px] text-center text-xs font-bold uppercase tracking-wider transition-colors flex-1 cursor-pointer whitespace-nowrap ${
+                className={`h-8 px-3 rounded-[9px] text-center text-[12.5px] font-semibold tracking-[-0.01em] transition-all flex-1 cursor-pointer whitespace-nowrap ${
                   activeTab === "todas"
-                    ? "bg-[var(--gm-primary,#FE540B)] text-white font-black"
-                    : "text-[#8B8B92] hover:text-[#F2F2F3] hover:bg-[#1B1B1E]"
+                    ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-sm"
+                    : "text-[#A1A1A6] hover:text-[#F5F5F7]"
                 }`}
               >
                 Todas
@@ -1408,10 +2169,10 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 aria-pressed={activeTab === "nao_lidas"}
                 data-selected={activeTab === "nao_lidas"}
                 onClick={() => setActiveTab("nao_lidas")}
-                className={`h-8 px-3 rounded-[4px] text-center text-xs font-bold uppercase tracking-wider transition-colors flex-1 cursor-pointer whitespace-nowrap ${
+                className={`h-8 px-3 rounded-[9px] text-center text-[12.5px] font-semibold tracking-[-0.01em] transition-all flex-1 cursor-pointer whitespace-nowrap ${
                   activeTab === "nao_lidas"
-                    ? "bg-[var(--gm-primary,#FE540B)] text-white font-black"
-                    : "text-[#8B8B92] hover:text-[#F2F2F3] hover:bg-[#1B1B1E]"
+                    ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-sm"
+                    : "text-[#A1A1A6] hover:text-[#F5F5F7]"
                 }`}
               >
                 Não lidas
@@ -1421,10 +2182,10 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 aria-pressed={activeTab === "diretas"}
                 data-selected={activeTab === "diretas"}
                 onClick={() => setActiveTab("diretas")}
-                className={`h-8 px-3 rounded-[4px] text-center text-xs font-bold uppercase tracking-wider transition-colors flex-1 cursor-pointer whitespace-nowrap ${
+                className={`h-8 px-3 rounded-[9px] text-center text-[12.5px] font-semibold tracking-[-0.01em] transition-all flex-1 cursor-pointer whitespace-nowrap ${
                   activeTab === "diretas"
-                    ? "bg-[var(--gm-primary,#FE540B)] text-white font-black"
-                    : "text-[#8B8B92] hover:text-[#F2F2F3] hover:bg-[#1B1B1E]"
+                    ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-sm"
+                    : "text-[#A1A1A6] hover:text-[#F5F5F7]"
                 }`}
               >
                 Diretas
@@ -1437,7 +2198,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={markAllAsRead}
-                  className="text-xs font-bold text-[var(--gm-primary)] hover:underline uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                  className="text-[12.5px] font-semibold text-[var(--gm-primary)] hover:opacity-85 tracking-[-0.01em] flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check size={14} className="stroke-[2.5]" />
                   Marcar todas como lidas
@@ -1449,112 +2210,84 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
             <div className="overflow-y-auto pr-0.5 space-y-2.5 max-h-[380px] no-scrollbar text-left flex-1 min-h-[220px] flex flex-col relative z-10">
               {filteredNotifications.length > 0 ? (
                 <div className="space-y-2.5 w-full">
-                  {filteredNotifications.map((noti) => (
-                    <div
-                      key={noti.id}
-                      onClick={() => toggleRead(noti.id)}
-                      className={`group relative p-3.5 border rounded-md hover:bg-[#1B1B1E] transition-colors flex gap-3 cursor-pointer select-none ${
-                        noti.read
-                          ? "bg-[#0B0B0C]/60 border-[#26262A] opacity-75"
-                          : "bg-[#1B1B1E]/60 border-[#3F3F46] hover:border-[var(--gm-primary)]/50"
-                      }`}
-                    >
-                      {/* Badge Icon */}
-                      <div className="shrink-0 mt-0.5">
-                        {noti.icon || appSettings?.company_logo_url ? (
-                          <div className={`w-8 h-8 rounded-[4px] overflow-hidden border flex items-center justify-center p-0.5 ${
-                            noti.read ? "border-[#26262A] opacity-75 bg-[#0B0B0C]" : "border-[#3F3F46] bg-[#0B0B0C]"
-                          }`}>
-                            <img
-                              src={noti.icon || appSettings?.company_logo_url || ""}
-                              alt=""
-                              className="w-full h-full object-contain rounded-[3px]"
-                            />
+                  {filteredNotifications.map((noti, idx) => {
+                    const { Icon: NotifIcon, tone } = resolveNotificationVisual(noti);
+                    const cleanTitle = stripLeadingNotifEmoji(noti.title || "Notificação");
+                    return (
+                      <div
+                        key={`${noti.id}-${idx}`}
+                        onClick={() => toggleRead(noti.id)}
+                        className={`group relative p-3.5 border rounded-[16px] hover:bg-white/[0.06] transition-colors flex gap-3.5 cursor-pointer select-none ${
+                          noti.read
+                            ? "bg-white/[0.02] border-white/[0.06] opacity-75"
+                            : "bg-white/[0.05] border-white/[0.11] hover:border-[var(--gm-primary)]/45"
+                        }`}
+                      >
+                        {/* Badge Icon — Círculo iOS Liquid Glass */}
+                        <div className="shrink-0 mt-0.5">
+                          <div
+                            className={`w-10 h-10 rounded-full gm-notif-glass-orb gm-notif-glass-orb--${tone} ${
+                              noti.read ? "is-read" : ""
+                            }`}
+                          >
+                            <NotifIcon size={18} strokeWidth={2.1} className="relative z-10" />
+                            {!noti.read && <span className="gm-notif-glass-dot" aria-hidden="true" />}
                           </div>
-                        ) : noti.type === "direct" ? (
-                          <div className={`w-8 h-8 rounded-[4px] flex items-center justify-center border ${
-                            noti.read 
-                              ? "bg-[#131315] border-[#26262A] text-[#8B8B92]" 
-                              : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                          }`}>
-                            <MessageSquare size={15} />
-                          </div>
-                        ) : noti.type === "update" ? (
-                          <div className={`w-8 h-8 rounded-[4px] flex items-center justify-center border ${
-                            noti.read
-                              ? "bg-[#131315] border-[#26262A] text-[#8B8B92]"
-                              : "bg-amber-500/10 border-amber-500/30 text-amber-400"
-                          }`}>
-                            <Sparkles size={15} />
-                          </div>
-                        ) : (
-                          <div className={`w-8 h-8 rounded-[4px] flex items-center justify-center border ${
-                            noti.read
-                              ? "bg-[#131315] border-[#26262A] text-[#8B8B92]"
-                              : "bg-orange-500/10 border-orange-500/30 text-orange-400"
-                          }`}>
-                            <Clock size={15} />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex-1 space-y-1 min-w-0">
-                        <div className="flex items-center gap-1.5 pb-1 border-b border-[#26262A]">
-                          {appSettings?.company_logo_url ? (
-                            <img src={appSettings.company_logo_url} alt={appSettings?.company_name || "Empresa"} className="w-4 h-4 object-contain rounded-[3px] shrink-0" />
-                          ) : (
-                            <div className="w-4 h-4 rounded-[3px] bg-[var(--gm-primary)]/20 text-[var(--gm-primary)] flex items-center justify-center text-[11px] font-black uppercase shrink-0">
-                              {appSettings?.company_name ? appSettings.company_name.substring(0, 2) : "GM"}
-                            </div>
-                          )}
-                          <span className="text-[11px] font-bold text-[var(--gm-primary)] uppercase tracking-wider truncate">
-                            {appSettings?.company_name || "GM Edificação"}
-                          </span>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className={`text-[13px] font-bold tracking-tight ${noti.read ? "text-[#CBD5E1]" : "text-white"}`}>
-                            {noti.title}
-                          </h4>
-                          <span className="text-[11px] font-mono text-[#8B8B92] shrink-0 tabular-nums">
-                            {noti.time}
-                          </span>
-                        </div>
-                        <p className={`text-xs leading-relaxed break-words pr-3 ${noti.read ? "text-[#8B8B92]" : "text-[#CBD5E1]"}`}>
-                          {noti.message}
-                        </p>
-                      </div>
 
-                      {/* Unread indicator */}
-                      {!noti.read && (
-                        <span className="absolute top-3.5 right-3.5 w-2 h-2 bg-emerald-400 rounded-full" />
-                      )}
-                    </div>
-                  ))}
+                        <div className="flex-1 space-y-1 min-w-0">
+                          <div className="flex items-center gap-1.5 pb-1 border-b border-white/[0.07]">
+                            {appSettings?.company_logo_url ? (
+                              <img src={appSettings.company_logo_url} alt={appSettings?.company_name || "Empresa"} className="w-4 h-4 object-contain rounded-[4px] shrink-0" />
+                            ) : (
+                              <div className="w-4 h-4 rounded-[4px] bg-[var(--gm-primary)]/20 text-[var(--gm-primary)] flex items-center justify-center text-[10px] font-bold uppercase shrink-0">
+                                {appSettings?.company_name ? appSettings.company_name.substring(0, 2) : "GM"}
+                              </div>
+                            )}
+                            <span className="text-[11.5px] font-semibold text-[var(--gm-primary)] truncate">
+                              {appSettings?.company_name || "GM Edificação"}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className={`text-[13.5px] font-semibold tracking-[-0.01em] ${noti.read ? "text-[#A1A1A6]" : "text-[#F5F5F7]"}`}>
+                              {cleanTitle}
+                            </h4>
+                            <span className="text-[11px] text-[#8E8E93] shrink-0 tabular-nums">
+                              {noti.time}
+                            </span>
+                          </div>
+                          <p className={`text-[12.5px] leading-relaxed break-words pr-1 ${noti.read ? "text-[#8E8E93]" : "text-[#CBD5E1]"}`}>
+                            {noti.message}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-10 px-4 text-center space-y-3 my-auto mx-auto w-full h-full min-h-[200px]">
-                  <div className="w-12 h-12 rounded-md bg-[#1B1B1E] border border-[#26262A] flex items-center justify-center text-[#8B8B92]">
+                  <div className="w-12 h-12 rounded-[14px] bg-white/[0.06] border border-white/[0.09] flex items-center justify-center text-[#8E8E93]">
                     <Bell size={22} />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="text-sm font-bold text-white">Tudo em dia</h4>
-                    <p className="text-xs text-[#8B8B92] leading-relaxed">Você não possui notificações nesta aba.</p>
+                    <h4 className="text-[14px] font-semibold text-[#F5F5F7]">Tudo em dia</h4>
+                    <p className="text-[12.5px] text-[#8E8E93] leading-relaxed">Você não possui notificações nesta aba.</p>
                   </div>
                 </div>
               )}
             </div>
 
             {/* Footer */}
-            <div className="shrink-0 border-t border-[#26262A] pt-3.5 flex items-center justify-between text-xs text-[#8B8B92] relative z-10">
-              <span className="flex items-center gap-1.5 font-mono">
-                <span className="text-white font-bold">CardDigital</span>
-                <span className="text-[var(--gm-primary)] font-black">GM</span>
+            <div className="shrink-0 border-t border-white/[0.08] pt-3.5 flex items-center justify-between text-[12px] text-[#8E8E93] relative z-10">
+              <span className="flex items-center gap-1.5">
+                <span className="text-[#F5F5F7] font-semibold">CardDigital</span>
+                <span className="text-[var(--gm-primary)] font-bold">GM</span>
                 <span aria-hidden="true">·</span>
                 <span>Notificações</span>
               </span>
               <button
                 type="button"
-                className="h-9 px-4 bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] hover:border-[#3F3F46] text-[#F2F2F3] rounded-[4px] text-xs font-bold transition-colors uppercase tracking-wider shrink-0 cursor-pointer whitespace-nowrap"
+                className="h-9 px-4 bg-white/[0.08] hover:bg-white/[0.14] text-[#F5F5F7] rounded-[11px] text-[12.5px] font-semibold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                 onClick={() => setShowUpdateModal(false)}
               >
                 Fechar

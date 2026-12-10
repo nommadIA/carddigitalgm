@@ -23,7 +23,7 @@ import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
 
 const cardBase =
-  "relative rounded-lg transition-all bg-[#131315] border border-[#26262A] hover:border-[#3F3F46] overflow-hidden";
+  "gm-bg-glass-card relative rounded-lg transition-all bg-[#131315] border border-[#26262A] hover:border-[#3F3F46] overflow-hidden";
 const inputBase =
   "w-full rounded-[4px] px-4 py-3 text-sm text-[color:var(--gm-text)] placeholder-zinc-500 focus:outline-none focus:border-[color:var(--gm-primary)] transition-all border border-[#26262A] shadow-none bg-[#0B0B0C]";
 
@@ -596,20 +596,21 @@ export default function Clients() {
     <div style={{ position: "relative" }}>
       <Page
         title="Clientes"
+        subtitle="Base de contatos, histórico de cadastros e relacionamento"
         actions={
           <button 
-            className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,box-shadow] duration-150 group cursor-pointer" 
+            className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-[transform,background-color,box-shadow] duration-150 group cursor-pointer" 
             type="button" 
             onClick={handleOpenNewClient}
           >
             {isExpired || !clientQuota.allowed ? (
-              <Lock size={17} className="shrink-0 text-[#0b0b0c]" />
+              <Lock size={16} className="shrink-0 text-[#0b0b0c]" />
             ) : (
               <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
-                <Plus size={20} strokeWidth={2.6} className="w-5 h-5 shrink-0 gm-btn-plus-black text-[#0b0b0c]" />
+                <Plus size={18} strokeWidth={2.5} className="w-[18px] h-[18px] shrink-0 gm-btn-plus-black text-[#0b0b0c]" />
               </span>
             )}
-            <span className="text-sm font-bold">NOVO CLIENTE</span>
+            <span>Novo Cliente</span>
           </button>
         }
       >
@@ -625,110 +626,133 @@ export default function Clients() {
             />
           </div>
         )}
-        <div className="mb-4 space-y-4">
+        <div className="mb-6 space-y-4">
           <SectionDivider label="Resumo" />
-          <div className="gm-metrics-stack lg:grid lg:grid-cols-3 lg:gap-4 items-stretch">
+          <div className="gm-metrics-stack gm-metrics-grid lg:grid lg:grid-cols-3 lg:gap-4 items-stretch">
             <ForgeSpecCard
               id="01"
-              title="CLIENTES ATIVOS"
-              status="TOTAL"
+              title="Clientes Ativos"
+              status="Total"
               statusLive={true}
-              eyebrow="BASE CADASTRADA"
+              eyebrow="Base cadastrada"
               figure={clientSummary.totalAtivos}
-              unit="BASE"
-              headerSummary={`${clientSummary.totalAtivos} BASE`}
-              barClassName="bg-gradient-to-r from-[#3E1807]/90 via-[#25120A]/80 to-[#131315] lg:bg-none"
+              unit="ativos"
+              headerSummary={`${clientSummary.totalAtivos} ativos`}
               animationKey={tab}
-              className="gm-metric-folder-card gm-metric-folder-card--1 h-full !border-[var(--gm-primary,#FE540B)]/45 lg:!border-[#26262A] hover:!border-[var(--gm-primary,#FE540B)]/75"
+              className="gm-metric-folder-card gm-metric-folder-card--1 h-full"
               onClick={() => setTab("ATIVOS")}
               tags={[
-                { label: "CRM ATIVO", accent: true }
+                { label: "CRM ativo", accent: true }
               ]}
             />
 
             <ForgeSpecCard
               id="02"
-              title="NOVOS · 30 DIAS"
-              status="MÊS"
-              statusLive={true}
-              eyebrow="CRESCIMENTO RECENTE"
+              title="Novos · 30 Dias"
+              status="Mês"
+              statusLive={false}
+              eyebrow="Crescimento recente"
               figure={clientSummary.novos30d}
-              unit="NOVOS"
-              headerSummary={`+${clientSummary.novos30d} NOVOS`}
-              barClassName="bg-gradient-to-r from-[#0C2538]/90 via-[#102434]/80 to-[#131315] lg:bg-none"
+              unit="novos"
+              headerSummary={`+${clientSummary.novos30d} novos`}
               animationKey={tab}
-              className="gm-metric-folder-card gm-metric-folder-card--2 h-full !border-sky-500/45 lg:!border-[#26262A] hover:!border-sky-400/75"
+              className="gm-metric-folder-card gm-metric-folder-card--2 h-full gm-surface-alt"
               onClick={() => setTab("ATIVOS")}
               tags={[
-                { label: <>+<AnimatedNumber value={clientSummary.novos30d} replayKey={tab} /> CADASTRADOS</>, accent: true }
+                { label: <>+<AnimatedNumber value={clientSummary.novos30d} replayKey={tab} /> cadastrados</>, accent: false }
               ]}
             />
 
-            <div className="forge-spec gm-metric-folder-card gm-metric-folder-card--3 h-full md:col-span-2 lg:col-span-1 !border-emerald-500/45 lg:!border-[#26262A]">
-              <div className="forge-spec__bar bg-gradient-to-r from-[#09291E]/90 via-[#0D211A]/80 to-[#131315] lg:bg-none">
+            <div className="forge-spec gm-metric-folder-card gm-metric-folder-card--3 h-full md:col-span-2 lg:col-span-1">
+              <div className="forge-spec__bar">
                 <span className="forge-spec__id">03</span>
-                <span className="forge-spec__title">CADASTROS POR MÊS</span>
+                <span className="forge-spec__title">Cadastros por Mês</span>
                 <span className="forge-spec__status forge-spec__status--live tabular-nums">
                   <AnimatedNumber value={clientSummary.totalSemestre} replayKey={tab} /> / 6M
                 </span>
               </div>
-              <div className="forge-spec__body flex-1 flex flex-col justify-center !py-2.5 !px-3.5">
-                <div className="h-[126px] relative w-full">
-                  <SafeResponsive height={126}>
+              <div className="forge-spec__body flex-1 flex flex-col justify-center !py-3 !px-3.5">
+                <div className="h-[144px] relative w-full">
+                  <SafeResponsive height={144}>
                     <BarChart
                       data={clientSummary.chartData}
-                      barSize={22}
-                      margin={{ top: 20, right: 8, left: 8, bottom: 2 }}
+                      barSize={26}
+                      margin={{ top: 26, right: 8, left: 8, bottom: 4 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.06)" />
+                      <CartesianGrid
+                        strokeDasharray="3 4"
+                        vertical={false}
+                        stroke="var(--color-border-default, rgba(148,163,184,0.22))"
+                        strokeOpacity={0.65}
+                      />
                       <XAxis
                         dataKey="name"
                         interval={0}
-                        height={22}
+                        height={24}
                         tickLine={false}
-                        axisLine={{ stroke: "#26262A" }}
-                        tick={{ fill: "#CBD5E1", fontSize: 11, fontWeight: 600 }}
+                        axisLine={{ stroke: "var(--color-border-default, rgba(148,163,184,0.25))" }}
+                        tick={{ fill: "var(--gm-subtitle, #94A3B8)", fontSize: 12, fontWeight: 600 }}
                       />
                       <YAxis
                         hide
                         allowDecimals={false}
-                        domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.32) : 4)]}
+                        domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.38) : 4)]}
                       />
                       <Tooltip
-                        cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                        cursor={{ fill: "rgba(254,84,11,0.08)", radius: 8 }}
                         labelFormatter={(_label: any, payload: any) =>
                           payload?.[0]?.payload?.fullLabel || _label
                         }
                         formatter={(value: any) => [`${value} cliente${Number(value) === 1 ? "" : "s"}`, "Cadastros"]}
                         contentStyle={{
-                          backgroundColor: "#131315",
-                          border: "1px solid #26262A",
-                          borderRadius: "6px",
-                          color: "#F2F2F3",
-                          fontSize: 12,
-                          padding: "8px 10px",
-                          boxShadow: "0 8px 20px rgba(0,0,0,0.45)",
+                          backgroundColor: "var(--gm-surface, #111216)",
+                          border: "1px solid var(--color-border-default, #26262A)",
+                          borderRadius: "14px",
+                          color: "var(--gm-title, #F2F2F3)",
+                          fontSize: 12.5,
+                          padding: "10px 14px",
+                          boxShadow: "none",
                         }}
-                        itemStyle={{ color: "#F2F2F3", fontWeight: 700 }}
-                        labelStyle={{ color: "var(--gm-primary, #FE540B)", fontWeight: 700, marginBottom: 2 }}
+                        itemStyle={{ color: "var(--gm-title, #F2F2F3)", fontWeight: 700 }}
+                        labelStyle={{ color: "var(--gm-primary, #FE540B)", fontWeight: 700, marginBottom: 3 }}
                       />
-                      <Bar dataKey="value" name="Cadastros" radius={[4, 4, 0, 0]} maxBarSize={26}>
+                      <Bar
+                        dataKey="value"
+                        name="Cadastros"
+                        radius={[8, 8, 0, 0]}
+                        maxBarSize={30}
+                        minPointSize={6}
+                        isAnimationActive={true}
+                        animationDuration={420}
+                        animationEasing="ease-out"
+                      >
                         {clientSummary.chartData.map((entry, idx) => (
                           <Cell
                             key={`cell-${entry.name}-${idx}`}
-                            fill={entry.value > 0 ? "var(--gm-primary, #FE540B)" : "#26262A"}
+                            fill={entry.value > 0 ? "var(--gm-primary, #FE540B)" : "var(--color-border-default, #26262A)"}
+                            stroke="none"
                           />
                         ))}
                         <LabelList
                           dataKey="value"
-                          position="top"
-                          offset={5}
-                          formatter={(val: any) => (Number(val) > 0 ? String(val) : "")}
-                          style={{
-                            fill: "#F2F2F3",
-                            fontSize: 11,
-                            fontWeight: 700,
-                            fontFamily: "var(--font-mono, monospace)",
+                          content={(props: any) => {
+                            const { x = 0, y = 0, width = 0, value } = props || {};
+                            const n = Number(value || 0);
+                            if (!n || n <= 0) return null;
+                            return (
+                              <text
+                                x={Number(x) + Number(width) / 2}
+                                y={Math.max(12, Number(y) - 8)}
+                                textAnchor="middle"
+                                fill="var(--gm-title, #F4F4F6)"
+                                stroke="none"
+                                fontSize={11.5}
+                                fontWeight={700}
+                                style={{ pointerEvents: "none" }}
+                              >
+                                {String(n)}
+                              </text>
+                            );
                           }}
                         />
                       </Bar>
@@ -807,7 +831,7 @@ export default function Clients() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="w-full rounded-lg border border-[#26262A] p-10 sm:p-14 md:p-16 min-h-[220px] sm:min-h-[260px] flex flex-col items-center justify-center text-center gap-4 bg-[#131315] shadow-none select-none">
+          <div className="gm-bg-glass-card w-full rounded-lg border border-[#26262A] p-10 sm:p-14 md:p-16 min-h-[220px] sm:min-h-[260px] flex flex-col items-center justify-center text-center gap-4 bg-[#131315] shadow-none select-none">
             <div className="w-12 h-12 rounded-md bg-[#0B0B0C] border border-[#26262A] flex items-center justify-center text-[var(--gm-primary)] shadow-none">
               <Users size={22} />
             </div>

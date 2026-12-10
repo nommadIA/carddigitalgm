@@ -1,48 +1,91 @@
-import React, { useEffect, useState, Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
+import React, { useEffect, useState, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './store/AuthContext';
+import { OfficialBrandingProvider, useOfficialBranding } from './store/OfficialBrandingContext';
+import { GlobalBannersProvider } from './store/GlobalBannersContext';
+import { isRenderableLogoUrl } from './lib/officialBranding';
 import Layout from './components/ui/Layout';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { fetchSettingsSupabase, applySettingsToDOM, AppSettings } from "./lib/settings";
 import { initGlobalUiSoundListener } from "./lib/audio";
 import ThemeSync from './components/ui/ThemeSync';
+import OfflineIndicator from './components/ui/OfflineIndicator';
+import CriticalAlarmModal from './components/notifications/CriticalAlarmModal';
 import RouteBoundary from './RouteBoundary';
 
+// Landing routes remain eager for instant first paint
 import Login from './pages/Login';
-import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
-import Budgets from './pages/Budgets';
-import Clients from './pages/Clients';
-import Market from './pages/Market';
-import Financial from './pages/Financial';
-import Expenses from './pages/Expenses';
-import Configuracoes from './pages/Configuracoes';
-import Notes from './pages/Notes';
-import Bio from './pages/Bio';
-import PublicBio from './pages/PublicBio';
-import AuthCallback from './pages/AuthCallback';
-import UpdatePassword from './pages/UpdatePassword';
-import PixCopy from './pages/PixCopy';
-import Plans from './pages/Plans';
-import AdminLogin from './pages/AdminLogin';
-import AdminUsersManager from './pages/AdminUsersManager';
-
 import DevicePinGate from './components/auth/DevicePinGate';
+import AdminBannersPage from './pages/AdminBannersPage';
 
-const PageLoader = () => null;
+// Heavy secondary routes are code-split + preloaded on hover/touch/idle
+import {
+  LazyBudgets,
+  LazyClients,
+  LazyExpenses,
+  LazyMarket,
+  LazyNotes,
+  LazyFinancial,
+  LazyBio,
+  LazyPlans,
+  LazyConfiguracoes,
+  LazyAdminUsersManager,
+  LazyRegister,
+  LazyAdminLogin,
+  LazyPixCopy,
+  LazyAuthCallback,
+  LazyUpdatePassword,
+  LazyPublicBio,
+  preloadCoreRoutesIdle,
+} from './lib/routePreloader';
 
-const BrandedLoader = () => (
-  <div className="h-screen w-full bg-[#0B0B0C] flex flex-col items-center justify-center gap-4 text-white select-none">
-    <div className="w-12 h-12 rounded-lg bg-[#FE540B] flex items-center justify-center font-black text-[#0B0B0C] text-xl border border-[#FE540B]">
-      GM
-    </div>
-    <div className="flex items-center gap-2.5 text-xs font-bold text-[#CBD5E1]">
-      <Loader2 size={16} className="animate-spin text-[#FE540B]" />
-      <span>Carregando CardDigital GM...</span>
-    </div>
+const PageLoader = () => (
+  <div className="w-full min-h-[240px] flex items-center justify-center">
+    <Loader2 size={20} className="animate-spin text-[var(--gm-primary,#FE540B)] opacity-75" />
   </div>
 );
+
+const BrandedLoader = () => {
+  const { branding } = useOfficialBranding();
+  const isLight =
+    typeof document !== "undefined" &&
+    (document.documentElement.classList.contains("light") ||
+      document.documentElement.getAttribute("data-theme") === "light");
+  const introLogo = isLight
+    ? (isRenderableLogoUrl(branding.intro_logo_light_url)
+        ? branding.intro_logo_light_url
+        : isRenderableLogoUrl(branding.intro_logo_url)
+          ? branding.intro_logo_url
+          : null)
+    : (isRenderableLogoUrl(branding.intro_logo_url) ? branding.intro_logo_url : null);
+
+  return (
+    <div
+      className={`h-screen w-full flex flex-col items-center justify-center gap-4 select-none ${
+        isLight ? "bg-[#F1F4F9] text-[#0F172A]" : "bg-[#0B0B0C] text-white"
+      }`}
+    >
+      {introLogo ? (
+        <img
+          src={introLogo}
+          alt="Logo Oficial do App"
+          referrerPolicy="no-referrer"
+          className="h-14 max-w-[240px] w-auto object-contain block"
+        />
+      ) : (
+        <div className="w-12 h-12 rounded-2xl bg-[var(--gm-primary,#FE540B)] flex items-center justify-center font-black text-white text-xl">
+          GM
+        </div>
+      )}
+      <div className={`flex items-center gap-2.5 text-xs font-semibold ${isLight ? "text-[#475569]" : "text-[#CBD5E1]"}`}>
+        <Loader2 size={16} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
+        <span>Carregando...</span>
+      </div>
+    </div>
+  );
+};
 
 const ProtectedRoute = ({ children }: { children?: React.ReactNode }) => {
   const { user, checked } = useAuth();
@@ -61,104 +104,80 @@ const PrivateRoutes = () => {
   return (
     <ProtectedRoute>
       <Layout>
-        <motion.div
+        <div
           key={location.pathname}
-          initial={{ opacity: 0.96 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.06, ease: [0.22, 1, 0.36, 1] }}
-          className="grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border will-change-[opacity]"
+          className="grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border"
         >
           <Suspense fallback={<PageLoader />}>
             <Routes location={location}>
               <Route path="/" element={<RouteBoundary title="Dashboard"><Dashboard /></RouteBoundary>} />
-              <Route path="/budgets" element={<RouteBoundary title="Orçamentos"><Budgets /></RouteBoundary>} />
-              <Route path="/clients" element={<RouteBoundary title="Clientes"><Clients /></RouteBoundary>} />
-              <Route path="/expenses" element={<RouteBoundary title="Despesas"><Expenses /></RouteBoundary>} />
-              <Route path="/market" element={<RouteBoundary title="Mercado"><Market /></RouteBoundary>} />
-              <Route path="/notes" element={<RouteBoundary title="Anotações"><Notes /></RouteBoundary>} />
-              <Route path="/financial" element={<RouteBoundary title="Financeiro"><Financial /></RouteBoundary>} />
-              <Route path="/minha-bio" element={<RouteBoundary title="Minha Bio"><Bio /></RouteBoundary>} />
-              <Route path="/planos" element={<RouteBoundary title="Planos"><Plans /></RouteBoundary>} />
-              <Route path="/admin/usuarios" element={<RouteBoundary title="Gestão de Usuários"><AdminUsersManager /></RouteBoundary>} />
+              <Route path="/budgets" element={<RouteBoundary title="Orçamentos"><LazyBudgets /></RouteBoundary>} />
+              <Route path="/clients" element={<RouteBoundary title="Clientes"><LazyClients /></RouteBoundary>} />
+              <Route path="/expenses" element={<RouteBoundary title="Despesas"><LazyExpenses /></RouteBoundary>} />
+              <Route path="/market" element={<RouteBoundary title="Mercado"><LazyMarket /></RouteBoundary>} />
+              <Route path="/notes" element={<RouteBoundary title="Anotações"><LazyNotes /></RouteBoundary>} />
+              <Route path="/financial" element={<RouteBoundary title="Financeiro"><LazyFinancial /></RouteBoundary>} />
+              <Route path="/minha-bio" element={<RouteBoundary title="Minha Bio"><LazyBio /></RouteBoundary>} />
+              <Route path="/planos" element={<RouteBoundary title="Planos"><LazyPlans /></RouteBoundary>} />
+              <Route path="/admin/usuarios" element={<RouteBoundary title="Gestão de Usuários"><LazyAdminUsersManager /></RouteBoundary>} />
+              <Route path="/admin/banners" element={<RouteBoundary title="Editor de Banners"><AdminBannersPage /></RouteBoundary>} />
               <Route path="/admin/users" element={<Navigate to="/admin/usuarios" replace />} />
-              <Route path="/configuracoes" element={<RouteBoundary title="Configurações"><Configuracoes /></RouteBoundary>} />
+              <Route path="/configuracoes" element={<RouteBoundary title="Configurações"><LazyConfiguracoes /></RouteBoundary>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
-        </motion.div>
+        </div>
       </Layout>
     </ProtectedRoute>
   );
-};
-
-const getRouteKey = (pathname: string) => {
-  const base = pathname.split('/')[1];
-  if (['login', 'register', 'auth', 'update-password'].includes(base)) {
-    return base;
-  }
-  return 'private';
 };
 
 const AppRoutes = () => {
   const location = useLocation();
   const { user, checked } = useAuth();
 
-  // Detect if the user is on a mobile device
-  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
-
   // Custom subdomain detection logic
   const getSubdomainTenantId = () => {
     const hostname = window.location.hostname;
-    
-    // Ignore common system/development hostnames
+
     if (
       hostname === "localhost" ||
       hostname === "127.0.0.1" ||
-      hostname.includes(".run.app") || // AI Studio previews
+      hostname.includes(".run.app") ||
       hostname === "carddigitalgmapp.netlify.app" ||
       hostname === "carddigitalgm.netlify.app"
     ) {
       return null;
     }
 
-    // If it's a Netlify subdomain (e.g., gmedificacao.netlify.app)
     if (hostname.endsWith(".netlify.app")) {
-      const subdomain = hostname.split(".")[0];
-      return subdomain;
+      return hostname.split(".")[0];
     }
 
-    // For custom domains (e.g., gmedificacao.com, www.gmedificacao.com, or gmedificacao.carddigitalgm.com.br)
     let cleanHost = hostname;
     if (cleanHost.startsWith("www.")) {
       cleanHost = cleanHost.slice(4);
     }
 
     const parts = cleanHost.split(".");
-    if (parts.length > 0) {
-      return parts[0];
-    }
-
-    return null;
+    return parts.length > 0 ? parts[0] : null;
   };
 
   const subdomainTenant = getSubdomainTenantId();
 
-  // Wait for auth to be fully initialized before making routing decisions or redirecting
   if (!checked) {
     return <BrandedLoader />;
   }
 
-  // If a user is not logged in and opens the root, redirect directly to the application login page
   if (!user && !subdomainTenant && (location.pathname === '/' || location.pathname === '')) {
     return <Navigate to="/login" replace />;
   }
 
-  // Intercept direct tenant URLs (e.g., /gmedificacao) that are not reserved administrative/auth pages
   const pathSegments = location.pathname.split('/').filter(Boolean);
   const firstSegment = pathSegments[0]?.toLowerCase();
   const reserved = [
-    'pix', 'login', 'register', 'bio', 'auth', 'update-password', 
-    'budgets', 'clients', 'expenses', 'market', 'notes', 'financial', 
+    'pix', 'login', 'register', 'bio', 'auth', 'update-password',
+    'budgets', 'clients', 'expenses', 'market', 'notes', 'financial',
     'minha-bio', 'configuracoes', 'dashboard', 'planos', 'admin'
   ];
 
@@ -174,7 +193,7 @@ const AppRoutes = () => {
           className="w-full h-full"
         >
           <Suspense fallback={<PageLoader />}>
-            <PublicBio />
+            <LazyPublicBio />
           </Suspense>
         </motion.div>
       </AnimatePresence>
@@ -182,22 +201,22 @@ const AppRoutes = () => {
   }
 
   return (
-    <div className="w-full min-h-full flex-1 flex flex-col will-change-[opacity]">
+    <div className="w-full min-h-full flex-1 flex flex-col">
       <Suspense fallback={<PageLoader />}>
         <Routes location={location}>
           {subdomainTenant && (
-            <Route path="/" element={<PublicBio />} />
+            <Route path="/" element={<LazyPublicBio />} />
           )}
-          <Route path="/pix" element={<PixCopy />} />
+          <Route path="/pix" element={<LazyPixCopy />} />
           <Route path="/login" element={<Login />} />
           <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
-          <Route path="/admin/login" element={<AdminLogin />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/bio/:tenantId" element={<PublicBio />} />
-          <Route path="/auth/callback" element={<AuthCallback />} />
-          <Route path="/update-password" element={<UpdatePassword />} />
-          
-          {/* Catch-all to PrivateRoutes (matched base is "/") */}
+          <Route path="/admin/login" element={<LazyAdminLogin />} />
+          <Route path="/register" element={<LazyRegister />} />
+          <Route path="/bio/:tenantId" element={<LazyPublicBio />} />
+          <Route path="/auth/callback" element={<LazyAuthCallback />} />
+          <Route path="/update-password" element={<LazyUpdatePassword />} />
+
+          {/* Catch-all to PrivateRoutes */}
           <Route path="/*" element={<PrivateRoutes />} />
         </Routes>
       </Suspense>
@@ -208,12 +227,14 @@ const AppRoutes = () => {
 function BootReady() {
   const { checked, user, tenantId } = useAuth();
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const userId = user?.id || null;
 
   useEffect(() => {
     if (!checked) return;
 
-    if (user && tenantId) {
-      window.__GM_SPLASH_STATUS__?.("Carregando preferências...");
+    const rafId = requestAnimationFrame(() => window.__GM_APP_READY__?.());
+
+    if (userId && tenantId) {
       fetchSettingsSupabase(tenantId)
         .then((s) => {
           if (s) {
@@ -223,20 +244,36 @@ function BootReady() {
         })
         .catch(() => {});
 
+      // Pre-warm primary routes in browser idle time for instant navigation
+      preloadCoreRoutesIdle();
+
+      // Inicia motor unificado de notificações em 4 camadas (Worker 1º plano + SW 2º plano + Web Push + Capacitor)
+      import('./lib/notificationEngine')
+        .then(({ startNotificationEngine }) =>
+          startNotificationEngine({ userId, tenantId })
+        )
+        .catch((err) => {
+          console.warn("[NotificationEngine] Setup skipped:", err?.message || err);
+        });
+
       if (window.self === window.top) {
         import('./services/pushFCM')
-          .then(({ startPush }) => startPush({ tenantId, userId: user.id }))
+          .then(({ startPush }) => startPush({ tenantId, userId }))
           .catch((err) => {
             console.warn("[PushFCM] Setup skipped:", err?.message || err);
           });
       }
     }
 
-    const rafId = requestAnimationFrame(() => window.__GM_APP_READY__?.());
     return () => cancelAnimationFrame(rafId);
-  }, [checked, user, tenantId]);
+  }, [checked, userId, tenantId]);
 
-  return <ThemeSync prefs={settings || undefined} />;
+  return (
+    <>
+      <ThemeSync prefs={settings || undefined} />
+      <CriticalAlarmModal />
+    </>
+  );
 }
 
 export default function App() {
@@ -246,15 +283,20 @@ export default function App() {
   }, []);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <AuthProvider>
-        <BootReady />
-        <div className="min-h-screen w-full max-w-full overflow-x-clip">
-          <Router>
-            <AppRoutes />
-          </Router>
-        </div>
-      </AuthProvider>
+    <MotionConfig reducedMotion="never">
+      <OfficialBrandingProvider>
+        <AuthProvider>
+          <GlobalBannersProvider>
+            <BootReady />
+            <OfflineIndicator />
+            <div className="min-h-screen w-full max-w-full overflow-x-clip">
+              <Router>
+                <AppRoutes />
+              </Router>
+            </div>
+          </GlobalBannersProvider>
+        </AuthProvider>
+      </OfficialBrandingProvider>
     </MotionConfig>
   );
 }

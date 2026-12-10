@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { 
-  Check, X, ShieldCheck, Sparkles, ArrowRight, Settings, QrCode, CreditCard, 
+  Check, X, ShieldCheck, ArrowRight, Settings, QrCode, CreditCard, 
   ExternalLink, HelpCircle, Users, Award, Lock, Star, Calculator, 
   TrendingUp, TrendingDown, RotateCcw, Percent, ChevronDown, ChevronUp, ChevronRight,
   FileText, Smartphone, Bell, Flame, MessageCircle, CheckCircle2,
@@ -21,13 +22,103 @@ import ModalResizeHandles from "../components/ui/ModalResizeHandles";
 import { useModalResize } from "../hooks/useModalResize";
 import { pushToast } from "../store/toast";
 import { CURRENCY_FORMATTER } from "../constants";
+import { useGlobalBanners } from "../store/GlobalBannersContext";
+import {
+  BannerImageVariant,
+  resolveBannerVariantForViewport,
+} from "../lib/globalBanners";
+import { BannerEditPencilButton } from "../components/banners/GlobalBannerOverlay";
+
+const PlanCardBackgroundLayer: React.FC<{ variant: BannerImageVariant | null }> = ({
+  variant,
+}) => {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [variant?.url]);
+
+  if (!variant?.url || failed) return null;
+
+  return (
+    <div
+      aria-hidden="true"
+      className="gm-plan-card-custom-bg absolute inset-0 z-0 overflow-hidden rounded-[inherit] pointer-events-none select-none"
+    >
+      <img
+        src={variant.url}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-full h-full object-cover will-change-transform"
+        style={{
+          objectPosition: `${variant.posX}% ${variant.posY}%`,
+          transform: `scale(${variant.zoom})`,
+          transformOrigin: `${variant.posX}% ${variant.posY}%`,
+        }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(10,12,18,0.52) 0%, rgba(10,12,18,0.78) 42%, rgba(10,12,18,0.93) 100%)",
+        }}
+      />
+    </div>
+  );
+};
 
 export default function Plans() {
   const { user, tenantId, isAdmin } = useAuth();
   const { subscription, isExpired, refreshLocal, refreshCloud } = usePlanAccess();
+  const { banners, isMobileViewport } = useGlobalBanners();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<PlanId | null>(null);
   const [config, setConfig] = useState(() => getStoredPlansConfig());
   const [usageStats, setUsageStats] = useState({ monthlyBudgets: 0, activeClients: 0 });
+
+  const basicoBgVariant =
+    resolveBannerVariantForViewport(
+      banners.slots.plan_full_basico,
+      isMobileViewport
+    ) ||
+    resolveBannerVariantForViewport(
+      banners.slots.plan_basico,
+      isMobileViewport
+    );
+  const intermediarioBgVariant =
+    resolveBannerVariantForViewport(
+      banners.slots.plan_full_intermediario,
+      isMobileViewport
+    ) ||
+    resolveBannerVariantForViewport(
+      banners.slots.plan_intermediario,
+      isMobileViewport
+    );
+  const avancadoBgVariant =
+    resolveBannerVariantForViewport(
+      banners.slots.plan_full_avancado,
+      isMobileViewport
+    ) ||
+    resolveBannerVariantForViewport(
+      banners.slots.plan_avancado,
+      isMobileViewport
+    );
+
+  // Abre checkout diretamente quando o usuário clica em um card miniatura na página inicial
+  useEffect(() => {
+    const checkoutParam = searchParams.get("checkout");
+    if (
+      checkoutParam === "basico" ||
+      checkoutParam === "intermediario" ||
+      checkoutParam === "avancado"
+    ) {
+      setSelectedPlanForCheckout(checkoutParam);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("checkout");
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Estado para acordeões expansíveis (Comparativo e FAQ)
   const [isCompareOpen, setIsCompareOpen] = useState(false);
@@ -253,78 +344,69 @@ export default function Plans() {
   ];
 
   return (
-    <Page title="Planos & Assinatura">
-      <div className="w-full flex flex-col gap-5 sm:gap-8 pb-16 sm:pb-20 select-text">
-        {/* =========================================================================
-            1. HERO BANNER FORGE DESIGN (Inspirado no Designers Hub, adaptado para GM)
-           ========================================================================= */}
+    <Page
+      title="Planos & Assinatura"
+      subtitle="Escolha o plano ideal, acompanhe suas cotas e gerencie sua assinatura"
+    >
+      <div className="w-full flex flex-col gap-4 sm:gap-6 pb-24 sm:pb-20 select-text">
+        {/* 1. HERO BANNER — SUPERFÍCIE DESTAQUE LARANJA SUTIL */}
         <div 
-          className="relative w-full rounded-xl p-4 sm:p-8 lg:p-10 border border-[#26262A] bg-[#131315] overflow-hidden"
+          className="relative w-full rounded-[20px] p-4 sm:p-8 border border-white/[0.08] gm-surface-accent overflow-hidden"
         >
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6">
             <div className="flex flex-col gap-2.5 sm:gap-3 max-w-2xl min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-[4px] text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider bg-[#1B1B1E] text-[var(--gm-primary,#FE540B)] border border-[#26262A]">
-                  GM Edificação • Planos Oficiais
-                </span>
-                <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-[4px] text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider bg-[#0B0B0C] text-[#8B8B92] border border-[#26262A]">
-                  Construtores & Prestadores
-                </span>
+              <div className="text-[12px] font-medium text-[var(--gm-primary,#FE540B)]">
+                GM Edificação · Planos Oficiais
               </div>
 
-              <h1 className="text-[clamp(1.325rem,3.6vw,2.3rem)] leading-[1.15] font-black text-[#F2F2F3] tracking-tight">
+              <h2 className="text-[clamp(1.35rem,3vw,2rem)] leading-[1.18] font-semibold text-[#F4F7FA] tracking-[-0.025em] [text-wrap:balance]">
                 Seu próximo passo profissional.
-              </h1>
+              </h2>
 
-              <p className="text-xs sm:text-sm md:text-base text-[#8B8B92] leading-relaxed font-normal">
+              <p className="text-[13px] sm:text-[14px] text-[#9CA3AF] leading-[1.55] font-normal">
                 Orçamentos rápidos em PDF A4 timbrado, catálogo de materiais, controle de clientes, despesas e envio no WhatsApp em 1 clique. Escolha o ritmo da sua produção.
               </p>
 
-              <div className="flex items-center gap-x-2.5 gap-y-1 pt-1 sm:pt-2 text-[10.5px] sm:text-xs font-mono text-[#8B8B92] flex-wrap">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" />
-                  Planos mensais
-                </span>
-                <span className="text-[#3F3F46]">•</span>
+              <div className="flex items-center gap-x-2.5 gap-y-1 pt-1 text-[11.5px] sm:text-[12px] font-medium text-[#9CA3AF] flex-wrap">
+                <span className="text-[#E2E8F0]">Planos mensais</span>
+                <span className="text-white/25">·</span>
                 <span>Cancele quando quiser</span>
-                <span className="text-[#3F3F46] hidden sm:inline">•</span>
-                <span className="text-emerald-400 font-bold">Ativação imediata via Pix & Cartão</span>
+                <span className="text-white/25 hidden sm:inline">·</span>
+                <span className="text-emerald-400 font-semibold">Ativação imediata via Pix & Cartão</span>
               </div>
             </div>
 
             {/* Ações do Topo / Acesso ADM */}
             {isAdmin && (
-              <div className="flex flex-col sm:flex-row lg:flex-col gap-2 w-full lg:w-auto shrink-0">
+              <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 w-full lg:w-auto shrink-0">
                 <button
                   type="button"
                   onClick={handleOpenAdminEdit}
-                  className="gm-wrap-btn w-full lg:w-auto min-h-[40px] sm:h-11 px-3.5 sm:px-5 py-2 rounded-[6px] bg-[var(--gm-btn-bg,var(--gm-primary,#FE540B))] hover:brightness-110 text-[var(--gm-primary-foreground,#0B0B0C)] font-bold text-[11px] sm:text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer border border-[var(--gm-btn-border,var(--gm-primary,#FE540B))] whitespace-normal sm:whitespace-nowrap text-center leading-tight"
+                  className="forge-btn forge-btn--primary gm-wrap-btn w-full lg:w-auto min-h-[44px] h-11 px-4 sm:px-5 rounded-[12px] text-[13px] font-semibold tracking-[-0.01em] flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer whitespace-normal sm:whitespace-nowrap text-center leading-tight"
                 >
                   <Settings size={16} className="shrink-0" />
-                  <span>Configurar Planos & Preços (ADM)</span>
+                  <span>Configurar Planos & Preços</span>
                 </button>
 
                 <a
                   href="/admin/usuarios"
-                  className="gm-wrap-btn w-full lg:w-auto min-h-[40px] sm:h-11 px-3.5 sm:px-5 py-2 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] text-white font-bold text-[11px] sm:text-xs uppercase tracking-wider flex items-center justify-center gap-2 border border-[#26262A] hover:border-amber-500/40 active:scale-[0.97] transition-all cursor-pointer whitespace-normal sm:whitespace-nowrap text-center leading-tight"
+                  className="forge-btn forge-btn--secondary gm-wrap-btn w-full lg:w-auto min-h-[44px] h-11 px-4 sm:px-5 rounded-[12px] text-[13px] font-semibold tracking-[-0.01em] flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer whitespace-normal sm:whitespace-nowrap text-center leading-tight"
                 >
-                  <Users size={16} className="text-amber-400 shrink-0" />
-                  <span>Gerenciar Usuários & Liberações</span>
+                  <Users size={16} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                  <span>Gerenciar Usuários</span>
                 </a>
               </div>
             )}
           </div>
         </div>
 
-        {/* =========================================================================
-            2. CARD DE STATUS DO PLANO ATUAL (SEU PLANO ATUAL + USO DE COTAS)
-           ========================================================================= */}
+        {/* 2. CARD DE STATUS DO PLANO ATUAL — SUPERFÍCIE INTERCALADA #17171C */}
         <div 
-          className="w-full p-4 sm:p-6 rounded-xl border border-[#26262A] bg-[#131315] flex flex-col gap-3.5 sm:gap-5"
+          className="gm-bg-glass-card w-full p-4 sm:p-6 rounded-[20px] border border-white/[0.08] bg-[#17171C] flex flex-col gap-4 sm:gap-5"
         >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
-            <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-md bg-[#0B0B0C] border border-[#26262A] text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-[12px] bg-[#0F0F12] border border-white/[0.08] text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
                 {subscription.isSuperAdmin ? (
                   <Award size={20} className="text-amber-400" />
                 ) : isExpired ? (
@@ -467,9 +549,9 @@ export default function Plans() {
                - Profissional (Emerald Folder Tab • Acesso Total • z-30)
            ========================================================================= */}
         <div className="flex flex-col gap-1.5 xl:hidden px-0.5">
-          <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono uppercase tracking-wider text-[#8B8B92]">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10.5px] font-mono uppercase tracking-wider text-[#8B8B92]">
             <span className="flex items-center gap-1.5">
-              <Layers size={12} className="text-[var(--gm-primary,#FE540B)]" />
+              <Layers size={12} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
               <span>Deslize para alternar os planos</span>
             </span>
             <span className="text-[#CBD5E1] font-bold">Toque em qualquer card</span>
@@ -490,10 +572,14 @@ export default function Plans() {
               }
             }}
             aria-label={`Selecionar ${PLANS_DATA.basico.name}`}
-            className="gm-plan-folder-card gm-plan-folder-card--1 flex flex-col justify-between rounded-2xl xl:rounded-xl border border-sky-500/40 hover:border-sky-400/75 bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className={`gm-plan-folder-card gm-plan-folder-card--1 flex flex-col justify-between rounded-2xl xl:rounded-xl border border-sky-500/40 hover:border-sky-400/75 bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              basicoBgVariant?.url ? "has-custom-bg" : ""
+            }`}
           >
-            {/* Aba Superior de Pasta (Sempre visível ao empilhar no mobile) */}
-            <div className="min-h-[54px] px-4 sm:px-6 py-2.5 bg-gradient-to-r from-[#0C2538] via-[#102F47] to-[#131C26] border-b border-sky-500/35 flex items-center justify-between gap-2">
+            <PlanCardBackgroundLayer variant={basicoBgVariant} />
+
+            {/* Aba Superior de Pasta (Cor Sólida) */}
+            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#10202E]/90 border-b border-sky-500/35 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
                 <span className="text-[11px] font-mono font-black uppercase tracking-wider text-sky-300 truncate">
@@ -509,7 +595,7 @@ export default function Plans() {
               </div>
             </div>
 
-            <div className="p-4 sm:p-6 xl:p-7 flex flex-col justify-between flex-1 gap-4 sm:gap-5">
+            <div className="relative z-10 p-4 sm:p-6 xl:p-7 flex flex-col justify-between flex-1 gap-4 sm:gap-5">
               <div className="flex flex-col gap-3.5 sm:gap-5">
                 {/* Título e Subtítulo */}
                 <div className="flex flex-col gap-1">
@@ -543,7 +629,7 @@ export default function Plans() {
                     e.stopPropagation();
                     handleOpenCheckout("basico");
                   }}
-                  className="w-full h-10 sm:h-11 px-4 sm:px-5 rounded-[6px] border border-[#26262A] bg-[#1B1B1E] hover:bg-[#26262A] hover:border-sky-400/50 text-[#CBD5E1] hover:text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="w-full h-11 px-5 rounded-full border border-white/15 bg-[#181920] hover:bg-[#22242E] hover:border-sky-400/50 text-white font-semibold text-[13.5px] tracking-[-0.01em] transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   {subscription.planId === "basico" && !isExpired ? (
                     <>
@@ -609,7 +695,7 @@ export default function Plans() {
               </div>
 
               {/* Rodapé do Card */}
-              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#8B8B92]">
+              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#8B8B92] pr-6">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-sky-400" />
                   Pix & Cartão
@@ -617,6 +703,8 @@ export default function Plans() {
                 <span className="text-emerald-400 font-bold">Ativação Imediata</span>
               </div>
             </div>
+
+            <BannerEditPencilButton slotId="plan_full_basico" group="plans" />
           </div>
 
           {/* 2. PLANO CRIADOR (INTERMEDIÁRIO - CARD PRINCIPAL / MAIS POPULAR) */}
@@ -632,16 +720,20 @@ export default function Plans() {
               }
             }}
             aria-label={`Selecionar ${PLANS_DATA.intermediario.name}`}
-            className="gm-plan-folder-card gm-plan-folder-card--2 flex flex-col justify-between rounded-2xl xl:rounded-xl border-2 border-[var(--gm-primary,#FE540B)] bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gm-primary,#FE540B)]"
+            className={`gm-plan-folder-card gm-plan-folder-card--2 flex flex-col justify-between rounded-2xl xl:rounded-xl border-2 border-[var(--gm-primary,#FE540B)] bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gm-primary,#FE540B)] ${
+              intermediarioBgVariant?.url ? "has-custom-bg" : ""
+            }`}
           >
-            {/* Aba Superior de Pasta Laranja (Sempre visível ao empilhar no mobile) */}
-            <div className="min-h-[54px] px-4 sm:px-6 py-2.5 bg-gradient-to-r from-[#451906] via-[#652408] to-[#261209] border-b border-[var(--gm-primary,#FE540B)]/55 flex items-center justify-between gap-2">
+            <PlanCardBackgroundLayer variant={intermediarioBgVariant} />
+
+            {/* Aba Superior de Pasta Laranja (Cor Sólida) */}
+            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#2A150B]/90 border-b border-[var(--gm-primary,#FE540B)]/50 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-[11px] font-mono font-black uppercase tracking-wider text-white truncate">
                   02 · Criador
                 </span>
-                <span className="px-1.5 py-0.5 rounded-[4px] text-[9.5px] font-mono font-black uppercase tracking-wider bg-[var(--gm-primary,#FE540B)] text-[#0B0B0C] flex items-center gap-1 shrink-0">
-                  <Sparkles size={10} className="text-current" />
+                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-[var(--gm-primary,#FE540B)] text-[#0B0B0C] flex items-center gap-1 shrink-0">
+                  <Award size={10} className="text-current" />
                   <span>Mais Escolhido</span>
                 </span>
               </div>
@@ -654,7 +746,7 @@ export default function Plans() {
               </div>
             </div>
 
-            <div className="p-4 sm:p-6 xl:p-7 flex flex-col justify-between flex-1 gap-4 sm:gap-5">
+            <div className="relative z-10 p-4 sm:p-6 xl:p-7 flex flex-col justify-between flex-1 gap-4 sm:gap-5">
               <div className="flex flex-col gap-3.5 sm:gap-5">
                 {/* Header do Card */}
                 <div className="flex flex-col gap-1">
@@ -681,14 +773,14 @@ export default function Plans() {
                   Assinatura mensal mais vendida • Toque para assinar
                 </span>
 
-                {/* Botão de Ação Destacado Forge */}
+                {/* Botão de Ação Principal */}
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleOpenCheckout("intermediario");
                   }}
-                  className="w-full h-10 sm:h-11 px-4 sm:px-5 rounded-[6px] border border-[var(--gm-btn-border,var(--gm-primary,#FE540B))] bg-[var(--gm-btn-bg,var(--gm-primary,#FE540B))] hover:brightness-110 text-[var(--gm-primary-foreground,#0B0B0C)] font-bold text-xs sm:text-sm uppercase tracking-wider transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="w-full h-11 px-5 rounded-full border border-[var(--gm-primary,#FE540B)] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[var(--gm-primary-foreground,#09090B)] font-bold text-[13.5px] tracking-[-0.01em] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   <Check size={18} className="text-current stroke-[2.8]" />
                   <span>
@@ -730,7 +822,7 @@ export default function Plans() {
               </div>
 
               {/* Rodapé com badges */}
-              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#CBD5E1]">
+              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#CBD5E1] pr-6">
                 <span className="flex items-center gap-1.5 text-white">
                   <span className="w-2 h-2 rounded-full bg-[var(--gm-primary,#FE540B)]" />
                   Pix & Cartão
@@ -738,6 +830,8 @@ export default function Plans() {
                 <span className="text-emerald-400 font-bold">Liberação na hora</span>
               </div>
             </div>
+
+            <BannerEditPencilButton slotId="plan_full_intermediario" group="plans" />
           </div>
 
           {/* 3. PLANO PROFISSIONAL (AVANÇADO) */}
@@ -753,10 +847,14 @@ export default function Plans() {
               }
             }}
             aria-label={`Selecionar ${PLANS_DATA.avancado.name}`}
-            className="gm-plan-folder-card gm-plan-folder-card--3 flex flex-col justify-between rounded-2xl xl:rounded-xl border border-emerald-500/45 hover:border-emerald-400/80 bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className={`gm-plan-folder-card gm-plan-folder-card--3 flex flex-col justify-between rounded-2xl xl:rounded-xl border border-emerald-500/45 hover:border-emerald-400/80 bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              avancadoBgVariant?.url ? "has-custom-bg" : ""
+            }`}
           >
-            {/* Aba Superior de Pasta Esmeralda (Sempre visível ao empilhar no mobile) */}
-            <div className="min-h-[54px] px-4 sm:px-6 py-2.5 bg-gradient-to-r from-[#09291E] via-[#0E3B2B] to-[#11201A] border-b border-emerald-500/35 flex items-center justify-between gap-2">
+            <PlanCardBackgroundLayer variant={avancadoBgVariant} />
+
+            {/* Aba Superior de Pasta Esmeralda (Cor Sólida) */}
+            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#0F241D]/90 border-b border-emerald-500/35 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                 <span className="text-[11px] font-mono font-black uppercase tracking-wider text-emerald-300 truncate">
@@ -775,7 +873,7 @@ export default function Plans() {
               </div>
             </div>
 
-            <div className="p-4 sm:p-6 xl:p-7 flex flex-col justify-between flex-1 gap-4 sm:gap-5">
+            <div className="relative z-10 p-4 sm:p-6 xl:p-7 flex flex-col justify-between flex-1 gap-4 sm:gap-5">
               <div className="flex flex-col gap-3.5 sm:gap-5">
                 {/* Header do Card */}
                 <div className="flex flex-col gap-1">
@@ -809,7 +907,7 @@ export default function Plans() {
                     e.stopPropagation();
                     handleOpenCheckout("avancado");
                   }}
-                  className="w-full h-10 sm:h-11 px-4 sm:px-5 rounded-[6px] border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="w-full h-11 px-5 rounded-full border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-white font-semibold text-[13.5px] tracking-[-0.01em] transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   {subscription.planId === "avancado" && !isExpired ? (
                     <>
@@ -860,7 +958,7 @@ export default function Plans() {
               </div>
 
               {/* Rodapé com badges */}
-              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#8B8B92]">
+              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#8B8B92] pr-6">
                 <span className="flex items-center gap-1.5 text-emerald-400">
                   <span className="w-2 h-2 rounded-full bg-emerald-400" />
                   Tudo Ilimitado
@@ -868,6 +966,8 @@ export default function Plans() {
                 <span className="text-white font-bold">Suporte VIP Prioritário</span>
               </div>
             </div>
+
+            <BannerEditPencilButton slotId="plan_full_avancado" group="plans" />
           </div>
         </div>
 
@@ -875,7 +975,7 @@ export default function Plans() {
             4. GUIA INFORMATIVO: COMO ADQUIRIR E ATIVAR SEU PLANO (3 PASSOS)
            ========================================================================= */}
         <div 
-          className="w-full p-4 sm:p-8 rounded-xl border border-[#26262A] bg-[#131315] flex flex-col gap-4 sm:gap-6"
+          className="gm-bg-glass-card w-full p-4 sm:p-8 rounded-xl border border-[#26262A] bg-[#131315] flex flex-col gap-4 sm:gap-6"
         >
           <div className="flex flex-col gap-1">
             <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--gm-primary,#FE540B)]">
@@ -937,7 +1037,7 @@ export default function Plans() {
             5. ACORDEÃO RETRÁTIL: COMPARE OS DETALHES DE CADA PLANO
            ========================================================================= */}
         <div 
-          className="w-full rounded-xl border border-[#26262A] bg-[#131315] overflow-hidden"
+          className="gm-bg-glass-card w-full rounded-xl border border-[#26262A] bg-[#131315] overflow-hidden"
         >
           <button
             type="button"
@@ -1052,7 +1152,7 @@ export default function Plans() {
             6. PERGUNTAS FREQUENTES (FAQ) - ANTES DE ESCOLHER
            ========================================================================= */}
         <div 
-          className="w-full p-4 sm:p-8 rounded-xl border border-[#26262A] bg-[#131315] flex flex-col gap-4 sm:gap-6"
+          className="gm-bg-glass-card w-full p-4 sm:p-8 rounded-xl border border-[#26262A] bg-[#131315] flex flex-col gap-4 sm:gap-6"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
             <div className="flex flex-col gap-1">

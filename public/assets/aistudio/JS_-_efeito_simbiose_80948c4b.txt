@@ -1,0 +1,73 @@
+/* ===== JS — CONTROLADOR DA ANIMAÇÃO SIMBIOSE ===== */
+function createSymbiosisController(containerEl, axis = 'x') {
+  let lastRect = null, t1 = null, t2 = null;
+  const pill = containerEl.querySelector('.symb-pill');
+  const trail = containerEl.querySelector('.symb-trail');
+
+  const setBox = (el, r) => {
+    el.style.left = r.left + 'px';
+    el.style.top = r.top + 'px';
+    el.style.width = r.width + 'px';
+    el.style.height = r.height + 'px';
+  };
+
+  return function moveTo(targetBtn, animate = true) {
+    clearTimeout(t1); clearTimeout(t2);
+    containerEl.classList.remove('symb-reach', 'symb-host');
+    if (!targetBtn) { pill.style.opacity = '0'; trail.style.opacity = '0'; return; }
+
+    const to = {
+      left: targetBtn.offsetLeft,
+      top: targetBtn.offsetTop,
+      width: targetBtn.offsetWidth,
+      height: targetBtn.offsetHeight
+    };
+
+    if (animate && lastRect && (lastRect.left !== to.left || lastRect.top !== to.top)) {
+      const forward = axis === 'x' ? to.left > lastRect.left : to.top > lastRect.top;
+      containerEl.style.setProperty('--symb-ox', forward ? '12%' : '88%');
+
+      pill.style.transition = 'none';
+      trail.style.transition = 'none';
+      setBox(pill, lastRect);
+      setBox(trail, lastRect);
+      pill.style.opacity = '1';
+      trail.style.opacity = '0.68';
+      void pill.offsetWidth;
+
+      const bridge = axis === 'x'
+        ? (forward
+            ? { left: lastRect.left + 8, top: to.top, width: (to.left + to.width) - (lastRect.left + 8), height: to.height }
+            : { left: to.left, top: to.top, width: (lastRect.left + lastRect.width - 8) - to.left, height: to.height })
+        : (forward
+            ? { left: to.left, top: lastRect.top + 8, width: to.width, height: (to.top + to.height) - (lastRect.top + 8) }
+            : { left: to.left, top: to.top, width: to.width, height: (lastRect.top + lastRect.height - 8) - to.top });
+
+      requestAnimationFrame(() => {
+        pill.style.transition = '';
+        trail.style.transition = '';
+        containerEl.classList.add('symb-reach');
+        setBox(pill, bridge);
+        setBox(trail, bridge);
+        trail.style.opacity = '0.52';
+
+        t1 = setTimeout(() => {
+          containerEl.classList.remove('symb-reach');
+          containerEl.classList.add('symb-host');
+          setBox(pill, to);
+          setBox(trail, to);
+          trail.style.opacity = '0';
+          t2 = setTimeout(() => containerEl.classList.remove('symb-host'), 420);
+        }, 185);
+      });
+    } else {
+      pill.style.transition = 'none';
+      trail.style.transition = 'none';
+      setBox(pill, to);
+      setBox(trail, to);
+      pill.style.opacity = '1';
+      trail.style.opacity = '0';
+    }
+    lastRect = to;
+  };
+}

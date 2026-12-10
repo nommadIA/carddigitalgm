@@ -40,7 +40,7 @@ export async function forceSavePushToken(tenantId: string, userId: string) {
 
     if (!("serviceWorker" in navigator)) return { ok: false, reason: "no_sw_api" };
 
-    // Unregister only conflicting/legacy service workers, preserving active /sw.js?v=7
+    // Unregister only conflicting/legacy service workers, preserving active /sw.js?v=9
     const registrations = await navigator.serviceWorker.getRegistrations();
     let existingSwReg: ServiceWorkerRegistration | undefined;
     for (const registration of registrations) {
@@ -49,7 +49,7 @@ export async function forceSavePushToken(tenantId: string, userId: string) {
         registration.waiting?.scriptURL ||
         registration.installing?.scriptURL ||
         "";
-      if (scriptUrl.includes("/sw.js?v=7")) {
+      if (scriptUrl.includes("/sw.js?v=9")) {
         existingSwReg = registration;
       } else {
         await registration.unregister().catch(() => {});
@@ -57,7 +57,7 @@ export async function forceSavePushToken(tenantId: string, userId: string) {
       }
     }
 
-    const swReg = existingSwReg || (await navigator.serviceWorker.register("/sw.js?v=7"));
+    const swReg = existingSwReg || (await navigator.serviceWorker.register("/sw.js?v=9"));
     await swReg.update().catch(() => {});
     
     // Wait for the service worker to be ready

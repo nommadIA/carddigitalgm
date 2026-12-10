@@ -1,0 +1,783 @@
+import { supabase } from "./supabase";
+import { sanitizeBrandingUrl } from "./officialBranding";
+
+export type TopBannerSlotId =
+  | "hero_dashboard"
+  | "hero_budgets"
+  | "hero_clients"
+  | "hero_financial"
+  | "hero_expenses"
+  | "hero_market"
+  | "hero_notes"
+  | "hero_bio"
+  | "hero_plans"
+  | "hero_configuracoes"
+  | "hero_admin";
+
+export type CarouselBannerSlotId =
+  | "carousel_faturado"
+  | "carousel_orcamentos"
+  | "carousel_ticket"
+  | "carousel_clientes";
+
+export type PlanBannerSlotId =
+  | "plan_basico"
+  | "plan_intermediario"
+  | "plan_avancado"
+  | "plan_full_basico"
+  | "plan_full_intermediario"
+  | "plan_full_avancado";
+
+export type BannerSlotId =
+  | TopBannerSlotId
+  | CarouselBannerSlotId
+  | PlanBannerSlotId;
+
+export type BannerGroup = "top" | "carousel" | "plans";
+
+export type FramingPreset = "center" | "top" | "bottom" | "left" | "right" | "free";
+
+export interface BannerImageVariant {
+  url: string | null;
+  posX: number; // 0..100
+  posY: number; // 0..100
+  zoom: number; // 1..2.5
+  preset: FramingPreset;
+}
+
+export interface BannerSlotConfig {
+  desktop: BannerImageVariant;
+  mobile: BannerImageVariant;
+}
+
+export interface GlobalBannersPayload {
+  version: number;
+  slots: Partial<Record<BannerSlotId, BannerSlotConfig>>;
+  updated_by?: string | null;
+  updated_at?: string | null;
+}
+
+export interface BannerSlotMeta {
+  id: BannerSlotId;
+  group: BannerGroup;
+  title: string;
+  subtitle: string;
+  route?: string;
+  sampleValue?: string;
+  sampleSub?: string;
+  desktopRecommended: string;
+  mobileRecommended: string;
+  aspectLabel: string;
+}
+
+export const TOP_BANNER_SLOTS: BannerSlotMeta[] = [
+  {
+    id: "hero_dashboard",
+    group: "top",
+    title: "Banner do Início",
+    subtitle: "Topo da página inicial (boas-vindas e perfil)",
+    route: "/",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_budgets",
+    group: "top",
+    title: "Banner de Orçamentos",
+    subtitle: "Topo da tela de Gestão Comercial",
+    route: "/budgets",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_clients",
+    group: "top",
+    title: "Banner de Clientes",
+    subtitle: "Topo da tela de Clientes e CRM",
+    route: "/clients",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_financial",
+    group: "top",
+    title: "Banner do Financeiro",
+    subtitle: "Topo dos Relatórios Financeiros",
+    route: "/financial",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_expenses",
+    group: "top",
+    title: "Banner de Despesas",
+    subtitle: "Topo do módulo de Despesas",
+    route: "/expenses",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_market",
+    group: "top",
+    title: "Banner de Mercado",
+    subtitle: "Topo do módulo de Mercado",
+    route: "/market",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_notes",
+    group: "top",
+    title: "Banner de Notas",
+    subtitle: "Topo do módulo de Anotações",
+    route: "/notes",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_bio",
+    group: "top",
+    title: "Banner Minha Bio",
+    subtitle: "Topo do editor de Página Bio",
+    route: "/minha-bio",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_plans",
+    group: "top",
+    title: "Banner de Planos",
+    subtitle: "Topo da tela de Planos e Assinaturas",
+    route: "/planos",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_configuracoes",
+    group: "top",
+    title: "Banner de Configurações",
+    subtitle: "Topo da Central de Ajustes",
+    route: "/configuracoes",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+  {
+    id: "hero_admin",
+    group: "top",
+    title: "Banner Painel ADM",
+    subtitle: "Topo da Gestão de Usuários e Assinaturas",
+    route: "/admin/usuarios",
+    desktopRecommended: "1600 × 440 px",
+    mobileRecommended: "900 × 520 px",
+    aspectLabel: "Panorâmico",
+  },
+];
+
+export const CAROUSEL_BANNER_SLOTS: BannerSlotMeta[] = [
+  {
+    id: "carousel_faturado",
+    group: "carousel",
+    title: "Faturado no mês",
+    subtitle: "Saldo aprovado e concluído",
+    sampleValue: "R$ 33.039,90",
+    sampleSub: "Saldo aprovado e concluído",
+    desktopRecommended: "800 × 600 px (4:3)",
+    mobileRecommended: "800 × 480 px (5:3)",
+    aspectLabel: "4:3",
+  },
+  {
+    id: "carousel_orcamentos",
+    group: "carousel",
+    title: "Orçamentos abertos",
+    subtitle: "Propostas em análise / aguardando",
+    sampleValue: "12",
+    sampleSub: "Em análise / aguardando",
+    desktopRecommended: "800 × 600 px (4:3)",
+    mobileRecommended: "800 × 480 px (5:3)",
+    aspectLabel: "4:3",
+  },
+  {
+    id: "carousel_ticket",
+    group: "carousel",
+    title: "Ticket médio",
+    subtitle: "Média por cliente atendido",
+    sampleValue: "R$ 1.240,00",
+    sampleSub: "Média por cliente atendido",
+    desktopRecommended: "800 × 600 px (4:3)",
+    mobileRecommended: "800 × 480 px (5:3)",
+    aspectLabel: "4:3",
+  },
+  {
+    id: "carousel_clientes",
+    group: "carousel",
+    title: "Clientes ativos",
+    subtitle: "Base cadastrada no CRM",
+    sampleValue: "48",
+    sampleSub: "Base cadastrada no CRM",
+    desktopRecommended: "800 × 600 px (4:3)",
+    mobileRecommended: "800 × 480 px (5:3)",
+    aspectLabel: "4:3",
+  },
+];
+
+export const PLAN_MINI_BANNER_SLOTS: BannerSlotMeta[] = [
+  {
+    id: "plan_basico",
+    group: "plans",
+    title: "Plano Essencial · Miniatura",
+    subtitle: "Card miniatura animado na página inicial",
+    route: "/",
+    sampleValue: "R$ 39,97",
+    sampleSub: "Até 15 orçamentos/mês, clientes, despesas e financeiro.",
+    desktopRecommended: "900 × 600 px (3:2)",
+    mobileRecommended: "800 × 520 px (3:2)",
+    aspectLabel: "3:2",
+  },
+  {
+    id: "plan_intermediario",
+    group: "plans",
+    title: "Plano Criador · Miniatura",
+    subtitle: "Card miniatura animado (Mais Escolhido) na página inicial",
+    route: "/",
+    sampleValue: "R$ 59,97",
+    sampleSub: "Até 100 orçamentos/mês, Minha Bio, notas e relatórios DRE.",
+    desktopRecommended: "900 × 600 px (3:2)",
+    mobileRecommended: "800 × 520 px (3:2)",
+    aspectLabel: "3:2",
+  },
+  {
+    id: "plan_avancado",
+    group: "plans",
+    title: "Plano Profissional · Miniatura",
+    subtitle: "Card miniatura animado (VIP) na página inicial",
+    route: "/",
+    sampleValue: "R$ 89,97",
+    sampleSub: "Tudo ilimitado + alarmes multi-dispositivos e suporte VIP.",
+    desktopRecommended: "900 × 600 px (3:2)",
+    mobileRecommended: "800 × 520 px (3:2)",
+    aspectLabel: "3:2",
+  },
+];
+
+export const PLAN_FULL_BANNER_SLOTS: BannerSlotMeta[] = [
+  {
+    id: "plan_full_basico",
+    group: "plans",
+    title: "Plano Essencial · Tamanho Real",
+    subtitle: "Card completo vertical na página Planos",
+    route: "/planos",
+    sampleValue: "R$ 39,97",
+    sampleSub: "O essencial de forma reduzida para orçamentos, clientes, despesas e financeiro.",
+    desktopRecommended: "760 × 1200 px (Vertical)",
+    mobileRecommended: "720 × 1080 px (Vertical)",
+    aspectLabel: "Vertical 2:3",
+  },
+  {
+    id: "plan_full_intermediario",
+    group: "plans",
+    title: "Plano Criador · Tamanho Real",
+    subtitle: "Card completo vertical (Mais Escolhido) na página Planos",
+    route: "/planos",
+    sampleValue: "R$ 59,97",
+    sampleSub: "Mais espaço para criar com todos os módulos ativos em capacidade intermediária.",
+    desktopRecommended: "760 × 1200 px (Vertical)",
+    mobileRecommended: "720 × 1080 px (Vertical)",
+    aspectLabel: "Vertical 2:3",
+  },
+  {
+    id: "plan_full_avancado",
+    group: "plans",
+    title: "Plano Profissional · Tamanho Real",
+    subtitle: "Card completo vertical (VIP) na página Planos",
+    route: "/planos",
+    sampleValue: "R$ 89,97",
+    sampleSub: "100% dos recursos, módulos, alarmes em tempo real multi-dispositivos e cotas ilimitadas.",
+    desktopRecommended: "760 × 1200 px (Vertical)",
+    mobileRecommended: "720 × 1080 px (Vertical)",
+    aspectLabel: "Vertical 2:3",
+  },
+];
+
+export const PLAN_BANNER_SLOTS: BannerSlotMeta[] = [
+  ...PLAN_MINI_BANNER_SLOTS,
+  ...PLAN_FULL_BANNER_SLOTS,
+];
+
+export const ALL_BANNER_SLOTS: BannerSlotMeta[] = [
+  ...TOP_BANNER_SLOTS,
+  ...CAROUSEL_BANNER_SLOTS,
+  ...PLAN_BANNER_SLOTS,
+];
+
+export function getBannerSlotMeta(slotId: BannerSlotId): BannerSlotMeta {
+  return (
+    ALL_BANNER_SLOTS.find((s) => s.id === slotId) || TOP_BANNER_SLOTS[0]
+  );
+}
+
+export function resolveTopBannerSlotFromPath(pathname: string): TopBannerSlotId {
+  const path = (pathname || "/").toLowerCase();
+  if (path.startsWith("/budgets")) return "hero_budgets";
+  if (path.startsWith("/clients")) return "hero_clients";
+  if (path.startsWith("/financial")) return "hero_financial";
+  if (path.startsWith("/expenses")) return "hero_expenses";
+  if (path.startsWith("/market")) return "hero_market";
+  if (path.startsWith("/notes")) return "hero_notes";
+  if (path.startsWith("/minha-bio")) return "hero_bio";
+  if (path.startsWith("/planos")) return "hero_plans";
+  if (path.startsWith("/configuracoes")) return "hero_configuracoes";
+  if (path.startsWith("/admin")) return "hero_admin";
+  return "hero_dashboard";
+}
+
+export const GLOBAL_BANNERS_STORAGE_KEY = "gm.global_banners.v1";
+export const GLOBAL_BANNERS_EVENT = "gm:global-banners-updated";
+
+const MASTER_TENANT_ID = "6f4ee596-eb5e-415f-9189-d571ad85ed95";
+const MANIFEST_STORAGE_PATH = `${MASTER_TENANT_ID}/global-banners/manifest.json`;
+
+export const DEFAULT_VARIANT: BannerImageVariant = {
+  url: null,
+  posX: 50,
+  posY: 50,
+  zoom: 1,
+  preset: "center",
+};
+
+export function createEmptySlotConfig(): BannerSlotConfig {
+  return {
+    desktop: { ...DEFAULT_VARIANT },
+    mobile: { ...DEFAULT_VARIANT },
+  };
+}
+
+export const EMPTY_GLOBAL_BANNERS: GlobalBannersPayload = {
+  version: 1,
+  slots: {},
+  updated_by: null,
+  updated_at: null,
+};
+
+function clamp(n: number, min: number, max: number): number {
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+function normalizeVariant(raw: Partial<BannerImageVariant> | null | undefined): BannerImageVariant {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_VARIANT };
+  const url = sanitizeBrandingUrl(raw.url);
+  const presetValues: FramingPreset[] = ["center", "top", "bottom", "left", "right", "free"];
+  const preset = presetValues.includes(raw.preset as FramingPreset)
+    ? (raw.preset as FramingPreset)
+    : "center";
+  return {
+    url,
+    posX: Math.round(clamp(typeof raw.posX === "number" ? raw.posX : 50, 0, 100) * 10) / 10,
+    posY: Math.round(clamp(typeof raw.posY === "number" ? raw.posY : 50, 0, 100) * 10) / 10,
+    zoom: Math.round(clamp(typeof raw.zoom === "number" ? raw.zoom : 1, 1, 2.5) * 100) / 100,
+    preset,
+  };
+}
+
+export function normalizeSlotConfig(raw: Partial<BannerSlotConfig> | null | undefined): BannerSlotConfig {
+  if (!raw || typeof raw !== "object") return createEmptySlotConfig();
+  return {
+    desktop: normalizeVariant(raw.desktop),
+    mobile: normalizeVariant(raw.mobile),
+  };
+}
+
+export function normalizeGlobalBanners(
+  raw: Partial<GlobalBannersPayload> | null | undefined
+): GlobalBannersPayload {
+  const slots: Partial<Record<BannerSlotId, BannerSlotConfig>> = {};
+  if (raw?.slots && typeof raw.slots === "object") {
+    for (const meta of ALL_BANNER_SLOTS) {
+      const entry = (raw.slots as any)[meta.id];
+      if (entry && (entry.desktop?.url || entry.mobile?.url)) {
+        slots[meta.id] = normalizeSlotConfig(entry);
+      }
+    }
+  }
+  return {
+    version: 1,
+    slots,
+    updated_by: raw?.updated_by || null,
+    updated_at: raw?.updated_at || null,
+  };
+}
+
+export function resolveBannerVariantForViewport(
+  config: BannerSlotConfig | undefined | null,
+  isMobile: boolean
+): BannerImageVariant | null {
+  if (!config) return null;
+  if (isMobile) {
+    if (config.mobile?.url) return config.mobile;
+    if (config.desktop?.url) return config.desktop;
+    return null;
+  }
+  if (config.desktop?.url) return config.desktop;
+  if (config.mobile?.url) return config.mobile;
+  return null;
+}
+
+export function readGlobalBannersCache(): GlobalBannersPayload {
+  try {
+    if (typeof localStorage === "undefined") return EMPTY_GLOBAL_BANNERS;
+    const raw = localStorage.getItem(GLOBAL_BANNERS_STORAGE_KEY);
+    if (!raw) return EMPTY_GLOBAL_BANNERS;
+    return normalizeGlobalBanners(JSON.parse(raw));
+  } catch {
+    return EMPTY_GLOBAL_BANNERS;
+  }
+}
+
+export function writeGlobalBannersCache(payload: GlobalBannersPayload): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(
+      GLOBAL_BANNERS_STORAGE_KEY,
+      JSON.stringify(normalizeGlobalBanners(payload))
+    );
+  } catch {}
+}
+
+function getTimeMs(iso?: string | null): number {
+  if (!iso) return 0;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+async function fetchFromDedicatedTable(): Promise<GlobalBannersPayload | null> {
+  try {
+    const { data, error } = await supabase
+      .from("app_global_banners")
+      .select("id, payload, updated_by, updated_at")
+      .eq("id", "global")
+      .maybeSingle();
+
+    if (error || !data?.payload) return null;
+    return normalizeGlobalBanners({
+      ...(data.payload as any),
+      updated_by: data.updated_by || (data.payload as any)?.updated_by || null,
+      updated_at: data.updated_at || (data.payload as any)?.updated_at || null,
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function fetchFromMasterAppSettings(): Promise<GlobalBannersPayload | null> {
+  try {
+    const { data, error } = await supabase
+      .from("app_settings")
+      .select("bio_config")
+      .eq("tenant_id", MASTER_TENANT_ID)
+      .maybeSingle();
+
+    if (error || !data?.bio_config?.global_app_banners) return null;
+    return normalizeGlobalBanners(data.bio_config.global_app_banners);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchFromPublicManifest(): Promise<GlobalBannersPayload | null> {
+  try {
+    const { data } = supabase.storage
+      .from("tenant-assets")
+      .getPublicUrl(MANIFEST_STORAGE_PATH);
+    if (!data?.publicUrl) return null;
+    const res = await fetch(`${data.publicUrl}?t=${Date.now()}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return normalizeGlobalBanners(json);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchGlobalBanners(): Promise<GlobalBannersPayload> {
+  try {
+    const [fromTable, fromSettings, fromManifest] = await Promise.all([
+      fetchFromDedicatedTable(),
+      fetchFromMasterAppSettings(),
+      fetchFromPublicManifest(),
+    ]);
+
+    const candidates = [fromTable, fromSettings, fromManifest].filter(
+      Boolean
+    ) as GlobalBannersPayload[];
+
+    if (candidates.length === 0) {
+      return readGlobalBannersCache();
+    }
+
+    // Escolhe a versão mais recente publicada pelo ADM
+    candidates.sort((a, b) => getTimeMs(b.updated_at) - getTimeMs(a.updated_at));
+    const latest = candidates[0];
+    writeGlobalBannersCache(latest);
+    return latest;
+  } catch {
+    return readGlobalBannersCache();
+  }
+}
+
+export async function saveGlobalBanners(
+  nextSlots: Partial<Record<BannerSlotId, BannerSlotConfig>>,
+  updatedByEmail: string
+): Promise<GlobalBannersPayload> {
+  const nowIso = new Date().toISOString();
+  const payload = normalizeGlobalBanners({
+    version: 1,
+    slots: nextSlots,
+    updated_by: updatedByEmail,
+    updated_at: nowIso,
+  });
+
+  let savedAnywhere = false;
+  let lastError: any = null;
+
+  // 1. Tabela dedicada app_global_banners (se existir no projeto Supabase)
+  try {
+    const { error } = await supabase
+      .from("app_global_banners")
+      .upsert(
+        {
+          id: "global",
+          payload,
+          updated_by: updatedByEmail,
+          updated_at: nowIso,
+        },
+        { onConflict: "id" }
+      );
+    if (!error) savedAnywhere = true;
+    else lastError = error;
+  } catch (err) {
+    lastError = err;
+  }
+
+  // 2. Persistência no app_settings global do ADM Master (bio_config.global_app_banners)
+  try {
+    const { data: existing } = await supabase
+      .from("app_settings")
+      .select("bio_config")
+      .eq("tenant_id", MASTER_TENANT_ID)
+      .maybeSingle();
+
+    const currentBioConfig =
+      existing?.bio_config && typeof existing.bio_config === "object"
+        ? existing.bio_config
+        : {};
+
+    const { error } = await supabase
+      .from("app_settings")
+      .upsert(
+        {
+          tenant_id: MASTER_TENANT_ID,
+          bio_config: {
+            ...currentBioConfig,
+            global_app_banners: payload,
+          },
+          updated_at: nowIso,
+        },
+        { onConflict: "tenant_id" }
+      );
+
+    if (!error) savedAnywhere = true;
+    else lastError = error;
+  } catch (err) {
+    lastError = err;
+  }
+
+  // 3. Espelho público em JSON no bucket tenant-assets (garante leitura para 100% dos usuários de qualquer tenant)
+  try {
+    const jsonBlob = new Blob([JSON.stringify(payload)], {
+      type: "application/json",
+    });
+    const { error } = await supabase.storage
+      .from("tenant-assets")
+      .upload(MANIFEST_STORAGE_PATH, jsonBlob, {
+        upsert: true,
+        contentType: "application/json",
+        cacheControl: "15",
+      });
+    if (!error) savedAnywhere = true;
+    else lastError = error;
+  } catch (err) {
+    lastError = err;
+  }
+
+  // Também dispara um ping leve em official_app_branding (updated_at) para Realtime notificar outros usuários instantaneamente
+  try {
+    await supabase
+      .from("official_app_branding")
+      .update({ updated_at: nowIso, updated_by: updatedByEmail })
+      .eq("id", "global");
+  } catch {}
+
+  if (!savedAnywhere && lastError) {
+    throw lastError;
+  }
+
+  writeGlobalBannersCache(payload);
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent(GLOBAL_BANNERS_EVENT, { detail: payload })
+    );
+  }
+
+  return payload;
+}
+
+const ALLOWED_BANNER_EXTS = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
+
+async function optimizeBannerImage(
+  file: File,
+  ext: string,
+  maxWidth: number
+): Promise<{ file: File; ext: string; contentType: string }> {
+  // Mantém GIF animado intacto
+  if (ext === "gif" || file.type === "image/gif") {
+    return { file, ext: "gif", contentType: "image/gif" };
+  }
+
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return {
+      file,
+      ext,
+      contentType: file.type || (ext === "png" ? "image/png" : "image/jpeg"),
+    };
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+
+        if (!width || !height) {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ file, ext, contentType: file.type || "image/jpeg" });
+          return;
+        }
+
+        if (width > maxWidth) {
+          const ratio = maxWidth / width;
+          width = maxWidth;
+          height = Math.max(1, Math.round(height * ratio));
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ file, ext, contentType: file.type || "image/jpeg" });
+          return;
+        }
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (blob && blob.size > 0) {
+              const baseName = file.name.replace(/\.[^/.]+$/, "") || "banner";
+              const webpFile = new File([blob], `${baseName}.webp`, {
+                type: "image/webp",
+                lastModified: Date.now(),
+              });
+              resolve({ file: webpFile, ext: "webp", contentType: "image/webp" });
+            } else {
+              resolve({ file, ext, contentType: file.type || "image/jpeg" });
+            }
+          },
+          "image/webp",
+          0.9
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve({ file, ext, contentType: file.type || "image/jpeg" });
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({ file, ext, contentType: file.type || "image/jpeg" });
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+export async function uploadGlobalBannerImage(
+  slotId: BannerSlotId,
+  variant: "desktop" | "mobile",
+  file: File
+): Promise<string> {
+  const rawExt = (file.name.split(".").pop() || "").toLowerCase().trim();
+  if (!ALLOWED_BANNER_EXTS.has(rawExt)) {
+    throw new Error("Formato não suportado. Envie JPG, PNG, WEBP ou GIF.");
+  }
+
+  if (file.size > 4 * 1024 * 1024) {
+    throw new Error("O arquivo excede o limite de 4 MB.");
+  }
+
+  const maxDim = variant === "desktop" ? 1920 : 1080;
+  const optimized = await optimizeBannerImage(file, rawExt, maxDim);
+  const stamp = Date.now();
+  const filePath = `${MASTER_TENANT_ID}/global-banners/${slotId}_${variant}_${stamp}.${optimized.ext}`;
+
+  // 1. Envia para o bucket principal público 'tenant-assets' (aceita webp/png/jpg/gif)
+  const primary = await supabase.storage
+    .from("tenant-assets")
+    .upload(filePath, optimized.file, {
+      upsert: true,
+      contentType: optimized.contentType,
+      cacheControl: "31536000",
+    });
+
+  if (!primary.error) {
+    const { data } = supabase.storage.from("tenant-assets").getPublicUrl(filePath);
+    return `${data.publicUrl}?v=${stamp}`;
+  }
+
+  // 2. Fallback para o bucket 'app-branding'
+  const fallbackPath = `official/banners/${slotId}_${variant}_${stamp}.${optimized.ext}`;
+  const fallback = await supabase.storage
+    .from("app-branding")
+    .upload(fallbackPath, optimized.file, {
+      upsert: true,
+      contentType: optimized.contentType,
+      cacheControl: "31536000",
+    });
+
+  if (!fallback.error) {
+    const { data } = supabase.storage.from("app-branding").getPublicUrl(fallbackPath);
+    return `${data.publicUrl}?v=${stamp}`;
+  }
+
+  throw primary.error || fallback.error || new Error("Não foi possível enviar a imagem.");
+}

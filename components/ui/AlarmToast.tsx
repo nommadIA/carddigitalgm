@@ -5,6 +5,11 @@ import { checkAlarms, markAlarmAsTriggered } from "../../lib/alarmSystem";
 import { Bell, X } from "lucide-react";
 import { BudgetAlarm } from "../../types";
 import { readSettingsLocal } from "../../lib/settings";
+import {
+  DEFAULT_OFFICIAL_APP_LOGO,
+  isRenderableLogoUrl,
+  readOfficialBrandingCache,
+} from "../../lib/officialBranding";
 import { triggerRealNotification } from "../../lib/realNotification";
 import { broadcastAppNotification } from "../../lib/syncHub";
 import { usePlanAccess } from "../../hooks/usePlanAccess";
@@ -143,7 +148,10 @@ const AlarmToast = () => {
   const settings = readSettingsLocal();
   const companyName = settings?.company_name || "GM Edificação";
   const userRegisteredLogo = settings?.company_logo_url || settings?.avatar_url || null;
-  const officialAppLogo = "https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/LOGO%20APP%20oficial.svg";
+  const cachedOfficial = readOfficialBrandingCache();
+  const officialAppLogo = isRenderableLogoUrl(cachedOfficial.favicon_url)
+    ? cachedOfficial.favicon_url!
+    : DEFAULT_OFFICIAL_APP_LOGO;
 
   return (
     <div 

@@ -1,0 +1,63 @@
+/* ===== JS — PESQUISA + ARRASTE VERTICAL DA GAVETA ===== */
+function initSmartSearch(items) {
+  const ov = document.getElementById('search_ov');
+  const sheet = document.getElementById('ss_sheet');
+  const inp = document.getElementById('ss_input');
+  const res = document.getElementById('ss_res');
+  const closeBtn = document.getElementById('ss_close');
+  const rz = document.getElementById('ss_resize');
+
+  const render = (list) => {
+    sheet.classList.toggle('has-q', list.length > 0);
+    res.innerHTML = list.map((it, i) => `
+      <button type="button" class="ss-item${i === 0 ? ' sel' : ''}" style="--ss-c:${it.color}">
+        <span class="ss-ic-box"><svg viewBox="0 0 24 24">${it.icon}</svg></span>
+        <span class="ss-tx">
+          <span class="ss-title">${it.title}</span>
+          <span class="ss-desc">${it.subtitle}</span>
+        </span>
+        <span class="ss-cat">${it.cat}</span>
+      </button>`).join('');
+  };
+
+  inp.addEventListener('input', () => {
+    const q = inp.value.trim().toLowerCase();
+    if (!q) return render([]);
+    render(items.filter(it => (it.title + ' ' + it.subtitle).toLowerCase().includes(q)));
+  });
+
+  // Arraste vertical pela barra fina inferior (mouse e touch)
+  let dragging = false, pid = null, startY = 0, startH = 0;
+  rz.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    dragging = true; pid = e.pointerId;
+    startY = e.clientY; startH = sheet.getBoundingClientRect().height;
+    sheet.classList.add('is-resizing');
+    rz.setPointerCapture(pid);
+  });
+  rz.addEventListener('pointermove', e => {
+    if (!dragging || e.pointerId !== pid) return;
+    const top = sheet.getBoundingClientRect().top;
+    const maxH = Math.max(260, window.innerHeight - top - 16);
+    const nextH = Math.max(170, Math.min(maxH, startH + (e.clientY - startY)));
+    if (!sheet.classList.contains('has-q') && nextH > 120) render(items.slice(0, 12));
+    sheet.style.maxHeight = maxH + 'px';
+    sheet.style.height = Math.round(nextH) + 'px';
+  });
+  const stopDrag = () => {
+    if (!dragging) return;
+    dragging = false; sheet.classList.remove('is-resizing');
+    try { rz.releasePointerCapture(pid); } catch (_) {}
+  };
+  rz.addEventListener('pointerup', stopDrag);
+  rz.addEventListener('pointercancel', stopDrag);
+
+  closeBtn.addEventListener('click', () => { ov.hidden = true; });
+  ov.addEventListener('click', e => { if (e.target === ov) ov.hidden = true; });
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault(); ov.hidden = !ov.hidden; if (!ov.hidden) inp.focus();
+    }
+  });
+}

@@ -23,6 +23,11 @@ export const saveAlarms = (alarms: BudgetAlarm[]) => {
   syncAlarmsToDB(alarms).catch((err) => {
     console.warn("[Alarm] Sync to DB skipped:", err?.message || err);
   });
+  try {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("gm_alarms_changed"));
+    }
+  } catch {}
 };
 
 export const getBudgetReminderTimes = (): string[] => {

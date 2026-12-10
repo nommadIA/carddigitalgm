@@ -1,5 +1,6 @@
 // pages/Configuracoes.tsx
 import React, { useEffect, useMemo, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import Select from "../components/ui/Select";
 import { Page } from "../components/ui/Page";
 import { Card } from "../components/ui/Card";
@@ -48,7 +49,7 @@ import {
   Monitor,
   Smartphone,
   HelpCircle,
-  Sparkles,
+  Compass,
   SlidersHorizontal,
   Sun,
   Moon,
@@ -72,10 +73,17 @@ import {
   Lock,
 } from "lucide-react";
 import SmartQrCodeGenerator from "../components/settings/SmartQrCodeGenerator";
+import OfficialAppLogoSettings from "../components/settings/OfficialAppLogoSettings";
+import AdminBannersPage from "./AdminBannersPage";
 import PixQrDownloadFormats from "../components/settings/PixQrDownloadFormats";
 import SecurityPinSettings from "../components/ui/SecurityPinSettings";
 import DatabasePermissionsCard from "../components/settings/DatabasePermissionsCard";
 import { BackgroundEffectsGallery } from "../components/settings/BackgroundEffectsGallery";
+import NotificationToolsPanel from "../components/notifications/NotificationToolsPanel";
+import {
+  subscribeRealWebPush,
+  syncRemindersToAllLayers,
+} from "../lib/notificationEngine";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSwipeNav } from "../hooks/useSwipeNav";
@@ -121,7 +129,7 @@ import imageCompression from "browser-image-compression";
 import { compressImage } from "../lib/imageCompressor";
 
 export default function Configuracoes() {
-  const { tenantId, user } = useAuth();
+  const { tenantId, user, isAdmin } = useAuth();
   const { subscription, canAccess, isExpired } = usePlanAccess();
   const timbradoAccess = canAccess("pdf_timbrado");
   const realtimeAccess = canAccess("realtime_alarms");
@@ -151,6 +159,91 @@ export default function Configuracoes() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  // Posição vertical arrastável da cápsula flutuante "Salvar configurações" (Apple iOS Liquid Glass)
+  const clampSaveBottom = (val: number) => {
+    if (typeof window === "undefined") return 98;
+    const isDesktop = window.innerWidth >= 768;
+    const minBottom = isDesktop ? 24 : 96;
+    const maxBottom = Math.max(minBottom, window.innerHeight - 138);
+    return Math.min(maxBottom, Math.max(minBottom, Math.round(val)));
+  };
+
+  const [saveCapsuleBottom, setSaveCapsuleBottom] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem("gm_save_capsule_bottom_v1");
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed)) return clampSaveBottom(parsed);
+      }
+    } catch {}
+    return typeof window !== "undefined" && window.innerWidth >= 768 ? 28 : 98;
+  });
+  const [isDraggingSave, setIsDraggingSave] = useState(false);
+  const saveDragStateRef = useRef<{
+    pointerId: number | null;
+    startY: number;
+    startBottom: number;
+    currentBottom: number;
+    moved: boolean;
+  }>({ pointerId: null, startY: 0, startBottom: 98, currentBottom: 98, moved: false });
+  const suppressSaveClickRef = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      setSaveCapsuleBottom((prev) => clampSaveBottom(prev));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const handleSaveCapsulePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    saveDragStateRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startBottom: saveCapsuleBottom,
+      currentBottom: saveCapsuleBottom,
+      moved: false,
+    };
+  };
+
+  const handleSaveCapsulePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = saveDragStateRef.current;
+    if (st.pointerId !== e.pointerId) return;
+    const deltaY = st.startY - e.clientY; // arrastar para cima aumenta bottom
+    if (!st.moved) {
+      if (Math.abs(deltaY) < 6) return;
+      st.moved = true;
+      setIsDraggingSave(true);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+    const nextBottom = clampSaveBottom(st.startBottom + deltaY);
+    st.currentBottom = nextBottom;
+    setSaveCapsuleBottom(nextBottom);
+  };
+
+  const handleSaveCapsulePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = saveDragStateRef.current;
+    if (st.pointerId !== e.pointerId) return;
+    if (st.moved) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+      suppressSaveClickRef.current = true;
+      window.setTimeout(() => {
+        suppressSaveClickRef.current = false;
+      }, 180);
+      try {
+        localStorage.setItem("gm_save_capsule_bottom_v1", String(st.currentBottom));
+      } catch {}
+    }
+    st.pointerId = null;
+    st.moved = false;
+    setIsDraggingSave(false);
+  };
 
   // Estados de Progresso, Prévia de Carregamento e Auto Compressão de Imagens
   const [logoProgress, setLogoProgress] = useState<number>(0);
@@ -301,6 +394,8 @@ export default function Configuracoes() {
     tutorial: false,
     security: false,
     qrcode: false,
+    officialLogo: false,
+    appBanners: false,
   });
 
   const toggleSection = (section: keyof typeof openSections) => {
@@ -317,6 +412,8 @@ export default function Configuracoes() {
         tutorial: false,
         security: false,
         qrcode: false,
+        officialLogo: false,
+        appBanners: false,
       };
       next[section] = isOpen;
       return next;
@@ -331,10 +428,10 @@ export default function Configuracoes() {
   const hasActiveSection = Object.values(openSections).some(Boolean);
 
   const getSectionBtnClass = (isOpen: boolean) => {
-    return `group relative flex items-center justify-between gap-2 min-h-[48px] pl-5 pr-3.5 py-2.5 rounded-[6px] border text-left outline-none cursor-pointer transition-colors duration-150 active:scale-[0.98] text-xs sm:text-[13px] font-bold shadow-none ${
+    return `gm-settings-nav-btn group relative flex items-center justify-between gap-3 min-h-[54px] px-4 py-3 rounded-[16px] border text-left outline-none cursor-pointer transition-all duration-150 active:scale-[0.985] text-[13.5px] sm:text-[14px] font-semibold ${
       isOpen
-        ? "w-full sm:w-auto sm:min-w-[360px] bg-[#1B1B1E] border-[var(--gm-primary)] text-[#F2F2F3] font-extrabold"
-        : "w-full bg-[#0B0B0C] border-[#26262A] text-[#CBD5E1] hover:border-[#3F3F46] hover:bg-[#1B1B1E] hover:text-white"
+        ? "is-open w-full sm:w-auto sm:min-w-[360px] bg-[#181A24] border-[var(--gm-primary)] text-[#F8FAFC] font-bold"
+        : "w-full bg-[#13151D] border-white/[0.08] text-[#E2E8F0] hover:border-[var(--gm-primary)]/45 hover:bg-[#181B26] hover:text-white"
     }`;
   };
 
@@ -378,37 +475,7 @@ export default function Configuracoes() {
   const setIsDocked = setIsDockedState[1];
   const isDraggingRef = useRef(false);
 
-  useEffect(() => {
-    const syncCurrentColors = async () => {
-      try {
-        const s = await fetchSettingsSupabase(tenantId);
-        if (s) {
-          const localSaved = typeof localStorage !== "undefined" ? JSON.parse(localStorage.getItem("gm_colors_dark") || "null") : null;
-          const savedDark = localSaved || s.bio_config?.theme_colors_dark;
-          const darkPrimary = savedDark?.primary || (s.brand_primary && s.brand_primary !== "#32BCAD" ? s.brand_primary : null) || "#FE540B";
-          const darkAccent = savedDark?.accent || (s.brand_accent && s.brand_accent !== "#32BCAD" ? s.brand_accent : null) || "#FF7A38";
-          const darkBg = savedDark?.bg || (s.brand_bg && s.brand_bg !== "#0b1220" ? s.brand_bg : null) || "#0B0B0C";
-
-          setBrandPrimary(darkPrimary);
-          setBrandAccent(darkAccent);
-          setBrandBg(darkBg);
-          setBrandTitle(savedDark?.title || "#FFFFFF");
-          setBrandSubtitle(savedDark?.subtitle || "#94A3B8");
-          setBrandIcon(savedDark?.icon || darkAccent);
-
-          setMenuPrimary(savedDark?.menu_primary || darkPrimary);
-          setMenuBg(savedDark?.menu_bg || darkBg);
-          setMenuTitle(savedDark?.menu_title || "#FFFFFF");
-          setMenuSubtitle(savedDark?.menu_subtitle || "#94A3B8");
-          setMenuIcon(savedDark?.menu_icon || darkAccent);
-          setMenuButton(savedDark?.menu_button || darkAccent);
-        }
-      } catch (err) {}
-    };
-    if (tenantId) {
-      syncCurrentColors();
-    }
-  }, [tenantId]);
+  // Carregamento unificado de configurações acontece em load() para evitar corrida de estado e sobreescrita do Modo Claro
 
   // Helper ultra fluido para aplicar alterações de cores instantaneamente no DOM
   const updateDomColor = (cssVarOrKey: string, value: string) => {
@@ -516,10 +583,14 @@ export default function Configuracoes() {
     }
   };
 
-  // Aplica as cores em tempo real no DOM ao alterar nas configurações
+  // Aplica as cores em tempo real no DOM ao alterar nas configurações (preservando o canvas do Modo Claro)
   useEffect(() => {
     if (loading) return;
     const root = document.documentElement;
+    const isLightMode =
+      root.classList.contains("light") ||
+      root.getAttribute("data-theme") === "light";
+
     if (brandPrimary) {
       root.style.setProperty("--gm-primary", brandPrimary);
       root.style.setProperty("--brand-primary", brandPrimary);
@@ -539,32 +610,11 @@ export default function Configuracoes() {
         root.style.setProperty("--gm-accent-rgb", `${rgb.r}, ${rgb.g}, ${rgb.b}`);
       }
     }
-    if (brandBg) {
-      root.style.setProperty("--gm-bg", brandBg);
-      root.style.setProperty("--brand-bg", brandBg);
-    }
-    if (brandTitle) {
-      root.style.setProperty("--gm-title", brandTitle);
-    }
-    if (brandSubtitle) {
-      root.style.setProperty("--gm-subtitle", brandSubtitle);
-    }
     if (brandIcon) {
       root.style.setProperty("--gm-icon", brandIcon);
     }
-
-    // Cores do menu lateral em tempo real
     if (menuPrimary) {
       root.style.setProperty("--gm-menu-primary", menuPrimary);
-    }
-    if (menuBg) {
-      root.style.setProperty("--gm-menu-bg", menuBg);
-    }
-    if (menuTitle) {
-      root.style.setProperty("--gm-menu-title", menuTitle);
-    }
-    if (menuSubtitle) {
-      root.style.setProperty("--gm-menu-subtitle", menuSubtitle);
     }
     if (menuIcon) {
       root.style.setProperty("--gm-menu-icon", menuIcon);
@@ -572,7 +622,30 @@ export default function Configuracoes() {
     if (menuButton) {
       root.style.setProperty("--gm-menu-button", menuButton);
     }
+
+    if (!isLightMode) {
+      if (brandBg) {
+        root.style.setProperty("--gm-bg", brandBg);
+        root.style.setProperty("--brand-bg", brandBg);
+      }
+      if (brandTitle) {
+        root.style.setProperty("--gm-title", brandTitle);
+      }
+      if (brandSubtitle) {
+        root.style.setProperty("--gm-subtitle", brandSubtitle);
+      }
+      if (menuBg) {
+        root.style.setProperty("--gm-menu-bg", menuBg);
+      }
+      if (menuTitle) {
+        root.style.setProperty("--gm-menu-title", menuTitle);
+      }
+      if (menuSubtitle) {
+        root.style.setProperty("--gm-menu-subtitle", menuSubtitle);
+      }
+    }
   }, [
+    loading,
     brandPrimary,
     brandAccent,
     brandBg,
@@ -1046,12 +1119,18 @@ export default function Configuracoes() {
         timestamp: Date.now(),
       });
 
-      // Dispara eventos globais para que todos os componentes em aberto se atualizem
+      // Dispara eventos globais para que todos os componentes em aberto se atualizem sem perder dados da empresa
       window.dispatchEvent(new CustomEvent("gm_theme_updated", { detail: payloadDark }));
       window.dispatchEvent(new CustomEvent("gm_colors_updated", { detail: payloadDark }));
-      window.dispatchEvent(new CustomEvent("gm_settings_updated", { detail: payloadDark }));
+      window.dispatchEvent(new CustomEvent("gm_settings_updated", { detail: next }));
 
       setSaveSuccess(true);
+      pushToast({
+        type: "success",
+        title: "Configurações salvas",
+        message: "Preferências atualizadas e sincronizadas no aplicativo.",
+        ttl: 2600,
+      });
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (e: any) {
       console.error(e);
@@ -1658,65 +1737,33 @@ export default function Configuracoes() {
   return (
     <Page
       title="Configurações"
-      actions={
-        <div className="flex flex-wrap gap-2.5 w-full md:w-auto items-center justify-center md:justify-end">
-          <AnimatePresence>
-            {saveSuccess && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                className="flex items-center justify-center gap-1.5 text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 h-10 rounded-[6px] text-xs font-bold uppercase tracking-wider w-full md:w-auto"
-              >
-                <Check size={15} className="shrink-0" />
-                <span>Salvo!</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-          <button
-            type="button"
-            className="w-full md:w-auto md:min-w-[196px] h-11 px-5 rounded-[6px] bg-[var(--gm-btn-bg,var(--gm-primary,#F65A1A))] hover:brightness-110 text-[var(--gm-primary-foreground,#0B0B0C)] border border-[var(--gm-btn-border,var(--gm-primary,#F65A1A))] text-sm uppercase tracking-wider font-bold flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-none active:scale-[0.96] disabled:opacity-50 whitespace-nowrap"
-            onClick={handleSave}
-            disabled={saving}
-          >
-            {saving ? (
-              <>
-                <Loader2 size={20} className="w-5 h-5 animate-spin text-current shrink-0" />
-                <span>Salvando...</span>
-              </>
-            ) : (
-              <>
-                <Save size={20} className="w-5 h-5 text-current shrink-0" />
-                <span>Salvar</span>
-              </>
-            )}
-          </button>
-        </div>
-      }
+      subtitle="Personalize identidade visual, cores, tipografia, notificações e documentos"
     >
       <div className="flex flex-col flex-1 w-full">
         {/* CONTENT */}
-        <div className="w-full flex flex-col gap-6 pb-2 sm:pb-0">
+        <div className="w-full flex flex-col gap-6 pb-44 sm:pb-36">
           {loading ? (
-            <Card className="text-center p-10">Carregando...</Card>
+            <Card className="text-center p-10 rounded-[22px]">Carregando...</Card>
           ) : (
             <div className="w-full flex flex-col gap-6">
-              {/* SUBDIVISÃO SUPERIOR: Menu de Expansão do Painel de Configurações */}
+              {/* SUBDIVISÃO SUPERIOR */}
               <SectionDivider label="Personalização do app" />
-              <div className="relative rounded-lg border border-[#26262A] bg-[#131315] overflow-hidden flex flex-col gap-3 p-4 sm:p-5 shadow-none">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-1 relative z-10">
-                  <span className="text-xs font-black text-[var(--gm-primary)] uppercase tracking-wider flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-[var(--gm-primary)]" />
-                    PAINEL DE CONFIGURAÇÕES
+              <div className="gm-settings-shell relative rounded-[20px] sm:rounded-[22px] border border-white/[0.08] bg-[#121318] overflow-hidden flex flex-col gap-3.5 sm:gap-4 p-4 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-0.5 relative z-10">
+                  <span className="gm-settings-shell-title text-[15px] font-bold text-[#F8FAFC] tracking-[-0.015em] flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-[10px] bg-[var(--gm-primary,#FE540B)]/14 text-[var(--gm-primary,#FE540B)] inline-flex items-center justify-center shrink-0">
+                      <SlidersHorizontal className="w-4 h-4" />
+                    </span>
+                    <span>Central de Ajustes</span>
                   </span>
-                  <span className="text-xs text-[#8B8B92] font-medium">
+                  <span className="gm-settings-shell-sub text-[12px] sm:text-[12.5px] text-[#94A3B8] font-medium">
                     {hasActiveSection 
-                      ? "Clique na opção ativa para recolher e exibir as outras opções" 
-                      : "Selecione uma opção para expandir e editar"}
+                      ? "Clique na seção ativa para voltar ao menu completo" 
+                      : "Selecione uma categoria para personalizar seu aplicativo"}
                   </span>
                 </div>
 
-                <div className={hasActiveSection ? "flex flex-col sm:flex-row gap-2.5 justify-center flex-wrap" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-stretch"}>
+                <div className={hasActiveSection ? "flex flex-col sm:flex-row gap-3 justify-center flex-wrap" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-stretch"}>
                   {/* 1. Personalização */}
                   {(!hasActiveSection || openSections.personalization) && (
                     <button
@@ -1726,18 +1773,17 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('personalization')}
                       className={getSectionBtnClass(openSections.personalization)}
                     >
-                      {openSections.personalization && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <Palette className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.personalization ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">PERSONALIZAÇÃO</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.personalization ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <Palette className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Personalização</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.personalization && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.personalization ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.personalization ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1751,18 +1797,17 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('colors')}
                       className={getSectionBtnClass(openSections.colors)}
                     >
-                      {openSections.colors && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <Paintbrush className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.colors ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">CORES & FONTE</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.colors ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <Paintbrush className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Cores & Fonte</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.colors && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.colors ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.colors ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1776,18 +1821,17 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('background')}
                       className={getSectionBtnClass(openSections.background)}
                     >
-                      {openSections.background && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <ImageIcon className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.background ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">IMAGEM DE FUNDO</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.background ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <ImageIcon className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Imagem de Fundo</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.background && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.background ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.background ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1801,18 +1845,17 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('pix')}
                       className={getSectionBtnClass(openSections.pix)}
                     >
-                      {openSections.pix && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <CreditCard className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.pix ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">DADOS PIX</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.pix ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <CreditCard className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Dados PIX</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.pix && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.pix ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.pix ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1826,23 +1869,22 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('timbrado')}
                       className={getSectionBtnClass(openSections.timbrado)}
                     >
-                      {openSections.timbrado && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <FileText className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.timbrado ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">PAPEL TIMBRADO</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.timbrado ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <FileText className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Papel Timbrado</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {!timbradoAccess.allowed && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-[4px] bg-amber-500/15 border border-amber-500/35 text-amber-400 uppercase whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 whitespace-nowrap">
                             <Lock size={11} /> Criador+
                           </span>
                         )}
                         {openSections.timbrado && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.timbrado ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.timbrado ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1856,23 +1898,22 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('push')}
                       className={getSectionBtnClass(openSections.push)}
                     >
-                      {openSections.push && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <Bell className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.push ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">NOTIFICAÇÕES PUSH</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.push ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <Bell className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Notificações Push</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {!realtimeAccess.allowed && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-[4px] bg-amber-500/15 border border-amber-500/35 text-amber-400 uppercase whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 whitespace-nowrap">
                             <Lock size={11} /> Pro
                           </span>
                         )}
                         {openSections.push && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.push ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.push ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1886,18 +1927,17 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('sounds')}
                       className={getSectionBtnClass(openSections.sounds)}
                     >
-                      {openSections.sounds && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <Volume2 className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.sounds ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">SONS DO SISTEMA</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.sounds ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <Volume2 className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Sons do Sistema</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.sounds && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.sounds ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.sounds ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1911,18 +1951,17 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('tutorial')}
                       className={getSectionBtnClass(openSections.tutorial)}
                     >
-                      {openSections.tutorial && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <HelpCircle className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.tutorial ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">TUTORIAL & SUPORTE</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.tutorial ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <HelpCircle className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Tutorial & Suporte</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.tutorial && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.tutorial ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.tutorial ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1936,18 +1975,17 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('security')}
                       className={getSectionBtnClass(openSections.security)}
                     >
-                      {openSections.security && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <ShieldCheck className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.security ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">SEGURANÇA & PIN</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.security ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <ShieldCheck className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Segurança & PIN</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.security && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.security ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.security ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1961,18 +1999,75 @@ export default function Configuracoes() {
                       onClick={() => toggleSection('qrcode')}
                       className={getSectionBtnClass(openSections.qrcode)}
                     >
-                      {openSections.qrcode && (
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--gm-primary)] rounded-[2px]" />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <QrCode className={"w-4 h-4 shrink-0 transition-colors duration-150 " + (openSections.qrcode ? "text-white" : "text-[var(--gm-primary)] opacity-85")} />
-                        <span className="truncate">GERADOR DE QR CODE</span>
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.qrcode ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <QrCode className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Gerador de QR Code</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {openSections.qrcode && (
-                          <span className="text-[11px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 uppercase tracking-wider font-bold whitespace-nowrap">RECOLHER</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.qrcode ? "text-white rotate-180" : "text-[#8B8B92] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.qrcode ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                      </div>
+                    </button>
+                  )}
+
+                  {/* 11. Logo Oficial do App (EXCLUSIVO CONTA ADM MASTER) */}
+                  {isAdmin && (!hasActiveSection || openSections.officialLogo) && (
+                    <button
+                      type="button"
+                      aria-expanded={openSections.officialLogo}
+                      data-selected={openSections.officialLogo}
+                      onClick={() => toggleSection('officialLogo')}
+                      className={getSectionBtnClass(openSections.officialLogo)}
+                    >
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.officialLogo ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <Crown className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Logo Oficial do App</span>
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!openSections.officialLogo && (
+                          <span className="text-[10.5px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2 py-0.5 rounded-full whitespace-nowrap">
+                            Master
+                          </span>
+                        )}
+                        {openSections.officialLogo && (
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                        )}
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.officialLogo ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                      </div>
+                    </button>
+                  )}
+
+                  {/* 12. Banner's App — Editor Global de Todos os Banners (EXCLUSIVO CONTA ADM MASTER) */}
+                  {isAdmin && (!hasActiveSection || openSections.appBanners) && (
+                    <button
+                      type="button"
+                      aria-expanded={openSections.appBanners}
+                      data-selected={openSections.appBanners}
+                      onClick={() => toggleSection('appBanners')}
+                      className={getSectionBtnClass(openSections.appBanners)}
+                    >
+                      <span className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.appBanners ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
+                          <FileImage className="w-4 h-4 shrink-0" />
+                        </span>
+                        <span className="truncate">Banner&apos;s App</span>
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!openSections.appBanners && (
+                          <span className="text-[10.5px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2 py-0.5 rounded-full whitespace-nowrap">
+                            Master
+                          </span>
+                        )}
+                        {openSections.appBanners && (
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                        )}
+                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.appBanners ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
                       </div>
                     </button>
                   )}
@@ -1981,27 +2076,31 @@ export default function Configuracoes() {
 
               {/* Card quando nenhuma seção estiver aberta */}
               {!hasActiveSection && (
-                <div className="gm-settings-card bg-[#131315] flex flex-col items-center justify-center py-16 px-4 border border-[#26262A] rounded-lg text-center shadow-none animate-in fade-in duration-200">
-                  <div className="w-14 h-14 rounded-md bg-[var(--gm-primary)]/10 text-[var(--gm-primary)] flex items-center justify-center mb-4 border border-[var(--gm-primary)]/25 shadow-none">
+                <div className="gm-settings-card bg-[#121318] flex flex-col items-center justify-center py-16 px-6 border border-white/[0.08] rounded-[22px] text-center animate-in fade-in duration-200">
+                  <div className="w-14 h-14 rounded-[18px] bg-[var(--gm-primary)]/12 text-[var(--gm-primary)] flex items-center justify-center mb-4">
                     <SlidersHorizontal className="w-7 h-7 text-[var(--gm-primary)]" />
                   </div>
-                  <h3 className="text-xl font-extrabold text-[#F2F2F3] mb-2">Painel de Configurações</h3>
-                  <p className="text-sm text-[#8B8B92] max-w-md leading-relaxed font-medium">
-                    Clique em qualquer uma das opções acima para abrir o painel correspondente e personalizar as configurações do seu aplicativo.
+                  <h3 className="text-[19px] font-bold tracking-[-0.02em] text-[#F8FAFC] mb-2">
+                    Central de Configurações
+                  </h3>
+                  <p className="text-[13.5px] text-[#94A3B8] max-w-md leading-relaxed">
+                    Escolha qualquer categoria acima para personalizar cores, tipografia, logos, documentos, notificações e segurança do seu aplicativo.
                   </p>
                 </div>
               )}
 
               {/* SEÇÃO 1: PERSONALIZAÇÃO */}
               {openSections.personalization && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <Palette className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>PERSONALIZAÇÃO</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <Palette className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Personalização</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      Edição Ativa
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      Edição ativa
                     </span>
                   </div>
 
@@ -2087,7 +2186,7 @@ export default function Configuracoes() {
                               exit={{ opacity: 0 }}
                               className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-[4px] border border-emerald-500/20 tabular-nums"
                             >
-                              <Sparkles size={12} className="shrink-0 text-emerald-400" />
+                              <CheckCircle2 size={12} className="shrink-0 text-emerald-400" />
                               <span>Imagem otimizada: {logoStats.compressedSize} ({logoStats.reduction})</span>
                             </motion.div>
                           )}
@@ -2142,11 +2241,11 @@ export default function Configuracoes() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                       <div>
                         <label className="text-xs font-bold uppercase tracking-wider text-[var(--gm-primary)] flex items-center gap-2">
-                          <Sparkles size={16} />
-                          Personalização dos Botões
+                          <SlidersHorizontal size={15} />
+                          Estilo dos Botões
                         </label>
                         <p className="text-xs text-[#8B8B92] mt-0.5">
-                          Configure o estilo e as cores dos botões do aplicativo.
+                          Escolha o acabamento visual dos botões do aplicativo.
                         </p>
                       </div>
                     </div>
@@ -2196,7 +2295,7 @@ export default function Configuracoes() {
                             <div className="gm-preview-container w-full p-3.5 rounded-md bg-[#131315] border border-[#26262A] space-y-3" data-button-style={s.id}>
                               <div className="flex items-center justify-between text-[11px] text-[#8B8B92] font-bold uppercase tracking-wider px-0.5">
                                 <span className="flex items-center gap-1.5 text-[#F2F2F3]">
-                                  <Sparkles size={12} className="text-[var(--gm-primary)]" />
+                                  <Layers size={12} className="text-[var(--gm-primary)]" />
                                   Prévia
                                 </span>
                                 {isActive ? (
@@ -2219,7 +2318,7 @@ export default function Configuracoes() {
                               ) : s.id === "glass" ? (
                                 <div className="space-y-2.5">
                                   <div className="w-full py-2.5 px-4 rounded-[6px] font-extrabold text-xs text-white bg-white/10 border border-white/20 flex items-center justify-center gap-2">
-                                    <Sparkles size={14} className="text-[var(--gm-primary)]" />
+                                    <Layers size={14} className="text-[var(--gm-primary)]" />
                                     Principal Vidro
                                   </div>
                                 </div>
@@ -2242,14 +2341,16 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 2: CORES & FONTE */}
               {openSections.colors && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <Paintbrush className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>CORES & FONTE</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <Paintbrush className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Cores & Fonte</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      Edição Ativa
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      Edição ativa
                     </span>
                   </div>
 
@@ -2288,14 +2389,16 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 3: IMAGEM DE FUNDO */}
               {openSections.background && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <ImageIcon className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>IMAGEM DE FUNDO</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <ImageIcon className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Imagem de Fundo</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      Edição Ativa
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      Edição ativa
                     </span>
                   </div>
 
@@ -2554,14 +2657,16 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 4: DADOS PIX */}
               {openSections.pix && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <CreditCard className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>DADOS DE PAGAMENTO (PIX)</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <CreditCard className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Dados de Pagamento (PIX)</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      Edição Ativa
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      Edição ativa
                     </span>
                   </div>
 
@@ -2670,14 +2775,16 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 5: PAPEL TIMBRADO */}
               {openSections.timbrado && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <FileText className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>PAPEL TIMBRADO</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Papel Timbrado</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      {timbradoAccess.allowed ? "Edição Ativa" : "Bloqueado"}
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      {timbradoAccess.allowed ? "Edição ativa" : "Bloqueado"}
                     </span>
                   </div>
 
@@ -2751,19 +2858,16 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 6: NOTIFICAÇÕES PUSH */}
               {openSections.push && (
-                <div
-                  className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200"
-                >
-                  {/* Barra de Cabeçalho Fixa */}
-                  <div
-                    className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none"
-                  >
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <Bell className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>NOTIFICAÇÕES PUSH & ALERTAS</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <Bell className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Notificações Push & Alertas</span>
                     </span>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      {realtimeAccess.allowed ? "Edição Ativa" : "Bloqueado"}
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      {realtimeAccess.allowed ? "Edição ativa" : "Bloqueado"}
                     </span>
                   </div>
 
@@ -2842,12 +2946,21 @@ export default function Configuracoes() {
                       <button
                         type="button"
                         onClick={async () => {
+                          if (typeof Notification === "undefined") {
+                            pushToast({
+                              type: "info",
+                              title: "Notificações Push",
+                              message: "Adicione o app à Tela de Início para habilitar notificações neste dispositivo.",
+                            });
+                            return;
+                          }
                           if (pushPermission !== "granted") {
                             const permission = await Notification.requestPermission();
                             setPushPermission(permission);
                             if (permission === "granted") {
                               setPushActive(true);
                               localStorage.setItem("gm.pushActive", "true");
+                              await subscribeRealWebPush({ userId: user?.id || null, tenantId }, false);
                             } else {
                               setPushActive(false);
                               localStorage.setItem("gm.pushActive", "false");
@@ -2856,6 +2969,9 @@ export default function Configuracoes() {
                             const nextActive = !pushActive;
                             setPushActive(nextActive);
                             localStorage.setItem("gm.pushActive", nextActive ? "true" : "false");
+                            if (nextActive) {
+                              await subscribeRealWebPush({ userId: user?.id || null, tenantId }, false);
+                            }
                           }
                         }}
                         className={"w-11 h-6 flex items-center rounded-full p-0.5 transition-colors duration-200 outline-none shrink-0 cursor-pointer relative z-10 " + (pushActive && pushPermission === "granted" ? "bg-emerald-500 justify-end" : "bg-[#26262A] justify-start")}
@@ -2889,6 +3005,7 @@ export default function Configuracoes() {
                           const next = !notificationsMuted;
                           localStorage.setItem("gm.notificationsMuted", next ? "true" : "false");
                           setNotificationsMuted(next);
+                          void syncRemindersToAllLayers(true);
                         }}
                         className={"w-11 h-6 flex items-center rounded-full p-0.5 transition-colors duration-200 outline-none shrink-0 cursor-pointer relative z-10 " + (!notificationsMuted ? "bg-emerald-500 justify-end" : "bg-[#26262A] justify-start")}
                       >
@@ -2896,6 +3013,13 @@ export default function Configuracoes() {
                       </button>
                     </div>
                   </div>
+
+                  {/* 2B. PAINEL 4 CAMADAS: TESTAR NOTIFICAÇÃO, ALARME (5S), SOM, GUIA iOS E ANDROID NATIVO */}
+                  <NotificationToolsPanel
+                    userId={user?.id || null}
+                    tenantId={tenantId}
+                    activeSoundId={activeSound}
+                  />
 
                   {/* 3. CARD DESTAQUE: CHECK-IN DE NOTIFICAÇÕES NOS 4 ESTADOS */}
                   <div
@@ -3034,7 +3158,7 @@ export default function Configuracoes() {
                       onClick={() => setShowPermissionModal(true)}
                       className="relative rounded-[6px] border border-[#26262A] bg-[#0B0B0C] hover:bg-[#1B1B1E] hover:border-[#3F3F46] py-3.5 px-5 text-xs sm:text-sm font-bold text-[#CBD5E1] hover:text-white flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-none active:scale-[0.98]"
                     >
-                      <Sparkles size={16} className="text-[var(--gm-primary)] relative z-10" />
+                      <ShieldCheck size={16} className="text-[var(--gm-primary)] relative z-10" />
                       <span className="relative z-10">Permissões de Voz, Câmera e Áudio</span>
                     </button>
                   </div>
@@ -3062,14 +3186,16 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 7: SONS DO SISTEMA */}
               {openSections.sounds && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <Volume2 className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>SONS DO SISTEMA</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <Volume2 className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Sons do Sistema</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      Edição Ativa
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      Edição ativa
                     </span>
                   </div>
 
@@ -3079,12 +3205,12 @@ export default function Configuracoes() {
                       <div>
                         <div className="flex items-center gap-2">
                           <Smartphone size={18} className="text-[var(--gm-primary)]" />
-                          <h4 className="text-sm sm:text-base font-black text-[#F2F2F3] uppercase tracking-wider">
-                            Galeria de Efeitos Sonoros de Botões (iPhone & Xiaomi)
+                          <h4 className="text-sm sm:text-base font-bold text-[#F2F2F3] tracking-tight">
+                            Sons de Botões
                           </h4>
                         </div>
                         <p className="text-xs text-[#8B8B92] mt-1">
-                          Escolha o estilo tátil e acústico para cliques em botões, abas e interruptores do app. Sons autênticos de iPhone (iOS Apple), Xiaomi (MIUI / HyperOS) e CardDigital GM.
+                          Escolha o som de toque para botões, abas e interruptores do app.
                         </p>
                       </div>
 
@@ -3192,7 +3318,7 @@ export default function Configuracoes() {
                                 {preset.brand === "apple" ? (
                                   <Smartphone size={18} className={isSelected ? "text-white" : ""} />
                                 ) : preset.brand === "xiaomi" ? (
-                                  <Sparkles size={18} className={isSelected ? "text-white" : ""} />
+                                  <Music size={18} className={isSelected ? "text-white" : ""} />
                                 ) : (
                                   <Volume2 size={18} className={isSelected ? "text-white" : ""} />
                                 )}
@@ -3232,9 +3358,9 @@ export default function Configuracoes() {
                     {/* Faixa de Teste Rápido de Reações Adicionais */}
                     <div className="p-3.5 rounded-md border border-[#26262A] bg-[#0B0B0C] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <Sparkles size={15} className="text-[var(--gm-primary)] shrink-0" />
+                        <Volume2 size={15} className="text-[var(--gm-primary)] shrink-0" />
                         <span className="text-xs font-bold text-[#CBD5E1]">
-                          Testar Outras Reações do App:
+                          Testar reações do app:
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -3380,7 +3506,7 @@ export default function Configuracoes() {
                                   {preset.id.includes("apple") ? (
                                     <Smartphone size={18} className={isSelected ? "text-white" : ""} />
                                   ) : preset.id.includes("xiaomi") ? (
-                                    <Sparkles size={18} className={isSelected ? "text-white" : ""} />
+                                    <Music size={18} className={isSelected ? "text-white" : ""} />
                                   ) : preset.id.includes("radar") ? (
                                     <Volume2 size={18} className={isSelected ? "text-white" : ""} />
                                   ) : (
@@ -3422,9 +3548,9 @@ export default function Configuracoes() {
                       {/* Demonstração Interativa do Som de Roleta Selecionado */}
                       <div className="p-3.5 rounded-md border border-[#26262A] bg-[#0B0B0C] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
-                          <Sparkles size={15} className="text-cyan-400 shrink-0" />
+                          <MousePointerClick size={15} className="text-cyan-400 shrink-0" />
                           <span className="text-xs font-bold text-[#CBD5E1]">
-                            Demonstração do Efeito de Hover Selecionado:
+                            Testar efeito de hover:
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -3458,15 +3584,12 @@ export default function Configuracoes() {
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
                             <Keyboard size={18} className="text-[var(--gm-primary)]" />
-                            <h4 className="text-sm sm:text-base font-black text-[#F2F2F3] uppercase tracking-wider">
-                              Galeria de Sons de Digitação Tech (Estilo Opera GX)
+                            <h4 className="text-sm sm:text-base font-bold text-[#F2F2F3] tracking-tight">
+                              Sons de Digitação
                             </h4>
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-[4px] bg-orange-500/10 text-orange-400 border border-orange-500/20">
-                              Cyberpunk FX
-                            </span>
                           </div>
                           <p className="text-xs text-[#8B8B92] mt-1 leading-relaxed">
-                            Escolha o timbre acústico para digitação nos campos do sistema. Perfis como Opera GX original, switches Cherry MX Blue, Linear lubrificado (Thock), Máquina de Escrever mecânica, Terminal Matrix e Apple Magic Keyboard.
+                            Escolha o timbre acústico para digitação nos campos do sistema.
                           </p>
                         </div>
 
@@ -3572,7 +3695,7 @@ export default function Configuracoes() {
                                   }
                                 >
                                   {preset.id.includes("opera") ? (
-                                    <Sparkles size={18} className={isSelected ? "text-white" : ""} />
+                                    <Keyboard size={18} className={isSelected ? "text-white" : ""} />
                                   ) : preset.id.includes("apple") ? (
                                     <Smartphone size={18} className={isSelected ? "text-white" : ""} />
                                   ) : (
@@ -3742,26 +3865,28 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 8: TUTORIAL & SUPORTE */}
               {openSections.tutorial && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <HelpCircle className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>TUTORIAL & SUPORTE</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-5 sm:p-7 rounded-[22px] space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[16px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <HelpCircle className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Tutorial & Suporte</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      Edição Ativa
+                    <span className="text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      Guia rápido
                     </span>
                   </div>
 
                   <div className="flex flex-col items-center justify-center text-center max-w-sm mx-auto py-4">
-                    <div className="w-14 h-14 rounded-md bg-[var(--gm-primary)]/10 text-[var(--gm-primary)] flex items-center justify-center mb-4 border border-[var(--gm-primary)]/25">
-                      <Sparkles size={28} />
+                    <div className="w-14 h-14 rounded-[18px] bg-[var(--gm-primary)]/12 text-[var(--gm-primary)] flex items-center justify-center mb-4">
+                      <Compass size={26} />
                     </div>
-                    <h4 className="text-lg font-bold text-[#F2F2F3] mb-2">
-                      Passo a Passo Interativo
+                    <h4 className="text-[18px] font-bold text-[#F8FAFC] mb-2">
+                      Guia Interativo
                     </h4>
-                    <p className="text-xs text-[#8B8B92] leading-relaxed mb-6">
-                      Deseja reiniciar o assistente virtual de onboarding para rever todas as funcionalidades e ferramentas do aplicativo?
+                    <p className="text-[13px] text-[#94A3B8] leading-relaxed mb-6">
+                      Reinicie o tour guiado para rever as principais ferramentas do aplicativo.
                     </p>
                     <button
                       type="button"
@@ -3770,10 +3895,10 @@ export default function Configuracoes() {
                         localStorage.setItem("gm.tutorialForceStart", "true");
                         navigate("/");
                       }}
-                      className="gm-btn py-3 px-6 rounded-[6px] flex items-center justify-center gap-2 text-xs font-bold w-full transition-colors active:scale-[0.98]"
+                      className="gm-btn py-3 px-6 rounded-full flex items-center justify-center gap-2 text-[13px] font-bold w-full transition-colors active:scale-[0.98]"
                     >
-                      <Sparkles size={16} />
-                      Iniciar Tutorial do App
+                      <Compass size={16} />
+                      <span>Iniciar Tutorial</span>
                     </button>
                   </div>
                 </div>
@@ -3781,20 +3906,22 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 9: SEGURANÇA & PIN */}
               {openSections.security && (
-                <div className="gm-settings-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-6 shadow-none w-full pb-10 animate-in fade-in duration-200">
-                  <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
-                    <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                      <ShieldCheck className="w-4 h-4 text-[var(--gm-primary)] shrink-0" />
-                      <span>SEGURANÇA & PIN DO DISPOSITIVO</span>
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-4 sm:p-7 rounded-[20px] sm:rounded-[22px] space-y-5 sm:space-y-6 w-full animate-in fade-in duration-200">
+                  <div className="gm-settings-section-head flex flex-wrap items-center justify-between gap-2.5 pb-4 border-b border-white/[0.08]">
+                    <span className="flex items-center gap-3 text-[15.5px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#F8FAFC]">
+                      <span className="w-9 h-9 rounded-[12px] bg-[var(--gm-primary)]/14 text-[var(--gm-primary)] flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span>Segurança & PIN do Dispositivo</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--gm-primary)]/25 whitespace-nowrap">
-                      PIN & Sessões Ativas
+                    <span className="text-[11.5px] sm:text-[12px] font-semibold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-3 py-1 rounded-full whitespace-nowrap">
+                      PIN & Sessões
                     </span>
                   </div>
 
                   <SecurityPinSettings />
 
-                  <div className="pt-2 border-t border-[#26262A]">
+                  <div className="pt-2 border-t border-white/[0.08]">
                     <DatabasePermissionsCard />
                   </div>
                 </div>
@@ -3802,8 +3929,22 @@ export default function Configuracoes() {
 
               {/* SEÇÃO 10: GERADOR DE QR CODE */}
               {openSections.qrcode && (
-                <div className="w-full animate-in fade-in duration-200 mt-5 sm:mt-6">
+                <div className="w-full animate-in fade-in duration-200">
                   <SmartQrCodeGenerator />
+                </div>
+              )}
+
+              {/* SEÇÃO 11: LOGO OFICIAL DO APP (EXCLUSIVO ADM MASTER) */}
+              {isAdmin && openSections.officialLogo && (
+                <div className="w-full animate-in fade-in duration-200">
+                  <OfficialAppLogoSettings />
+                </div>
+              )}
+
+              {/* SEÇÃO 12: BANNER'S APP — EDITOR COMPLETO DE TODOS OS BANNERS (EXCLUSIVO ADM MASTER) */}
+              {isAdmin && openSections.appBanners && (
+                <div className="gm-settings-card bg-[#121318] border border-white/[0.08] p-3.5 sm:p-6 rounded-[20px] sm:rounded-[22px] w-full animate-in fade-in duration-200">
+                  <AdminBannersPage embedded />
                 </div>
               )}
             </div>
@@ -3812,48 +3953,62 @@ export default function Configuracoes() {
         </div>
       </div>
 
-      {/* BOTÃO FLUTUANTE "SALVAR" NO CANTO INFERIOR DIREITO DA TELA DO APP */}
-      <div 
-        className="fixed bottom-[calc(var(--bottom-nav-height,96px)+16px)] md:bottom-7 right-4 md:right-7 z-[10002] select-none pointer-events-auto flex items-center gap-3"
-      >
-        <AnimatePresence>
-          {saveSuccess && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, x: 16 }}
-              animate={{ opacity: 1, scale: 1, x: 0 }}
-              exit={{ opacity: 0, scale: 0.9, x: 16 }}
-              className="flex items-center gap-2 text-[var(--gm-primary,#FE540B)] bg-[#131315] border border-[var(--gm-primary,#FE540B)]/40 px-3.5 py-2 rounded-md text-xs font-black shadow-lg"
-            >
-              <CheckCircle2 size={16} className="text-[var(--gm-primary,#FE540B)]" />
-              <span>Configurações Salvas!</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div className="relative group flex items-center">
-          <span className="absolute right-[calc(100%+12px)] opacity-0 group-hover:opacity-100 transition-opacity duration-150 bg-[#131315] text-[#F2F2F3] text-xs font-extrabold px-3 py-1.5 rounded-md shadow-lg whitespace-nowrap pointer-events-none border border-[#26262A] z-30">
-            {saving ? "Salvando..." : "Salvar Configurações"}
-          </span>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="gm-floating-save-btn !p-0 w-12 h-12 md:w-14 md:h-14 hover:brightness-110 active:translate-y-0.5 text-white rounded-lg flex items-center justify-center transition-all duration-150 disabled:opacity-50 border border-[#26262A] cursor-pointer outline-none shadow-lg"
+      {/* CÁPSULA FLUTUANTE ARRASTÁVEL VERTICALMENTE "SALVAR CONFIGURAÇÕES" — APPLE iOS LIQUID GLASS */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <div
+            onPointerDown={handleSaveCapsulePointerDown}
+            onPointerMove={handleSaveCapsulePointerMove}
+            onPointerUp={handleSaveCapsulePointerUp}
+            onPointerCancel={handleSaveCapsulePointerUp}
             style={{
-              backgroundColor: "var(--gm-primary, #FE540B)"
+              bottom: `${saveCapsuleBottom}px`,
+              touchAction: "none",
             }}
-            title="Salvar todas as alterações de configurações"
+            className={`fixed left-1/2 -translate-x-1/2 z-[9995] w-[calc(100%-24px)] max-w-[420px] md:max-w-[448px] select-none pointer-events-auto transition-transform duration-150 ${
+              isDraggingSave ? "scale-[1.02] cursor-grabbing" : "cursor-grab"
+            }`}
+            title="Arraste para cima ou para baixo para reposicionar"
           >
-            {saving ? (
-              <Loader2 className="w-6 h-6 animate-spin text-white shrink-0" />
-            ) : saveSuccess ? (
-              <CheckCircle2 className="w-6 h-6 text-white shrink-0" />
-            ) : (
-              <Save className="w-6 h-6 text-white shrink-0" />
-            )}
-          </button>
-        </div>
-      </div>
+            <div className="gm-save-capsule-shell liquid-glass relative pt-2.5 pb-1.5 px-1.5 rounded-[28px] flex flex-col items-center">
+              {/* Indicador tátil iOS para mover verticalmente */}
+              <div
+                aria-hidden="true"
+                className="gm-save-capsule-grab w-9 h-[3.5px] rounded-full mb-1.5 pointer-events-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (suppressSaveClickRef.current) return;
+                  handleSave();
+                }}
+                disabled={saving}
+                className={`gm-save-capsule-btn w-full h-11 md:h-12 px-5 flex items-center justify-center gap-2 text-[14px] md:text-[14.5px] font-bold tracking-[-0.01em] transition-all duration-200 hover:brightness-110 active:scale-[0.985] disabled:opacity-60 cursor-pointer outline-none ${
+                  saveSuccess ? "is-success" : ""
+                }`}
+                title="Salvar todas as alterações de configurações"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 size={17} className="animate-spin shrink-0" />
+                    <span>Salvando...</span>
+                  </>
+                ) : saveSuccess ? (
+                  <>
+                    <CheckCircle2 size={17} strokeWidth={2.4} className="shrink-0" />
+                    <span>Configurações salvas</span>
+                  </>
+                ) : (
+                  <>
+                    <Check size={17} strokeWidth={2.6} className="shrink-0" />
+                    <span>Salvar configurações</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <SmartphonePermissionModal
         forceOpen={showPermissionModal}

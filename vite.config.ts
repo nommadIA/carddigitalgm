@@ -15,8 +15,10 @@ import {
   handleMediaAuthCookies,
   ensureYtDlpBinary,
 } from "./server/mediaEngine";
+import { attachPushMiddlewares } from "./server/pushEngine";
 
 function attachMediaMiddlewares(server: any) {
+  attachPushMiddlewares(server);
   void ensureYtDlpBinary().catch(() => {});
 
   server.middlewares.use("/api/media-auth-status", (req: any, res: any) => {
@@ -156,7 +158,12 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks: {
-            vendor: ['react', 'react-dom', 'react-router-dom', 'framer-motion', 'lucide-react'],
+            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+            'vendor-motion': ['framer-motion'],
+            'vendor-icons': ['lucide-react'],
+            'vendor-supabase': ['@supabase/supabase-js'],
+            'vendor-charts': ['recharts'],
+            'vendor-pdf': ['jspdf', 'jspdf-autotable', 'pdf-lib', 'html2canvas'],
           },
         },
       },

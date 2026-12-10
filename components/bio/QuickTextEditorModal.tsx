@@ -11,7 +11,6 @@ import {
   AlignLeft, 
   AlignCenter, 
   AlignRight, 
-  Sparkles, 
   Palette, 
   Eye, 
   ExternalLink,
@@ -182,7 +181,7 @@ export function QuickTextEditorModal({
               {elementType === "title" && <Type className="w-5 h-5" style={{ color: brandColor }} />}
               {elementType === "description" && <FileText className="w-5 h-5" style={{ color: brandColor }} />}
               {elementType === "button" && <MousePointer className="w-5 h-5" style={{ color: brandColor }} />}
-              {elementType === "section_title" && <Sparkles className="w-5 h-5" style={{ color: brandColor }} />}
+              {elementType === "section_title" && <Type className="w-5 h-5" style={{ color: brandColor }} />}
               {elementType === "footer" && <AlignLeft className="w-5 h-5" style={{ color: brandColor }} />}
             </div>
             <div>
@@ -306,7 +305,7 @@ export function QuickTextEditorModal({
             {/* Font Size */}
             <div className="space-y-1.5">
               <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#FE540B]" />
+                <Type className="w-3.5 h-3.5 text-[#FE540B]" />
                 Tamanho da Fonte
               </label>
               <select

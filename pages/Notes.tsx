@@ -1759,40 +1759,40 @@ export default function Notes() {
   return (
     <Page
       title="Notas"
+      subtitle="Organize anotações, briefings, lembretes e referências de projeto"
       className="relative min-h-full"
       actions={
         <button
           type="button"
           onClick={openNewNote}
-          className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,box-shadow] duration-150 group cursor-pointer"
+          className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-[transform,background-color,box-shadow] duration-150 group cursor-pointer"
         >
           <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
-            <Plus size={20} strokeWidth={2.6} className="w-5 h-5 shrink-0 gm-btn-plus-black text-[#0B0B0C]" />
+            <Plus size={18} strokeWidth={2.5} className="w-[18px] h-[18px] shrink-0 gm-btn-plus-black text-[#0B0B0C]" />
           </span>
-          <span className="text-sm font-bold">Criar Nota</span>
+          <span>Criar Nota</span>
         </button>
       }
     >
       <div className="w-full space-y-6 pb-4">
-        {/* Tabs + Busca Padrão Orçamentos */}
+        {/* Filtros e Categorias */}
         <div className="mb-6 space-y-3">
           <SectionDivider label="Filtros e Categorias" />
 
-          {/* Card Contêiner Forge UI para Filtros e Categorias */}
-          <div className="p-3 sm:p-4 rounded-lg bg-[#131315] border border-[#26262A] w-full space-y-3 sm:space-y-3.5">
-            {/* Linha 1: Categorias Principais (Tipo de Nota) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-sm bg-[var(--gm-primary)]" />
-                  Tipo de Nota
+          {/* Container Filtros — Superfície #0F0F12 com botões intercalados #17171C */}
+          <div className="gm-bg-glass-card p-4 sm:p-5 rounded-[20px] bg-[#0F0F12] border border-white/[0.08] w-full space-y-4">
+            {/* Linha 1: Categorias Principais */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[12px] font-semibold text-[#E2E8F0]">
+                  Tipo de nota
                 </span>
-                <span className="text-[11px] font-bold text-zinc-400 tabular-nums">
+                <span className="text-[12px] font-medium text-[#9CA3AF] tabular-nums">
                   {noteCounts.all} {noteCounts.all === 1 ? "nota ativa" : "notas ativas"}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
                 {CATEGORY_TABS.map((tabItem) => {
                   const isActive = mainTab === tabItem.id;
                   const Icon = tabItem.icon;
@@ -1803,21 +1803,21 @@ export default function Notes() {
                       aria-pressed={isActive}
                       data-selected={isActive}
                       onClick={() => setMainTab(tabItem.id as any)}
-                      className={`w-full h-10 rounded-[6px] text-xs font-black tracking-tight transition-all uppercase flex items-center justify-between px-3.5 border cursor-pointer whitespace-nowrap ${
+                      className={`w-full h-11 rounded-[12px] text-[13px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-between px-3.5 border cursor-pointer whitespace-nowrap ${
                         isActive
-                          ? "bg-[var(--gm-primary)]/15 text-white border-[var(--gm-primary)]/60"
-                          : "bg-[#0B0B0C] border-[#26262A] text-zinc-300 hover:bg-[#1B1B1E] hover:text-white hover:border-[#3F3F46]"
+                          ? "bg-[var(--gm-primary,#FE540B)]/14 text-[#F4F7FA] border-[var(--gm-primary,#FE540B)]/55"
+                          : "bg-[#17171C] border-white/[0.08] text-[#E2E8F0] hover:bg-[#1D1D24] hover:text-white hover:border-white/[0.16]"
                       }`}
                     >
                       <span className="flex items-center gap-2 truncate">
-                        <Icon size={14} className={isActive ? "text-white shrink-0" : "text-zinc-400 shrink-0"} />
+                        <Icon size={15} className={isActive ? "text-[var(--gm-primary,#FE540B)] shrink-0" : "text-[#9CA3AF] shrink-0"} />
                         <span className="truncate">{tabItem.label}</span>
                       </span>
                       <span
-                        className={`text-[11px] font-black px-2 py-0.5 rounded-[4px] border shrink-0 transition-colors tabular-nums ${
+                        className={`text-[12px] font-semibold shrink-0 transition-colors tabular-nums ${
                           isActive
-                            ? "bg-[var(--gm-primary)]/20 text-white border-[var(--gm-primary)]/50"
-                            : "bg-[#131315] text-zinc-400 border-[#26262A]"
+                            ? "text-[var(--gm-primary,#FE540B)]"
+                            : "text-[#9CA3AF]"
                         }`}
                       >
                         {tabItem.count}
@@ -1828,40 +1828,39 @@ export default function Notes() {
               </div>
             </div>
 
-            {/* Linha Divisória Fina */}
-            <div className="border-t border-[#26262A]" />
+            {/* Divisória Fina */}
+            <div className="border-t border-white/[0.08]" />
 
             {/* Linha 2: Status do Fluxo / Lixeira */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-sm bg-zinc-400" />
-                  Status do Fluxo
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[12px] font-semibold text-[#E2E8F0]">
+                  Status do fluxo
                 </span>
                 {noteTab === "LIXEIRA" && noteCounts.lixeira > 0 && (
-                  <span className="text-[11px] font-bold text-rose-400 tabular-nums">
+                  <span className="text-[12px] font-semibold text-rose-400 tabular-nums">
                     {noteCounts.lixeira} na lixeira
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full">
                 {STATUS_TABS.map((t) => {
                   const isActive = noteTab === t.id;
                   const Icon = t.icon;
                   
-                  let activeClasses = "bg-[var(--gm-primary)]/15 text-[var(--gm-primary)] border-[var(--gm-primary)]/60";
-                  let badgeActiveClasses = "bg-[var(--gm-primary)]/20 text-[var(--gm-primary)] border-[var(--gm-primary)]/50";
+                  let activeClasses = "bg-[var(--gm-primary,#FE540B)]/14 text-[#F4F7FA] border-[var(--gm-primary,#FE540B)]/55";
+                  let countActiveClasses = "text-[var(--gm-primary,#FE540B)]";
                   
                   if (t.tone === "green") {
-                    activeClasses = "bg-emerald-500/15 text-emerald-400 border-emerald-500/50";
-                    badgeActiveClasses = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+                    activeClasses = "bg-emerald-500/14 text-emerald-300 border-emerald-500/45";
+                    countActiveClasses = "text-emerald-300";
                   } else if (t.tone === "red") {
-                    activeClasses = "bg-rose-500/15 text-rose-400 border-rose-500/50";
-                    badgeActiveClasses = "bg-rose-500/20 text-rose-300 border-rose-500/40";
+                    activeClasses = "bg-rose-500/14 text-rose-300 border-rose-500/45";
+                    countActiveClasses = "text-rose-300";
                   } else if (t.tone === "amber") {
-                    activeClasses = "bg-amber-500/15 text-amber-300 border-amber-500/50";
-                    badgeActiveClasses = "bg-amber-500/20 text-amber-200 border-amber-500/40";
+                    activeClasses = "bg-amber-500/14 text-amber-200 border-amber-500/45";
+                    countActiveClasses = "text-amber-300";
                   }
 
                   return (
@@ -1871,21 +1870,21 @@ export default function Notes() {
                       aria-pressed={isActive}
                       data-selected={isActive}
                       onClick={() => setNoteTab(t.id as any)}
-                      className={`w-full h-10 rounded-[6px] text-xs font-black tracking-tight transition-all uppercase flex items-center justify-between px-3 border cursor-pointer whitespace-nowrap ${
+                      className={`w-full h-11 rounded-[12px] text-[12.5px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-between px-3.5 border cursor-pointer whitespace-nowrap ${
                         isActive
                           ? activeClasses
-                          : "bg-[#0B0B0C] border-[#26262A] text-zinc-300 hover:bg-[#1B1B1E] hover:text-white hover:border-[#3F3F46]"
+                          : "bg-[#17171C] border-white/[0.08] text-[#E2E8F0] hover:bg-[#1D1D24] hover:text-white hover:border-white/[0.16]"
                       }`}
                     >
-                      <span className="flex items-center gap-1.5 sm:gap-2 truncate">
-                        <Icon size={14} className={isActive ? "text-white shrink-0" : "text-zinc-400 shrink-0"} />
+                      <span className="flex items-center gap-2 truncate">
+                        <Icon size={14} className={isActive ? "text-current shrink-0" : "text-[#9CA3AF] shrink-0"} />
                         <span className="truncate">{t.label}</span>
                       </span>
                       <span
-                        className={`text-[11px] font-black px-1.5 sm:px-2 py-0.5 rounded-[4px] border shrink-0 transition-colors tabular-nums ${
+                        className={`text-[12px] font-semibold shrink-0 transition-colors tabular-nums ${
                           isActive
-                            ? badgeActiveClasses
-                            : "bg-[#131315] text-zinc-400 border-[#26262A]"
+                            ? countActiveClasses
+                            : "text-[#9CA3AF]"
                         }`}
                       >
                         {t.count}
@@ -1928,7 +1927,7 @@ export default function Notes() {
         <>
           <SectionDivider label="Minhas Anotações" />
           {filteredNotes.length === 0 ? (
-            <div className="w-full rounded-lg border border-[#26262A] p-10 sm:p-14 md:p-16 min-h-[220px] sm:min-h-[260px] flex flex-col items-center justify-center text-center gap-4 bg-[#131315] select-none">
+            <div className="gm-bg-glass-card w-full rounded-lg border border-[#26262A] p-10 sm:p-14 md:p-16 min-h-[220px] sm:min-h-[260px] flex flex-col items-center justify-center text-center gap-4 bg-[#131315] select-none">
               <div className="w-12 h-12 rounded-md bg-[#0B0B0C] border border-[#26262A] flex items-center justify-center text-[var(--gm-primary)]">
                 <FileText size={22} />
               </div>
@@ -1956,12 +1955,12 @@ export default function Notes() {
                 : "gm-note-status--afazer";
 
               const folderHeaderClass = normNoteStatus.includes("CONCLU")
-                ? "bg-gradient-to-r from-[#09291E]/95 via-[#0E261D]/85 to-[#131315] border-emerald-500/35"
+                ? "bg-[#10211B] border-emerald-500/30"
                 : normNoteStatus.includes("PROD")
-                ? "bg-gradient-to-r from-[#0C2538]/95 via-[#102130]/85 to-[#131315] border-sky-500/35"
+                ? "bg-[#111D28] border-sky-500/30"
                 : normNoteStatus.includes("LIX") || noteTab === "LIXEIRA"
-                ? "bg-gradient-to-r from-[#2D1014]/95 via-[#201014]/85 to-[#131315] border-red-500/35"
-                : "bg-gradient-to-r from-[#3E1807]/95 via-[#25120A]/85 to-[#131315] border-[var(--gm-primary,#FE540B)]/40";
+                ? "bg-[#231216] border-red-500/30"
+                : "bg-[#24150E] border-[var(--gm-primary,#FE540B)]/35";
 
               const folderDotClass = normNoteStatus.includes("CONCLU")
                 ? "bg-emerald-400"

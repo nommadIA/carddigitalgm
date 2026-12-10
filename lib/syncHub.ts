@@ -87,8 +87,22 @@ function markDeliveredRemoteId(id: string) {
 // Unique device identifier for this session to prevent echo loops
 export const DEVICE_SESSION_ID = "dev_" + Math.random().toString(36).substring(2, 9) + "_" + Date.now().toString(36);
 
+function dedupeNotifications(list: SyncNotificationItem[]): SyncNotificationItem[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: SyncNotificationItem[] = [];
+  for (const item of list) {
+    if (!item || item.id == null) continue;
+    const key = String(item.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
 /**
- * Retorna as notificações salvas no cache
+ * Retorna as notificações salvas no cache (sem duplicatas de ID)
  */
 export function getSavedNotifications(): SyncNotificationItem[] {
   if (typeof localStorage === "undefined") return [];
@@ -96,7 +110,7 @@ export function getSavedNotifications(): SyncNotificationItem[] {
     const raw = localStorage.getItem("gm.notifications");
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? dedupeNotifications(parsed) : [];
   } catch {
     return [];
   }
@@ -108,8 +122,9 @@ export function getSavedNotifications(): SyncNotificationItem[] {
 export function saveNotifications(list: SyncNotificationItem[]) {
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem("gm.notifications", JSON.stringify(list.slice(0, 100)));
-    window.dispatchEvent(new CustomEvent("gm_notifications_changed", { detail: list }));
+    const clean = dedupeNotifications(list).slice(0, 100);
+    localStorage.setItem("gm.notifications", JSON.stringify(clean));
+    window.dispatchEvent(new CustomEvent("gm_notifications_changed", { detail: clean }));
   } catch {}
 }
 
@@ -118,8 +133,9 @@ export function saveNotifications(list: SyncNotificationItem[]) {
  */
 export function recordAndTriggerNotification(noti: SyncNotificationItem, notifyUser = true) {
   const current = getSavedNotifications();
+  const notiId = String(noti.id);
   // Evita duplicatas pelo ID ou mesmo título/mensagem em janela curta (6s)
-  if (current.some((n) => n.id === noti.id)) return;
+  if (current.some((n) => String(n.id) === notiId)) return;
 
   const notiTimeMs = noti.createdAt ? new Date(noti.createdAt).getTime() : Date.now();
   const isRecentDuplicate = current.slice(0, 8).some((n) => {
@@ -129,7 +145,7 @@ export function recordAndTriggerNotification(noti: SyncNotificationItem, notifyU
   });
   if (isRecentDuplicate) return;
 
-  const updated = [noti, ...current].slice(0, 100);
+  const updated = dedupeNotifications([noti, ...current]).slice(0, 100);
   saveNotifications(updated);
 
   if (notifyUser) {

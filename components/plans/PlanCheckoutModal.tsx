@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { X, Check, Copy, ExternalLink, QrCode, CreditCard, ShieldCheck, Sparkles, MessageCircle, AlertCircle } from "lucide-react";
+import { X, Check, Copy, ExternalLink, QrCode, CreditCard, ShieldCheck, MessageCircle, AlertCircle } from "lucide-react";
 import * as QRCode from "qrcode";
 import { PlanId, PLANS_DATA, MASTER_TENANT_ID, getStoredPlansConfig, fetchPlansConfigFromCloud, generatePlanPixPayment, setUserSubscription } from "../../lib/subscriptionPlans";
 import { openWhatsapp } from "../../services/whatsApp";
@@ -415,9 +415,9 @@ export default function PlanCheckoutModal({
         {/* Botão de Ativação Rápida para o Administrador */}
         {isAdmin && (
           <div className="border-t border-[#26262A] pt-4 flex flex-col gap-2 relative z-10">
-            <div className="flex items-center gap-1.5 text-[11px] font-black text-[var(--gm-primary,#FE540B)] uppercase tracking-wider">
-              <Sparkles size={13} />
-              <span>Ação de Administrador Master</span>
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--gm-primary,#FE540B)] tracking-wide">
+              <ShieldCheck size={13} />
+              <span>Ativação de Administrador</span>
             </div>
             <button
               type="button"

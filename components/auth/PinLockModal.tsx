@@ -9,7 +9,6 @@ import {
   X,
   KeyRound,
   CheckCircle2,
-  Sparkles,
   Mail,
   Send,
   ArrowLeft,
@@ -1218,7 +1217,7 @@ export default function PinLockModal({
             <p className="text-[11px] sm:text-xs text-[#CBD5E1] mt-0.5 mb-2 px-1 leading-snug line-clamp-2">
               {isUnlocking ? (
                 <span className="text-[var(--gm-primary,#FE540B)] font-semibold flex items-center justify-center gap-1.5">
-                  <Sparkles size={13} />{" "}
+                  <Loader2 size={13} className="animate-spin" />{" "}
                   {currentMode === "change" ? "Gravando novo PIN..." : "Carregando..."}
                 </span>
               ) : currentMode === "change" ? (

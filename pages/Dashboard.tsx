@@ -1,35 +1,53 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Download,
   Plus,
-  TrendingUp,
   Users,
-  Clock,
-  Timer,
   ArrowUpRight,
   Loader2,
   Wallet,
   FileText,
-  UserPlus,
-  User,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
+  Receipt,
+  ShoppingCart,
+  StickyNote,
+  Smartphone,
+  Crown,
+  ShieldCheck,
+  TrendingUp,
+  Calendar,
+  Camera,
+  Bell,
+  Settings,
+  Lock,
+  CheckCircle2,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth, MASTER_TENANT_ID } from "../store/AuthContext";
 import { pushToast } from "../store/toast";
 import { fetchSettingsSupabase, readSettingsLocal, AppSettings } from "../lib/settings";
 import { readBudgetsLocal, writeBudgetsLocal } from "../lib/budgetsCache";
-import { SectionDivider } from "../components/ui/SectionDivider";
 import { generateFullAppSummaryPdf } from "../services/pdfService";
-import { BorderBeam } from "../components/ui/BorderBeam";
-import { ForgeSpecCard } from "../components/ui/ForgeSpecCard";
-import { AnimatedNumber } from "../components/ui/AnimatedNumber";
 import { MediaDownloader } from "../components/media/MediaDownloader";
-import { Lock } from "lucide-react";
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
-import { PlanId } from "../lib/subscriptionPlans";
+import { FeatureKey, PlanId } from "../lib/subscriptionPlans";
+import { preloadRoute } from "../lib/routePreloader";
+import { createSymbiosisController, SymbiosisController } from "../lib/liquidGlassEngine";
+import {
+  CarouselBannerSlotId,
+  resolveBannerVariantForViewport,
+} from "../lib/globalBanners";
+import { useGlobalBanners } from "../store/GlobalBannersContext";
+import {
+  BannerEditPencilButton,
+  TopBannerBackground,
+} from "../components/banners/GlobalBannerOverlay";
+import DashboardPlansCarousel from "../components/plans/DashboardPlansCarousel";
 
 function formatPhoneBR(value: string) {
   const digits = (value || "").replace(/\D/g, "").slice(0, 11);
@@ -40,16 +58,72 @@ function formatPhoneBR(value: string) {
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
 }
 
-function formatDashboardDate(d: Date) {
-  const raw = d.toLocaleDateString("pt-BR", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
-  return raw
-    .replace(/^(\p{L})/u, (m) => m.toUpperCase())
-    .replace(/(de\s+)(\p{L})/gu, (_, p1, p2) => p1 + p2.toUpperCase());
+function getGreeting(d: Date) {
+  const hour = d.getHours();
+  if (hour < 12) return "Bom dia,";
+  if (hour < 18) return "Boa tarde,";
+  return "Boa noite,";
+}
+
+function formatShortDatePill(d: Date) {
+  const weekday = d
+    .toLocaleDateString("pt-BR", { weekday: "short" })
+    .replace(/\.$/, "")
+    .replace(/^(\p{L})/u, (m) => m.toUpperCase());
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = d
+    .toLocaleDateString("pt-BR", { month: "short" })
+    .replace(/\.$/, "")
+    .replace(/^(\p{L})/u, (m) => m.toUpperCase());
+  return `${weekday}., ${day} De ${month}.`;
+}
+
+function formatWeekRangeLabel(days: Date[]) {
+  if (days.length < 7) return "";
+  const first = days[0];
+  const last = days[6];
+  const d1 = String(first.getDate()).padStart(2, "0");
+  const d2 = String(last.getDate()).padStart(2, "0");
+  const month = last
+    .toLocaleDateString("pt-BR", { month: "long" })
+    .replace(/^(\p{L})/u, (m) => m.toUpperCase());
+  return `${d1} A ${d2} De ${month} De ${last.getFullYear()}`;
+}
+
+function toDayKey(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function formatSelectedDayHeading(dayKey: string) {
+  const [y, m, d] = dayKey.split("-").map(Number);
+  if (!y || !m || !d) return dayKey;
+  const dt = new Date(y, m - 1, d);
+  const weekday = dt
+    .toLocaleDateString("pt-BR", { weekday: "long" })
+    .replace(/^(\p{L})/u, (ch) => ch.toUpperCase());
+  const month = dt
+    .toLocaleDateString("pt-BR", { month: "long" })
+    .replace(/^(\p{L})/u, (ch) => ch.toUpperCase());
+  return `${weekday}, ${String(d).padStart(2, "0")} de ${month}`;
+}
+
+function formatTimeShort(iso?: string | null) {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+interface DayActivityItem {
+  id: string;
+  kind: "budget" | "client" | "expense" | "note";
+  title: string;
+  subtitle: string;
+  categoryLabel: string;
+  valueText?: string;
+  timeText?: string;
+  timestamp: number;
+  to: string;
 }
 
 interface BudgetRow {
@@ -58,29 +132,22 @@ interface BudgetRow {
   service_name: string;
   total_amount: number;
   status: string;
+  created_at?: string;
 }
 
-/* ---------- Estilos reutilizáveis Forge UI ---------- */
-const glassCardStyle: React.CSSProperties = {
-  background: "#131315",
-  borderRadius: "8px",
-  border: "1px solid #26262A",
-  boxShadow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.05), 0 4px 20px -2px rgba(0, 0, 0, 0.5)",
-  position: "relative",
-  overflow: "hidden",
-};
-
-const cardBase =
-  "relative rounded-lg p-6 border border-[#26262A] bg-[#131315] gm-card forge-card overflow-hidden transition-all shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05),0_4px_20px_-2px_rgba(0,0,0,0.5)]";
-const inputBase =
-  "w-full gm-input rounded-md px-4 py-2.5 text-sm text-[#F2F2F3] placeholder-[#8B8B92] focus:outline-none focus:border-[var(--gm-primary,#FE540B)] transition-all border border-[#26262A] bg-[#131315]";
+interface PendingAlert {
+  kind: "expense" | "budget" | "clear";
+  text: string;
+  to: string;
+}
 
 export default function Dashboard() {
   const { user, tenantId } = useAuth();
-  const { subscription, canAccess, checkQuota, isExpired } = usePlanAccess();
+  const { banners: globalBanners, isMobileViewport } = useGlobalBanners();
+  const { subscription, canAccess, checkQuota, isExpired, isSuperAdmin } = usePlanAccess();
   const consolidatedAccess = canAccess("consolidated_pdf");
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
+
   const [monthlyBudgetsCount, setMonthlyBudgetsCount] = useState(0);
   const [lockModal, setLockModal] = useState<{
     title: string;
@@ -88,31 +155,51 @@ export default function Dashboard() {
     requiredPlan?: PlanId;
   } | null>(null);
 
-  // App Settings (for user registered company logo & name)
+  // App Settings (logo e nome da empresa)
   const [appSettings, setAppSettings] = useState<AppSettings | null>(() => readSettingsLocal());
 
-  // Live Clock & Date Widget State
+  // Relógio em tempo real
   const [now, setNow] = useState<Date>(new Date());
-
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // Real-time analog clock hand angles
-  const clockSeconds = now.getSeconds();
-  const clockMinutes = now.getMinutes();
-  const clockHours = now.getHours();
-  const clockSecondDeg = clockSeconds * 6;
-  const clockMinuteDeg = clockMinutes * 6 + clockSeconds * 0.1;
-  const clockHourDeg = (clockHours % 12) * 30 + clockMinutes * 0.5;
+  // Semana do calendário (offset em semanas)
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDayKey, setSelectedDayKey] = useState<string>(() => toDayKey(new Date()));
+  const [mobileCalendarOpen, setMobileCalendarOpen] = useState(false);
+  const [mobileBudgetsOpen, setMobileBudgetsOpen] = useState(false);
+  const [mobileQuickClientOpen, setMobileQuickClientOpen] = useState(false);
+  const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
 
-  // Form state for "Novo cliente"
+  // Slide ativo do carrossel financeiro (4 indicadores reais) com loop horizontal, pausa de 3s e arrastar (mouse/touch)
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [slideDir, setSlideDir] = useState(1);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+  const isDraggingSlideRef = useRef(false);
+
+  const goToSlide = (nextIdx: number, forcedDir?: number) => {
+    const normalized = ((nextIdx % 4) + 4) % 4;
+    setSlideDir(forcedDir ?? (normalized >= activeSlide ? 1 : -1));
+    setActiveSlide(normalized);
+  };
+
+  useEffect(() => {
+    if (carouselPaused) return;
+    const interval = window.setInterval(() => {
+      setSlideDir(1);
+      setActiveSlide((prev) => (prev + 1) % 4);
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [carouselPaused]);
+
+  // Cadastro rápido de cliente
   const [newClientName, setNewClientName] = useState("");
   const [newClientPhone, setNewClientPhone] = useState("");
   const [savingClient, setSavingClient] = useState(false);
 
-  // Stats
+  // Métricas reais do tenant
   const [stats, setStats] = useState({
     faturamentoMensal: 0,
     orcametosAbertos: 0,
@@ -121,45 +208,70 @@ export default function Dashboard() {
     clientesAtivos: 0,
   });
 
-  // Recent budgets list (compressed by default to reduce vertical scroll on Dashboard)
   const [recentBudgets, setRecentBudgets] = useState<BudgetRow[]>([]);
-  const [isRecentBudgetsExpanded, setIsRecentBudgetsExpanded] = useState(false);
+  const [activitiesByDay, setActivitiesByDay] = useState<Record<string, DayActivityItem[]>>({});
+  const [pendingAlert, setPendingAlert] = useState<PendingAlert>({
+    kind: "clear",
+    text: "Tudo em dia · Nenhum orçamento ou despesa em atraso hoje",
+    to: "/financial",
+  });
+  const [exporting, setExporting] = useState(false);
+
+  // Dias da semana exibidos no card Calendário da Semana
+  const weekDays = useMemo(() => {
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfWeek = new Date(base);
+    startOfWeek.setDate(base.getDate() - base.getDay() + weekOffset * 7);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(startOfWeek);
+      d.setDate(startOfWeek.getDate() + i);
+      return d;
+    });
+  }, [now.getFullYear(), now.getMonth(), now.getDate(), weekOffset]);
+
+  const todayKey = toDayKey(now);
+  const selectedDayActivities = useMemo(
+    () => activitiesByDay[selectedDayKey] || [],
+    [activitiesByDay, selectedDayKey]
+  );
 
   useEffect(() => {
     async function loadDashboardData() {
-      if (!tenantId) {
-        setLoading(false);
-        return;
-      }
+      if (!tenantId) return;
 
       try {
-        setLoading(true);
-
-        // Fetch Settings (for logo)
         fetchSettingsSupabase(tenantId).then((s) => {
           if (s) setAppSettings(s);
         });
 
-        let budgetsQuery = supabase
-          .from("budgets")
-          .select("*")
-          .order("created_at", { ascending: false });
-
-        if (tenantId) {
-          budgetsQuery = budgetsQuery.eq("tenant_id", tenantId);
-        }
-
-        let clientsQuery = supabase
-          .from("clients")
-          .select("id", { count: "exact", head: true });
-
-        if (tenantId) {
-          clientsQuery = clientsQuery.eq("tenant_id", tenantId);
-        }
-
-        const [budgetsRes, clientsRes] = await Promise.all([
-          budgetsQuery,
-          clientsQuery,
+        const [budgetsRes, clientsRes, recentClientsRes, expensesRes, notesRes] = await Promise.all([
+          supabase
+            .from("budgets")
+            .select("*")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("clients")
+            .select("id", { count: "exact", head: true })
+            .eq("tenant_id", tenantId),
+          supabase
+            .from("clients")
+            .select("id, name, phone, created_at, deleted_at")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false })
+            .limit(80),
+          supabase
+            .from("expenses")
+            .select("id, description, amount, paid, due_date, created_at")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false })
+            .limit(80),
+          supabase
+            .from("notes")
+            .select("id, title, content, created_at, deleted_at")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false })
+            .limit(60),
         ]);
 
         let rawBudgets = budgetsRes.data;
@@ -173,26 +285,116 @@ export default function Dashboard() {
         const nowDate = new Date();
         const curMonth = nowDate.getMonth();
         const curYear = nowDate.getFullYear();
+
         const curMonthCount = allBudgets.filter((b: any) => {
           const d = b.created_at ? new Date(b.created_at) : nowDate;
           return d.getMonth() === curMonth && d.getFullYear() === curYear;
         }).length;
         setMonthlyBudgetsCount(curMonthCount);
+
+        // Constrói o histórico diário real (Orçamentos, Clientes, Despesas e Notas)
+        const dayMap: Record<string, DayActivityItem[]> = {};
+        const pushActivity = (iso: string | null | undefined, item: Omit<DayActivityItem, "timeText" | "timestamp">) => {
+          if (!iso) return;
+          const d = new Date(iso);
+          if (Number.isNaN(d.getTime())) return;
+          const key = toDayKey(d);
+          if (!dayMap[key]) dayMap[key] = [];
+          dayMap[key].push({
+            ...item,
+            timeText: formatTimeShort(iso),
+            timestamp: d.getTime(),
+          });
+        };
+
+        allBudgets.forEach((b: any) => {
+          const amount = Number(b.total_amount || b.total || 0);
+          const statusRaw = String(b.status || "AGUARDANDO").toUpperCase();
+          const statusLabel = statusRaw.includes("CONCL")
+            ? "Concluído"
+            : statusRaw.includes("APROV")
+              ? "Aprovado"
+              : statusRaw.includes("CANC")
+                ? "Cancelado"
+                : "Aguardando";
+          pushActivity(b.created_at, {
+            id: `budget-${b.id}`,
+            kind: "budget",
+            title: b.client_name || b.title || "Orçamento",
+            subtitle: `Orçamento · ${statusLabel}`,
+            categoryLabel: "Orçamento",
+            valueText: amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+            to: `/budgets?highlight=${b.id}`,
+          });
+        });
+
+        (recentClientsRes.data || [])
+          .filter((c: any) => c && !c.deleted_at)
+          .forEach((c: any) => {
+            pushActivity(c.created_at, {
+              id: `client-${c.id}`,
+              kind: "client",
+              title: c.name || "Novo cliente",
+              subtitle: c.phone ? `Cliente cadastrado · ${formatPhoneBR(c.phone)}` : "Cliente cadastrado no CRM",
+              categoryLabel: "Cliente",
+              to: "/clients",
+            });
+          });
+
+        (expensesRes.data || []).forEach((e: any) => {
+          if (!e) return;
+          const amount = Number(e.amount || 0);
+          pushActivity(e.created_at || e.due_date, {
+            id: `expense-${e.id}`,
+            kind: "expense",
+            title: e.description || "Despesa lançada",
+            subtitle: e.paid ? "Despesa paga" : "Despesa pendente",
+            categoryLabel: "Despesa",
+            valueText: amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+            to: "/expenses",
+          });
+        });
+
+        (notesRes.data || [])
+          .filter((n: any) => n && !n.deleted_at)
+          .forEach((n: any) => {
+            const preview = String(n.content || "").replace(/<[^>]*>/g, "").trim();
+            pushActivity(n.created_at, {
+              id: `note-${n.id}`,
+              kind: "note",
+              title: n.title || preview.slice(0, 46) || "Anotação registrada",
+              subtitle: preview ? preview.slice(0, 64) : "Nota registrada no workspace",
+              categoryLabel: "Nota",
+              to: "/notes",
+            });
+          });
+
+        Object.keys(dayMap).forEach((k) => {
+          dayMap[k].sort((a, b) => b.timestamp - a.timestamp);
+        });
+        setActivitiesByDay(dayMap);
+
         const mapped: BudgetRow[] = allBudgets.slice(0, 5).map((b: any) => ({
           id: b.id,
           client_name: b.client_name || b.title || b.customer_name || "Cliente",
-          service_name: b.service_name || b.category || b.items?.[0]?.description || b.items?.[0]?.name || "Orçamento",
+          service_name:
+            b.service_name ||
+            b.category ||
+            b.items?.[0]?.description ||
+            b.items?.[0]?.name ||
+            "Orçamento",
           total_amount: Number(b.total_amount || b.total || 0),
           status: (b.status || "AGUARDANDO").toUpperCase(),
+          created_at: b.created_at,
         }));
         setRecentBudgets(mapped);
 
-        // Calculate real metrics directly from user's tenant budgets
         let faturamento = 0;
         let abertos = 0;
         let aguardando = 0;
         let countAprovados = 0;
         let totalGeral = 0;
+        let valorAguardando = 0;
 
         for (const b of allBudgets) {
           const status = (b.status || "").toString().toUpperCase().trim();
@@ -210,12 +412,19 @@ export default function Dashboard() {
             countAprovados += 1;
           } else if (status.includes("AGUAR") || status.includes("ENVI")) {
             aguardando += 1;
+            valorAguardando += valor;
           } else if (!status.includes("CANC")) {
             abertos += 1;
+            valorAguardando += valor;
           }
         }
 
-        const displayFaturamento = faturamento > 0 ? faturamento : (countAprovados === 0 && allBudgets.length > 0 ? totalGeral : faturamento);
+        const displayFaturamento =
+          faturamento > 0
+            ? faturamento
+            : countAprovados === 0 && allBudgets.length > 0
+              ? totalGeral
+              : faturamento;
         const divisor = countAprovados > 0 ? countAprovados : allBudgets.length;
         const ticketMedio = divisor > 0 ? Math.round(displayFaturamento / divisor) : 0;
         const totalClientes = clientsRes.count || 0;
@@ -223,18 +432,54 @@ export default function Dashboard() {
         setStats({
           faturamentoMensal: displayFaturamento,
           orcametosAbertos: abertos,
-          aguardando: aguardando,
-          ticketMedio: ticketMedio,
+          aguardando,
+          ticketMedio,
           clientesAtivos: totalClientes,
         });
+
+        // Constrói o alerta inteligente real (despesas pendentes -> orçamentos aguardando -> tudo em dia)
+        const unpaidExpenses = (expensesRes.data || []).filter((e: any) => e && e.paid === false);
+        if (unpaidExpenses.length > 0) {
+          const first = unpaidExpenses[0];
+          const amountText = Number(first.amount || 0).toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL",
+          });
+          const extra =
+            unpaidExpenses.length > 1
+              ? ` · +${unpaidExpenses.length - 1} pendente(s)`
+              : " · em aberto";
+          setPendingAlert({
+            kind: "expense",
+            text: `Pagar: ${first.description || "Despesa"} · ${amountText}${extra}`,
+            to: "/expenses",
+          });
+        } else if (aguardando + abertos > 0) {
+          const totalPendText = valorAguardando.toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL",
+          });
+          setPendingAlert({
+            kind: "budget",
+            text: `Orçamentos aguardando aprovação: ${aguardando + abertos} · ${totalPendText}`,
+            to: "/budgets",
+          });
+        } else {
+          setPendingAlert({
+            kind: "clear",
+            text: "Tudo em dia · Nenhuma despesa atrasada ou pendência urgente hoje",
+            to: "/financial",
+          });
+        }
       } catch (err: any) {
         const errorMsg = err?.message || String(err);
-        const isQuiet = errorMsg.includes("Failed to fetch") || errorMsg.includes("tenant_memberships") || errorMsg.includes("42501");
+        const isQuiet =
+          errorMsg.includes("Failed to fetch") ||
+          errorMsg.includes("tenant_memberships") ||
+          errorMsg.includes("42501");
         if (!isQuiet) {
           console.warn("Aviso ao carregar dados do dashboard:", errorMsg);
         }
-      } finally {
-        setLoading(false);
       }
     }
 
@@ -257,6 +502,27 @@ export default function Dashboard() {
       window.removeEventListener("gm_theme_updated", handleSettingsUpdate);
     };
   }, [tenantId]);
+
+  const handleOpenNewBudget = () => {
+    if (isExpired) {
+      setLockModal({
+        title: "Assinatura Expirada",
+        reason: "Seu período de teste ou assinatura expirou. Renove para criar novos orçamentos.",
+        requiredPlan: "basico",
+      });
+      return;
+    }
+    const bQuota = checkQuota("budgets_monthly", monthlyBudgetsCount);
+    if (!bQuota.allowed) {
+      setLockModal({
+        title: "Limite Mensal de Orçamentos Atingido",
+        reason: bQuota.reason,
+        requiredPlan: bQuota.requiredPlan || "intermediario",
+      });
+      return;
+    }
+    navigate("/budgets?new=true");
+  };
 
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,14 +554,10 @@ export default function Dashboard() {
         let activeUserId = user?.id;
         try {
           const { data: authRes } = await supabase.auth.getUser();
-          if (authRes?.user?.id) {
-            activeUserId = authRes.user.id;
-          }
+          if (authRes?.user?.id) activeUserId = authRes.user.id;
         } catch {}
 
-        if (!activeUserId) {
-          activeUserId = user?.id || tenantId || MASTER_TENANT_ID;
-        }
+        if (!activeUserId) activeUserId = user?.id || tenantId || MASTER_TENANT_ID;
 
         const cleanPhone = newClientPhone.replace(/\D/g, "");
         const { error } = await supabase.from("clients").insert({
@@ -318,9 +580,6 @@ export default function Dashboard() {
     }
   };
 
-  // Exporting state
-  const [exporting, setExporting] = useState(false);
-
   const handleExport = async () => {
     if (!consolidatedAccess.allowed) {
       setLockModal({
@@ -330,7 +589,6 @@ export default function Dashboard() {
       });
       return;
     }
-
     if (!tenantId) {
       pushToast({ title: "Sessão não identificada", type: "error" });
       return;
@@ -340,14 +598,38 @@ export default function Dashboard() {
       setExporting(true);
       pushToast({ title: "Gerando relatório completo em PDF com Timbrado...", type: "info" });
 
-      const [settingsData, budgetsRes, clientsRes, notesRes, expensesRes, marketRes] = await Promise.all([
-        fetchSettingsSupabase(tenantId),
-        supabase.from("budgets").select("*").eq("tenant_id", tenantId).is("deleted_at", null).order("created_at", { ascending: false }),
-        supabase.from("clients").select("*").eq("tenant_id", tenantId).is("deleted_at", null).order("created_at", { ascending: false }),
-        supabase.from("notes").select("*").eq("tenant_id", tenantId).is("deleted_at", null).order("created_at", { ascending: false }),
-        supabase.from("expenses").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: false }),
-        supabase.from("shopping_items").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: false }),
-      ]);
+      const [settingsData, budgetsRes, clientsRes, notesRes, expensesRes, marketRes] =
+        await Promise.all([
+          fetchSettingsSupabase(tenantId),
+          supabase
+            .from("budgets")
+            .select("*")
+            .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("clients")
+            .select("*")
+            .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("notes")
+            .select("*")
+            .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("expenses")
+            .select("*")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("shopping_items")
+            .select("*")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false }),
+        ]);
 
       const settings = settingsData || (appSettings as AppSettings) || { company_name: "CardDigital GM" };
 
@@ -369,21 +651,21 @@ export default function Dashboard() {
     }
   };
 
-  const formatCurrency = (val: number) => {
-    return val.toLocaleString("pt-BR", {
+  const formatCurrency = (val: number) =>
+    val.toLocaleString("pt-BR", {
       style: "currency",
       currency: "BRL",
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     });
-  };
 
   const getStatusBadge = (status: string) => {
     const s = status.toUpperCase();
     if (s.includes("APROV") || s.includes("CONCLU")) {
       return (
         <span className="forge-badge forge-badge-nominal">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-          APROVADO
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--gm-primary,#FE540B)]" />
+          Aprovado
         </span>
       );
     }
@@ -391,72 +673,190 @@ export default function Dashboard() {
       return (
         <span className="forge-badge forge-badge-failed">
           <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
-          RECUSADO
+          Recusado
         </span>
       );
     }
     return (
       <span className="forge-badge forge-badge-live">
-        <span className="w-1.5 h-1.5 rounded-full bg-[var(--gm-accent,var(--gm-primary,#FE540B))]" />
-        NA FILA
+        <span className="w-1.5 h-1.5 rounded-full bg-[var(--gm-primary,#FE540B)]" />
+        Na Fila
       </span>
     );
   };
 
-  // Mini tendência (sparkline) dos orçamentos recentes
-  const sparklineValues = useMemo(() => {
-    if (recentBudgets.length >= 2) {
-      const vals = [...recentBudgets].reverse().map((b) => b.total_amount);
-      if (vals.length === 2) return [vals[0] * 0.85, vals[0], (vals[0] + vals[1]) / 2, vals[1]];
-      return vals;
-    }
-    return [1200, 1800, 1500, 2400, 2100, 2800];
-  }, [recentBudgets]);
+  const displayName =
+    appSettings?.company_name?.trim() ||
+    user?.full_name?.trim() ||
+    (user?.email ? user.email.split("@")[0] : "CardDigital GM");
 
-  // Dados do gráfico detalhado do Modal de Faturamento
-  // Distribuição por status dos orçamentos recentes (dado real, derivado do que já foi buscado)
-  const statusChartData = useMemo(() => {
-    const counts = { Aprovado: 0, "Na Fila": 0, Recusado: 0 };
-    recentBudgets.forEach((b) => {
-      const s = b.status.toUpperCase();
-      if (s.includes("APROV") || s.includes("CONCLU")) counts["Aprovado"]++;
-      else if (s.includes("RECUS") || s.includes("CANCEL")) counts["Recusado"]++;
-      else counts["Na Fila"]++;
-    });
-    return [
-      { name: "Aprovado", value: counts["Aprovado"], color: "#34d399" },
-      { name: "Na Fila", value: counts["Na Fila"], color: "#fbbf24" },
-      { name: "Recusado", value: counts["Recusado"], color: "#f87171" },
-    ];
-  }, [recentBudgets]);
+  const financialSlides = useMemo(
+    () => [
+      {
+        slotId: "carousel_faturado" as CarouselBannerSlotId,
+        label: "Faturado no mês",
+        value: formatCurrency(stats.faturamentoMensal),
+        sub: "Saldo aprovado e concluído",
+        icon: Wallet,
+        to: "/financial",
+        leftBg: "bg-[#131419]",
+        rightBg: "bg-[#181920]",
+      },
+      {
+        slotId: "carousel_orcamentos" as CarouselBannerSlotId,
+        label: "Orçamentos abertos",
+        value: String(stats.orcametosAbertos),
+        sub: `${stats.aguardando} em análise / aguardando`,
+        icon: FileText,
+        to: "/budgets",
+        leftBg: "bg-[#131419]",
+        rightBg: "bg-[#181920]",
+      },
+      {
+        slotId: "carousel_ticket" as CarouselBannerSlotId,
+        label: "Ticket médio",
+        value: formatCurrency(stats.ticketMedio),
+        sub: "Média por cliente atendido",
+        icon: TrendingUp,
+        to: "/financial",
+        leftBg: "bg-[#131419]",
+        rightBg: "bg-[#181920]",
+      },
+      {
+        slotId: "carousel_clientes" as CarouselBannerSlotId,
+        label: "Clientes ativos",
+        value: String(stats.clientesAtivos),
+        sub: "Base cadastrada no CRM",
+        icon: Users,
+        to: "/clients",
+        leftBg: "bg-[#131419]",
+        rightBg: "bg-[#181920]",
+      },
+    ],
+    [stats]
+  );
+
+  const currentSlide = financialSlides[activeSlide] || financialSlides[0];
+  const SlideIcon = currentSlide.icon;
+  const currentSlideBanner = resolveBannerVariantForViewport(
+    globalBanners.slots[currentSlide.slotId],
+    isMobileViewport
+  );
+
+  const quickShortcuts: Array<{
+    to: string;
+    label: string;
+    icon: any;
+    feature?: FeatureKey;
+  }> = [
+    { to: "/budgets", label: "Orçamentos", icon: FileText, feature: "budgets" },
+    { to: "/clients", label: "Clientes", icon: Users, feature: "clients" },
+    { to: "/expenses", label: "Despesas", icon: Receipt, feature: "expenses" },
+    { to: "/market", label: "Mercado", icon: ShoppingCart, feature: "market" },
+    { to: "/notes", label: "Notas", icon: StickyNote, feature: "notes" },
+    { to: "/financial", label: "Financeiro", icon: Wallet, feature: "financial" },
+    { to: "/minha-bio", label: "Minha Bio", icon: Smartphone, feature: "bio" },
+    { to: "/planos", label: "Planos", icon: Crown },
+    ...(isSuperAdmin
+      ? [{ to: "/admin/usuarios", label: "Painel ADM", icon: ShieldCheck }]
+      : [{ to: "/configuracoes", label: "Ajustes", icon: Settings }]),
+  ];
+
+  // Controlador de Simbiose líquida no Acesso Rápido (mouse hover, foco e touch)
+  const quickGridRef = useRef<HTMLDivElement | null>(null);
+  const quickSymbRef = useRef<SymbiosisController | null>(null);
+  const [activeQuickIdx, setActiveQuickIdx] = useState<number>(0);
+
+  useEffect(() => {
+    const gridEl = quickGridRef.current;
+    if (!gridEl) return;
+    const ctrl = createSymbiosisController(gridEl, "2d");
+    quickSymbRef.current = ctrl;
+
+    const syncInitial = () => {
+      const target =
+        gridEl.querySelector<HTMLElement>(".gm-quick-item.is-symb-active") ||
+        gridEl.querySelector<HTMLElement>(".gm-quick-item");
+      ctrl.moveTo(target, false);
+    };
+
+    const rafId = window.requestAnimationFrame(syncInitial);
+    window.addEventListener("resize", syncInitial, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncInitial);
+      ctrl.destroy();
+      quickSymbRef.current = null;
+    };
+  }, []);
+
+  const handleQuickSymbMove = (idx: number, el: HTMLElement) => {
+    setActiveQuickIdx(idx);
+    quickSymbRef.current?.moveTo(el, true);
+  };
 
   return (
-    <div className="w-full bg-transparent text-[color:var(--gm-text)] space-y-6">
-      {/* 1. TOP HEADER WITH USER LOGO & TITLE */}
-      <div className="w-full flex flex-row items-center justify-start gap-3.5 sm:gap-4 text-left">
-        {appSettings?.company_logo_url ? (
-          <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-lg !p-0 flex items-center justify-center shrink-0 overflow-hidden border border-[#26262A] bg-[#131315]">
-            <img
-              src={appSettings.company_logo_url}
-              alt={appSettings.company_name || "Logo da Empresa"}
-              className="w-full h-full object-cover"
-            />
-          </div>
-        ) : (
-          <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-lg bg-[color:var(--gm-primary)]/10 border border-[color:var(--gm-primary)]/30 p-2.5 sm:p-3 flex items-center justify-center text-[color:var(--gm-primary)] shrink-0 font-black text-xl sm:text-3xl uppercase tracking-wider">
-            {appSettings?.company_name ? appSettings.company_name.substring(0, 2) : "GM"}
-          </div>
-        )}
+    <div className="w-full bg-transparent text-[var(--color-text-primary,#f4f4f6)] space-y-4 sm:space-y-6">
+      {/* 1. BANNER HERO DE BOAS-VINDAS (LARANJA VIBRANTE SÓLIDO + INVERSÃO INTELIGENTE) */}
+      <section
+        aria-label="Resumo do perfil"
+        className="gm-enf-hero gm-page-hero relative overflow-hidden"
+      >
+        <TopBannerBackground slotId="hero_dashboard" />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5 w-full">
+          <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+            <Link
+              to="/configuracoes"
+              title="Alterar logo ou perfil da empresa"
+              className="relative shrink-0 group focus:outline-none"
+            >
+              <div className="w-[54px] h-[54px] sm:w-[76px] sm:h-[76px] rounded-full overflow-hidden border-2 border-white bg-white flex items-center justify-center">
+                {appSettings?.company_logo_url ? (
+                  <img
+                    src={appSettings.company_logo_url}
+                    alt={displayName}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-xl sm:text-2xl font-extrabold text-[var(--gm-primary,#FE540B)] tracking-[-0.02em]">
+                    {displayName.substring(0, 2).toUpperCase()}
+                  </span>
+                )}
+              </div>
+              <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#111216] border-2 border-white text-white flex items-center justify-center group-hover:scale-105 transition-transform">
+                <Camera size={12} strokeWidth={2.2} />
+              </span>
+            </Link>
 
-        <div className="flex flex-col items-start text-left flex-1 min-w-0">
-          <div className="text-xs sm:text-sm font-extrabold tracking-widest text-[color:var(--gm-primary)] uppercase truncate max-w-full">
-            {appSettings?.company_name ? `${appSettings.company_name} · PAINEL` : "PAINEL"}
+            <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
+              <h1 className="truncate max-w-full">
+                {displayName}
+              </h1>
+              <span className="gm-hero-kicker leading-tight mt-0.5">
+                {getGreeting(now)}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2 sm:mt-2.5">
+                <span className="gm-hero-badge-dark inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-extrabold tracking-[-0.01em] leading-snug">
+                  {isSuperAdmin ? "Master" : subscription.planName || "Ativo"}
+                </span>
+                <span className="gm-hero-badge-glass inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold tabular-nums tracking-[0.02em] leading-snug">
+                  {now.toLocaleTimeString("pt-BR", { hour12: false })}
+                </span>
+              </div>
+            </div>
           </div>
-          <h1 className="text-[clamp(1.625rem,2.5vw,2.125rem)] leading-[1.15] font-black text-[color:var(--gm-text)] tracking-tight mt-1 truncate max-w-full">
-            Dashboard
-          </h1>
+
+          <div className="hidden sm:flex sm:flex-col items-end justify-center gap-2 shrink-0">
+            <span className="gm-hero-badge-white inline-flex items-center px-4 py-1.5 rounded-[12px] text-[12.5px] font-bold tabular-nums whitespace-nowrap">
+              {formatShortDatePill(now)}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-white whitespace-nowrap">
+              <ShieldCheck size={14} className="text-white shrink-0" />
+              <span>Conta protegida</span>
+            </span>
+          </div>
         </div>
-      </div>
+      </section>
 
       {isExpired && (
         <PlanLockedNotice
@@ -469,400 +869,789 @@ export default function Dashboard() {
         />
       )}
 
-      {/* 2. CARD DO RELÓGIO DIGITAL CENTRALIZADO (FORGE SPEC UI) */}
-      <div className="forge-spec relative overflow-hidden">
-        <BorderBeam duration={6} borderWidth={1.2} color="var(--gm-primary, #FE540B)" />
-        <div className="forge-spec__bar">
-          <span className="forge-spec__id">00</span>
-          <span className="forge-spec__title">SISTEMA · HORA CERTA</span>
-          <span className="forge-spec__status forge-spec__status--live">SYNC</span>
-        </div>
-        <div className="forge-spec__body flex flex-col items-center justify-center text-center py-6 sm:py-7">
-          <div className="flex items-center justify-center gap-3 sm:gap-4 text-[#F2F2F3]">
-            <Clock size={26} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-            <span className="text-[clamp(2rem,3.8vw,3rem)] leading-none font-black font-mono tracking-widest tabular-nums text-[#F2F2F3] drop-shadow-sm">
-              {now.toLocaleTimeString("pt-BR", { hour12: false })}
-            </span>
+      {/* 2. CALENDÁRIO DA SEMANA — INTERATIVO COM TIMELINE E ATALHOS DIÁRIOS */}
+      <section
+        aria-label="Calendário da semana"
+        className="gm-week-calendar-card rounded-[20px] sm:rounded-[24px] bg-[#111216] border border-[var(--color-border-default)] p-3.5 sm:p-6 space-y-3 sm:space-y-5"
+      >
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-[11px] sm:rounded-[14px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/32 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+              <Calendar size={17} strokeWidth={2.1} className="sm:w-[19px] sm:h-[19px]" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-[14.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.02em] leading-tight">
+                Calendário da semana
+              </h2>
+              <p className="text-[11px] sm:text-[12.5px] text-[var(--color-text-secondary,#a1a1aa)] mt-0.5 leading-snug">
+                {formatWeekRangeLabel(weekDays)}
+              </p>
+            </div>
           </div>
-          <div className="mt-2 text-xs sm:text-sm font-semibold font-mono tracking-wider text-[#8B8B92] uppercase">
-            {formatDashboardDate(now)}
+
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            {(weekOffset !== 0 || selectedDayKey !== todayKey) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setWeekOffset(0);
+                  setSelectedDayKey(todayKey);
+                }}
+                className="px-2.5 sm:px-3.5 h-7 sm:h-9 rounded-full bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/38 text-[11px] sm:text-[12.5px] font-bold text-[var(--gm-primary,#FE540B)] hover:bg-[var(--gm-primary,#FE540B)] hover:text-white transition-colors cursor-pointer"
+              >
+                Hoje
+              </button>
+            )}
+            <div className="flex items-center gap-0.5 sm:gap-1 sm:p-1 sm:rounded-full sm:bg-white/[0.04] sm:border sm:border-[var(--color-border-default)]">
+              <button
+                type="button"
+                onClick={() => setWeekOffset((w) => w - 1)}
+                aria-label="Semana anterior"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full hover:bg-[var(--gm-primary,#FE540B)]/15 text-[var(--gm-primary,#FE540B)] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft size={16} strokeWidth={2.3} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeekOffset((w) => w + 1)}
+                aria-label="Próxima semana"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full hover:bg-[var(--gm-primary,#FE540B)]/15 text-[var(--gm-primary,#FE540B)] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight size={16} strokeWidth={2.3} />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* 3. BOTÕES NOVO ORÇAMENTO E EXPORTAR LADO A LADO - TC PILL SYSTEM */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 w-full">
-        {/* BOTÃO PRIMÁRIO: FORGE UI */}
-        <Link
-          to="/budgets?new=true"
-          onClick={(e) => {
-            if (isExpired) {
-              e.preventDefault();
-              setLockModal({
-                title: "Assinatura Expirada",
-                reason: "Seu período de teste ou assinatura expirou. Renove para criar novos orçamentos.",
-                requiredPlan: "basico",
-              });
-              return;
-            }
-            const bQuota = checkQuota("budgets_monthly", monthlyBudgetsCount);
-            if (!bQuota.allowed) {
-              e.preventDefault();
-              setLockModal({
-                title: "Limite Mensal de Orçamentos Atingido",
-                reason: bQuota.reason,
-                requiredPlan: bQuota.requiredPlan || "intermediario",
-              });
-            }
-          }}
-          className="forge-btn forge-btn--primary w-full !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,border-color,box-shadow] duration-150 group cursor-pointer shadow-none select-none"
-          title="Novo Orçamento"
-          aria-label="Novo Orçamento"
-        >
-          <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
-            <Plus size={20} strokeWidth={2.6} className="w-5 h-5 shrink-0 gm-btn-plus-black" stroke="#0b0b0c" />
-          </span>
-          <span className="text-sm font-bold">
-            Novo Orçamento
-          </span>
-        </Link>
+        {/* Grade 7 colunas 100% visível no smartphone — squircles equilibrados sem quebrar linha */}
+        <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 w-full">
+          {weekDays.map((dayDate) => {
+            const key = toDayKey(dayDate);
+            const isToday = key === todayKey;
+            const isSelected = key === selectedDayKey;
+            const dayCount = activitiesByDay[key]?.length || 0;
+            const weekdayShort = dayDate
+              .toLocaleDateString("pt-BR", { weekday: "short" })
+              .replace(/\.$/, "")
+              .toUpperCase();
 
-        {/* BOTÃO SECUNDÁRIO: FORGE UI */}
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  if (key === selectedDayKey) {
+                    setMobileCalendarOpen((prev) => !prev);
+                  } else {
+                    setSelectedDayKey(key);
+                    setMobileCalendarOpen(true);
+                  }
+                }}
+                aria-pressed={isSelected}
+                title={`Ver atividades de ${dayDate.toLocaleDateString("pt-BR")} (${dayCount} ${dayCount === 1 ? "ação" : "ações"})`}
+                className={`gm-week-day-btn min-w-0 min-h-[60px] sm:min-h-[78px] py-2 px-0.5 sm:py-3.5 sm:px-2 rounded-[13px] sm:rounded-[18px] border flex flex-col items-center justify-center gap-1 sm:gap-1.5 transition-all duration-150 cursor-pointer select-none ${
+                  isSelected
+                    ? "is-selected bg-[var(--gm-primary,#FE540B)] border-[var(--gm-primary,#FE540B)] text-white"
+                    : isToday
+                      ? "is-today bg-[var(--gm-primary,#FE540B)]/12 border-[var(--gm-primary,#FE540B)]/55 text-white"
+                      : "bg-[#0d0e12] border-[var(--color-border-default)] hover:bg-[#171820] hover:border-[var(--gm-primary,#FE540B)]/45"
+                }`}
+              >
+                <span
+                  className={`text-[9px] sm:text-[11px] font-bold tracking-[0.02em] sm:tracking-[0.06em] leading-none ${
+                    isSelected
+                      ? "text-white/90"
+                      : isToday
+                        ? "text-[var(--gm-primary,#FE540B)]"
+                        : "text-[var(--color-text-secondary,#a1a1aa)]"
+                  }`}
+                >
+                  {weekdayShort.slice(0, 3)}
+                </span>
+                <span className="text-[14.5px] sm:text-[20px] font-extrabold tabular-nums leading-none text-white">
+                  {String(dayDate.getDate()).padStart(2, "0")}
+                </span>
+
+                {/* Mobile: estritamente em 1 linha, sem quebra de +N */}
+                <div className="flex sm:hidden items-center justify-center flex-nowrap gap-[3px] h-[10px] whitespace-nowrap">
+                  {dayCount > 0 ? (
+                    <>
+                      {Array.from({ length: Math.min(dayCount, 2) }).map((_, dotIdx) => (
+                        <span
+                          key={dotIdx}
+                          className={`w-[5px] h-[5px] rounded-full shrink-0 ${
+                            isSelected ? "bg-white" : "bg-[var(--gm-primary,#FE540B)]"
+                          }`}
+                        />
+                      ))}
+                      {dayCount > 2 && (
+                        <span
+                          className={`text-[8.5px] font-extrabold tabular-nums leading-none shrink-0 ${
+                            isSelected ? "text-white/95" : "text-[var(--gm-primary,#FE540B)]"
+                          }`}
+                        >
+                          +{dayCount - 2}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span
+                      className={`w-[4px] h-[4px] rounded-full shrink-0 ${
+                        isSelected
+                          ? "bg-white/55"
+                          : isToday
+                            ? "bg-[var(--gm-primary,#FE540B)]/55"
+                            : "bg-white/18"
+                      }`}
+                    />
+                  )}
+                </div>
+
+                {/* Desktop: até 3 pontos + contador */}
+                <div className="hidden sm:flex items-center justify-center flex-nowrap gap-1 min-h-[14px] whitespace-nowrap">
+                  {dayCount > 0 ? (
+                    <>
+                      {Array.from({ length: Math.min(dayCount, 3) }).map((_, dotIdx) => (
+                        <span
+                          key={dotIdx}
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isSelected ? "bg-white" : "bg-[var(--gm-primary,#FE540B)]"
+                          }`}
+                        />
+                      ))}
+                      {dayCount > 3 && (
+                        <span
+                          className={`text-[10px] font-extrabold tabular-nums leading-none shrink-0 ${
+                            isSelected ? "text-white/95" : "text-[var(--gm-primary,#FE540B)]"
+                          }`}
+                        >
+                          +{dayCount - 3}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        isSelected
+                          ? "bg-white/50"
+                          : isToday
+                            ? "bg-[var(--gm-primary,#FE540B)]/50"
+                            : "bg-white/15"
+                      }`}
+                    />
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Rodapé minimalista mobile para expandir/recolher detalhes do dia (estilo Anexo 2) */}
         <button
           type="button"
-          onClick={handleExport}
-          disabled={exporting}
-          className={`forge-btn forge-btn--secondary w-full !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,border-color,box-shadow] duration-150 group cursor-pointer shadow-none select-none disabled:opacity-50 disabled:cursor-not-allowed ${
-            !consolidatedAccess.allowed ? "opacity-80" : ""
-          }`}
-          title={consolidatedAccess.allowed ? "Exportar Relatório Consolidado" : "Exclusivo do Plano Profissional"}
-          aria-label="Exportar Relatório"
+          onClick={() => setMobileCalendarOpen((prev) => !prev)}
+          aria-expanded={mobileCalendarOpen}
+          className="sm:hidden w-full pt-2.5 border-t border-[var(--color-border-default)] flex items-center justify-between gap-2 text-left cursor-pointer select-none"
         >
-          {exporting ? (
-            <Loader2 size={20} className="w-5 h-5 animate-spin shrink-0 text-[var(--gm-primary,#FE540B)]" />
-          ) : !consolidatedAccess.allowed ? (
-            <Lock size={17} className="shrink-0 text-amber-400" />
-          ) : (
-            <Download size={20} className="w-5 h-5 shrink-0 stroke-[2.2] text-[var(--gm-primary,#FE540B)]" />
-          )}
-          <span className="text-sm font-bold">
-            Exportar Relatório
+          <span className="text-[11.5px] text-[var(--color-text-secondary,#a1a1aa)] truncate">
+            {selectedDayActivities.length > 0
+              ? `${selectedDayActivities.length} ${selectedDayActivities.length === 1 ? "atividade" : "atividades"} em ${selectedDayKey.split("-").reverse().slice(0, 2).join("/")}`
+              : "Toque em um dia para ver ou lançar atividades"}
           </span>
-          {!consolidatedAccess.allowed && (
-            <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-[4px] bg-amber-500/15 border border-amber-500/35 text-amber-400">
-              PRO
-            </span>
-          )}
+          <ChevronDown
+            size={15}
+            strokeWidth={2.2}
+            className={`text-[var(--color-text-secondary,#a1a1aa)] shrink-0 transition-transform duration-200 ${
+              mobileCalendarOpen ? "rotate-180 text-[var(--gm-primary,#FE540B)]" : ""
+            }`}
+          />
         </button>
-      </div>
 
-      {/* SEPARADOR: MÉTRICAS */}
-      <SectionDivider label="Métricas gerais" />
-
-      {/* 4. TOP METRIC CARDS — EMPILHADOS EM PASTAS CLICÁVEIS NO MOBILE / GRID 4 COLUNAS NO DESKTOP */}
-      <div className="gm-metrics-stack lg:grid lg:grid-cols-4 lg:gap-5 mt-1 items-stretch">
-        {/* CARD 1: FATURADO NO MÊS */}
-        <ForgeSpecCard
-          id="01"
-          title="FATURADO · MÊS"
-          status="LIVE"
-          statusLive={true}
-          eyebrow="TOTAL APROVADO / CONCLUÍDO"
-          figure={formatCurrency(stats.faturamentoMensal)}
-          headerSummary={formatCurrency(stats.faturamentoMensal)}
-          barClassName="bg-gradient-to-r from-[#3E1807]/90 via-[#25120A]/80 to-[#131315] lg:bg-none"
-          className="gm-metric-folder-card gm-metric-folder-card--1 h-full !border-[var(--gm-primary,#FE540B)]/45 lg:!border-[#26262A] hover:!border-[var(--gm-primary,#FE540B)]/75"
-          onClick={() => navigate("/financial")}
-          tags={[
-            { label: "+12,4% ESTE MÊS", accent: true, icon: <ArrowUpRight size={13} className="text-[var(--gm-primary,#FE540B)] stroke-[2.5]" /> },
-            { label: "METAS 2026", accent: false }
-          ]}
-        />
-
-        {/* CARD 2: ORÇAMENTOS ABERTOS */}
-        <ForgeSpecCard
-          id="02"
-          title="ORÇAMENTOS · ABERTOS"
-          status="FILA"
-          statusLive={true}
-          eyebrow="EM ANÁLISE / AGUARDANDO"
-          figure={stats.orcametosAbertos}
-          unit="ITENS"
-          headerSummary={`${stats.orcametosAbertos} ITENS`}
-          barClassName="bg-gradient-to-r from-[#0C2538]/90 via-[#102434]/80 to-[#131315] lg:bg-none"
-          className="gm-metric-folder-card gm-metric-folder-card--2 h-full !border-sky-500/45 lg:!border-[#26262A] hover:!border-sky-400/75"
-          onClick={() => navigate("/budgets")}
-          tags={[
-            { label: <><AnimatedNumber value={stats.aguardando} /> EM ANÁLISE</>, accent: true, icon: <Clock size={13} className="text-[var(--gm-primary,#FE540B)] stroke-[2.2]" /> },
-            { label: "PENDENTE", accent: false }
-          ]}
-        />
-
-        {/* CARD 3: TICKET MÉDIO */}
-        <ForgeSpecCard
-          id="03"
-          title="TICKET MÉDIO"
-          status="PROG"
-          statusLive={true}
-          eyebrow="MÉDIA POR CLIENTE"
-          figure={formatCurrency(stats.ticketMedio)}
-          headerSummary={formatCurrency(stats.ticketMedio)}
-          barClassName="bg-gradient-to-r from-[#312008]/90 via-[#22180A]/80 to-[#131315] lg:bg-none"
-          className="gm-metric-folder-card gm-metric-folder-card--3 h-full !border-amber-500/45 lg:!border-[#26262A] hover:!border-amber-400/75"
-          onClick={() => navigate("/financial")}
-          tags={[
-            { label: "+4,1% DO ALVO", accent: true, icon: <ArrowUpRight size={13} className="text-[var(--gm-primary,#FE540B)] stroke-[2.5]" /> },
-            { label: "ACIMA DA META", accent: false }
-          ]}
-        />
-
-        {/* CARD 4: CLIENTES ATIVOS */}
-        <ForgeSpecCard
-          id="04"
-          title="CLIENTES ATIVOS"
-          status="TOTAL"
-          statusLive={true}
-          eyebrow="BASE CADASTRADA"
-          figure={stats.clientesAtivos}
-          unit="BASE"
-          headerSummary={`${stats.clientesAtivos} BASE`}
-          barClassName="bg-gradient-to-r from-[#09291E]/90 via-[#0D211A]/80 to-[#131315] lg:bg-none"
-          className="gm-metric-folder-card gm-metric-folder-card--4 h-full !border-emerald-500/45 lg:!border-[#26262A] hover:!border-emerald-400/75"
-          onClick={() => navigate("/clients")}
-          tags={[
-            { label: "+9 NOVOS ESTA SEMANA", accent: true, icon: <Users size={13} className="text-[var(--gm-primary,#FE540B)] stroke-[2.2]" /> },
-            { label: "CRM ATIVO", accent: false }
-          ]}
-        />
-      </div>
-
-      {/* SEPARADOR: ORÇAMENTOS RECENTES */}
-      <SectionDivider label="Atividade recente" />
-
-      {/* 5. SECTION: ORÇAMENTOS RECENTES (COMPRIMIDO COM SETA DE EXPANSÃO) */}
-      <div className="space-y-4 mt-1">
-        <div className="forge-spec overflow-hidden">
-          <div
-            role="button"
-            tabIndex={0}
-            data-no-scale="true"
-            aria-expanded={isRecentBudgetsExpanded}
-            onClick={() => setIsRecentBudgetsExpanded((prev) => !prev)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setIsRecentBudgetsExpanded((prev) => !prev);
-              }
-            }}
-            className="forge-spec__bar cursor-pointer select-none hover:bg-white/[0.02] transition-colors"
-          >
-            <span className="forge-spec__id shrink-0">05</span>
-            <span className="forge-spec__title min-w-0 truncate">ORÇAMENTOS RECENTES</span>
-            <span className="px-1.5 py-0.5 rounded-[4px] bg-[#1B1B1E] border border-[#26262A] text-[10px] font-mono font-bold text-[#8B8B92] tabular-nums shrink-0">
-              {recentBudgets.length}
+        {/* Painel de Atividades e Atalhos do Dia Selecionado (sempre aberto no desktop, sob demanda no mobile) */}
+        <div
+          className={`gm-week-day-panel ${
+            mobileCalendarOpen ? "block pt-2" : "hidden"
+          } sm:block sm:pt-4 sm:border-t sm:border-[var(--color-border-default)] space-y-3`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[13.5px] sm:text-[14px] font-bold text-white tracking-[-0.015em] truncate">
+                {formatSelectedDayHeading(selectedDayKey)}
+              </span>
+              {selectedDayKey === todayKey && (
+                <span className="text-[11px] sm:text-[11.5px] font-bold text-[var(--gm-primary,#FE540B)]">
+                  · Hoje
+                </span>
+              )}
+            </div>
+            <span className="text-[12px] sm:text-[12.5px] font-semibold text-[var(--color-text-secondary,#a1a1aa)] tabular-nums">
+              {selectedDayActivities.length === 0
+                ? "Sem registros neste dia"
+                : `${selectedDayActivities.length} ${selectedDayActivities.length === 1 ? "ação registrada" : "ações registradas"}`}
             </span>
-            <Link
-              to="/budgets"
-              onClick={(e) => e.stopPropagation()}
-              className="forge-btn forge-btn--primary gm-dash-primary-btn !h-8 sm:!h-9 !min-h-[32px] sm:!min-h-[36px] !py-0 px-2.5 sm:px-3.5 !rounded-[6px] text-[11px] sm:text-[12.5px] font-mono font-bold tracking-wider uppercase inline-flex items-center justify-center gap-1.5 sm:gap-2 active:scale-[0.96] transition-[transform,background-color,box-shadow] duration-150 cursor-pointer shadow-none shrink-0 group"
-              title="Ver Todos os Orçamentos"
-            >
-              <ArrowUpRight size={14} className="shrink-0 stroke-[2.5]" />
-              <span>VER TODOS</span>
-            </Link>
-            <button
-              type="button"
-              data-icon-btn="true"
-              aria-expanded={isRecentBudgetsExpanded}
-              aria-label={isRecentBudgetsExpanded ? "Recolher orçamentos recentes" : "Expandir orçamentos recentes"}
-              title={isRecentBudgetsExpanded ? "Recolher" : "Expandir"}
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsRecentBudgetsExpanded((prev) => !prev);
-              }}
-              className="w-8 h-8 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] hover:border-[var(--gm-primary,#FE540B)]/60 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-            >
-              <ChevronDown
-                size={16}
-                className={`transition-transform duration-200 ${isRecentBudgetsExpanded ? "rotate-180" : "rotate-0"}`}
-              />
-            </button>
           </div>
 
-          {!isRecentBudgetsExpanded ? (
-            <div
+          {selectedDayActivities.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {selectedDayActivities.slice(0, 6).map((act) => {
+                const ActIcon =
+                  act.kind === "budget"
+                    ? FileText
+                    : act.kind === "client"
+                      ? Users
+                      : act.kind === "expense"
+                        ? Receipt
+                        : StickyNote;
+
+                return (
+                  <Link
+                    key={act.id}
+                    to={act.to}
+                    onPointerEnter={() => preloadRoute(act.to.split("?")[0])}
+                    className="gm-week-activity-row flex items-center justify-between gap-3 px-3.5 py-2.5 sm:py-3 rounded-[14px] sm:rounded-[15px] bg-[#0d0e12] border border-[var(--color-border-default)] hover:border-[var(--gm-primary,#FE540B)]/55 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/25 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                        <ActIcon size={15} strokeWidth={2.1} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[13px] sm:text-[13.5px] font-bold text-white truncate leading-snug">
+                          {act.title}
+                        </div>
+                        <div className="text-[11.5px] sm:text-[12px] text-[var(--color-text-secondary,#a1a1aa)] truncate flex items-center gap-1.5 mt-0.5">
+                          <span>{act.subtitle}</span>
+                          {act.timeText && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">{act.timeText}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {act.valueText && (
+                        <span className="text-[12.5px] sm:text-[13px] font-extrabold text-[var(--gm-primary,#FE540B)] tabular-nums whitespace-nowrap">
+                          {act.valueText}
+                        </span>
+                      )}
+                      <ArrowUpRight
+                        size={15}
+                        className="text-[var(--color-text-secondary,#a1a1aa)] group-hover:text-[var(--gm-primary,#FE540B)] group-hover:translate-x-0.5 transition-all shrink-0"
+                      />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-[15px] sm:rounded-[16px] bg-white/[0.025] border border-dashed border-[var(--color-border-default)]">
+              <p className="text-[12px] sm:text-[13px] text-[var(--color-text-secondary,#a1a1aa)] leading-snug">
+                Nenhuma atividade registrada neste dia. Use um atalho rápido para lançar agora:
+              </p>
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenNewBudget}
+                  className="col-span-2 sm:col-span-1 px-3.5 h-9 rounded-full bg-[var(--gm-primary,#FE540B)] text-white text-[12px] sm:text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-92 transition-opacity cursor-pointer"
+                >
+                  <Plus size={14} strokeWidth={2.4} />
+                  <span>Novo Orçamento</span>
+                </button>
+                <Link
+                  to="/clients"
+                  onPointerEnter={() => preloadRoute("/clients")}
+                  className="gm-week-shortcut-btn px-3.5 h-9 rounded-full border border-[var(--color-border-default)] text-[12px] sm:text-[12.5px] font-semibold text-white inline-flex items-center justify-center gap-1.5 hover:border-[var(--gm-primary,#FE540B)]/55 transition-colors"
+                >
+                  <Users size={14} />
+                  <span>Clientes</span>
+                </Link>
+                <Link
+                  to="/expenses"
+                  onPointerEnter={() => preloadRoute("/expenses")}
+                  className="gm-week-shortcut-btn px-3.5 h-9 rounded-full border border-[var(--color-border-default)] text-[12px] sm:text-[12.5px] font-semibold text-white inline-flex items-center justify-center gap-1.5 hover:border-[var(--gm-primary,#FE540B)]/55 transition-colors"
+                >
+                  <Receipt size={14} />
+                  <span>Despesas</span>
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 3. BARRA DE ALERTA / PENDÊNCIAS INTELIGENTES */}
+      <Link
+        to={pendingAlert.to}
+        onPointerEnter={() => preloadRoute(pendingAlert.to)}
+        className={`w-full px-4 sm:px-5 py-3 sm:py-3.5 rounded-[16px] flex items-center justify-between gap-2.5 sm:gap-3 transition-colors select-none group ${
+          pendingAlert.kind === "clear" ? "gm-alert-bar--clear" : "gm-alert-bar"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          {pendingAlert.kind === "clear" ? (
+            <CheckCircle2 size={17} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+          ) : (
+            <Bell size={17} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+          )}
+          <span className="text-[12.5px] sm:text-[13.5px] font-semibold tracking-[-0.01em] truncate">
+            {pendingAlert.text}
+          </span>
+        </div>
+        <ArrowUpRight
+          size={15}
+          className="shrink-0 text-[var(--gm-primary,#FE540B)] opacity-80 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
+        />
+      </Link>
+
+      {/* 4. BANNER CARROSSEL FINANCEIRO — ANIMAÇÃO HORIZONTAL EM LOOP COM PAUSA DE 3s */}
+      <section
+        aria-label="Indicadores financeiros"
+        className="space-y-3.5"
+        onMouseEnter={() => setCarouselPaused(true)}
+        onMouseLeave={() => setCarouselPaused(false)}
+        onFocus={() => setCarouselPaused(true)}
+        onBlur={() => setCarouselPaused(false)}
+      >
+        <div className="gm-dashboard-carousel-shell relative overflow-hidden rounded-[22px] sm:rounded-[24px] border border-[var(--gm-primary,#FE540B)]/35 bg-[#111216] min-h-[150px] sm:min-h-[214px] select-none touch-pan-y">
+          <AnimatePresence mode="popLayout" initial={false} custom={slideDir}>
+            <motion.div
+              key={currentSlide.label}
+              custom={slideDir}
+              initial={{ x: slideDir > 0 ? "100%" : "-100%", opacity: 0.35 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: slideDir > 0 ? "-100%" : "100%", opacity: 0.35 }}
+              transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+              drag="x"
+              dragDirectionLock
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.28}
+              onDragStart={() => {
+                isDraggingSlideRef.current = true;
+                setCarouselPaused(true);
+              }}
+              onDragEnd={(_event, info) => {
+                const swipedLeft = info.offset.x < -48 || info.velocity.x < -300;
+                const swipedRight = info.offset.x > 48 || info.velocity.x > 300;
+                if (swipedLeft) {
+                  goToSlide(activeSlide + 1, 1);
+                } else if (swipedRight) {
+                  goToSlide(activeSlide - 1, -1);
+                }
+                setCarouselPaused(false);
+                window.setTimeout(() => {
+                  isDraggingSlideRef.current = false;
+                }, 120);
+              }}
+              onClick={() => {
+                if (isDraggingSlideRef.current) return;
+                navigate(currentSlide.to);
+              }}
               role="button"
               tabIndex={0}
-              data-no-scale="true"
-              onClick={() => setIsRecentBudgetsExpanded(true)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  setIsRecentBudgetsExpanded(true);
+                  navigate(currentSlide.to);
+                } else if (e.key === "ArrowRight") {
+                  goToSlide(activeSlide + 1, 1);
+                } else if (e.key === "ArrowLeft") {
+                  goToSlide(activeSlide - 1, -1);
                 }
               }}
-              className="px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer hover:bg-white/[0.02] transition-colors"
+              className={`gm-dashboard-carousel-slide w-full min-h-[150px] sm:min-h-[214px] ${currentSlide.leftBg} grid grid-cols-2 cursor-grab active:cursor-grabbing select-none touch-pan-y group`}
+              title="Arraste para o lado para alternar ou clique para ver detalhes"
             >
-              {recentBudgets.length === 0 ? (
-                <span className="text-[11px] sm:text-xs font-medium text-[#8B8B92] truncate">
-                  Nenhum orçamento emitido ainda • Toque para expandir
+              {/* Metade Esquerda: Métrica Principal (Cor Sólida) */}
+              <div className="p-3.5 sm:p-8 flex flex-col justify-center gap-0.5 sm:gap-1.5 relative z-10 pointer-events-none min-w-0">
+                <span className="text-[11.5px] sm:text-[13.5px] font-bold text-[var(--gm-primary,#FE540B)] tracking-[-0.01em] truncate">
+                  {currentSlide.label}
                 </span>
-              ) : (
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="w-2 h-2 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" />
-                  <span className="text-xs font-semibold text-[#F2F2F3] truncate">
-                    {recentBudgets[0].client_name}
-                  </span>
-                  <span className="text-[11px] font-mono font-bold text-[#8B8B92] tabular-nums shrink-0">
-                    {recentBudgets[0].total_amount.toLocaleString("pt-BR", {
-                      style: "currency",
-                      currency: "BRL",
-                    })}
-                  </span>
+                <div className="text-[clamp(1.25rem,5.4vw,2.75rem)] font-extrabold text-white tracking-[-0.03em] tabular-nums leading-tight truncate">
+                  {currentSlide.value}
                 </div>
-              )}
-              <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-[var(--gm-primary,#FE540B)] shrink-0">
-                Expandir
-              </span>
-            </div>
-          ) : (
-            <>
-              {/* Lista compacta no mobile */}
-              <div className="md:hidden divide-y divide-[#26262A]">
-                {recentBudgets.length === 0 ? (
-                  <div className="px-4 py-5 text-center text-xs font-semibold text-[#8B8B92]">
-                    Nenhum orçamento emitido ainda. Clique em "Novo Orçamento" para começar.
-                  </div>
-                ) : (
-                  recentBudgets.map((item) => (
+                <span className="text-[11px] sm:text-[13px] font-medium text-white/70 mt-0.5 truncate">
+                  {currentSlide.sub}
+                </span>
+              </div>
+
+              {/* Metade Direita: Imagem Personalizada do ADM ou Painel Visual Sólido Padrão */}
+              <div
+                className={`gm-dashboard-carousel-right ${currentSlideBanner?.url ? "has-custom-bg" : ""} relative overflow-hidden min-h-[150px] sm:min-h-[214px] flex items-center justify-center ${currentSlide.rightBg} border-l border-white/[0.08] pointer-events-none`}
+              >
+                {currentSlideBanner?.url ? (
+                  <>
+                    <img
+                      src={currentSlideBanner.url}
+                      alt={currentSlide.label}
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover will-change-transform transition-transform duration-500"
+                      style={{
+                        objectPosition: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                        transform: `scale(${currentSlideBanner.zoom})`,
+                        transformOrigin: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                      }}
+                    />
                     <div
-                      key={item.id}
-                      onClick={() => navigate("/budgets")}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-white/[0.03] transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div className="w-7 h-7 rounded-[4px] border border-[#26262A] bg-[#1b1b1e] flex items-center justify-center text-[#8B8B92] font-mono font-bold text-[10px] uppercase shrink-0">
-                          {item.client_name.substring(0, 2)}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-[#f2f2f3] truncate">
-                            {item.client_name}
-                          </div>
-                          <div className="text-[11px] text-[#8b8b92] truncate">
-                            {item.service_name}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span className="text-xs font-bold font-mono tabular-nums text-[#f2f2f3]">
-                          {item.total_amount.toLocaleString("pt-BR", {
-                            style: "currency",
-                            currency: "BRL",
-                          })}
-                        </span>
-                        {getStatusBadge(item.status)}
-                      </div>
+                      className="absolute inset-0"
+                      style={{
+                        background:
+                          "linear-gradient(180deg, rgba(10,12,18,0.08) 0%, rgba(10,12,18,0.52) 100%)",
+                      }}
+                    />
+                    <span className="gm-carousel-img-cta hidden sm:inline-flex absolute bottom-3.5 left-3.5 z-10 px-3.5 py-1.5 rounded-full bg-[#0B0C10]/78 border border-white/18 text-[12px] font-semibold text-white items-center gap-1.5">
+                      Ver detalhes <ArrowUpRight size={13.5} className="text-[var(--gm-accent,#FF7A38)]" />
+                    </span>
+                  </>
+                ) : (
+                  <div className="p-3.5 sm:p-8 flex flex-col items-center gap-1.5 sm:gap-2.5">
+                    <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-[14px] sm:rounded-[18px] bg-[var(--gm-primary,#FE540B)]/16 border border-[var(--gm-primary,#FE540B)]/38 flex items-center justify-center text-[var(--gm-accent,#FF7A38)] group-hover:scale-105 transition-transform">
+                      <SlideIcon size={21} strokeWidth={1.9} className="sm:w-6 sm:h-6" />
                     </div>
-                  ))
+                    <span className="text-[11.5px] sm:text-[13px] font-semibold text-white/85 group-hover:text-white inline-flex items-center gap-1 transition-colors whitespace-nowrap">
+                      Ver detalhes <ArrowUpRight size={13} className="text-[var(--gm-accent,#FF7A38)]" />
+                    </span>
+                  </div>
                 )}
               </div>
+            </motion.div>
+          </AnimatePresence>
 
-              {/* Tabela completa no desktop */}
-              <div className="hidden md:block overflow-x-auto relative z-10">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-[#26262a] text-xs font-mono font-bold text-[#8b8b92] uppercase tracking-wider bg-white/[0.01]">
-                      <th className="px-4 sm:px-6 py-3.5">CLIENTE</th>
-                      <th className="px-4 sm:px-6 py-3.5">SERVIÇO</th>
-                      <th className="px-4 sm:px-6 py-3.5 text-right">VALOR</th>
-                      <th className="px-4 sm:px-6 py-3.5 text-right">STATUS</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#26262a] text-sm">
-                    {recentBudgets.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-6 py-8 text-center text-xs font-semibold text-[#8b8b92]">
-                          Nenhum orçamento emitido ainda. Clique em "Novo Orçamento" para começar.
-                        </td>
-                      </tr>
-                    ) : (
-                      recentBudgets.map((item) => (
-                        <tr
-                          key={item.id}
-                          className="hover:bg-white/[0.03] transition-colors cursor-pointer group"
-                          onClick={() => navigate(`/budgets`)}
-                        >
-                          <td className="px-4 sm:px-6 py-3.5 font-bold text-[#f2f2f3] whitespace-nowrap">
-                            <div className="flex items-center gap-3">
-                              <div className="w-7 h-7 rounded-[4px] border border-[#26262a] bg-[#1b1b1e] flex items-center justify-center text-[#8b8b92] font-mono font-bold text-[11px] uppercase shrink-0 group-hover:bg-[#f65a1a] group-hover:text-black group-hover:border-[#f65a1a] transition-colors">
-                                {item.client_name.substring(0, 2)}
-                              </div>
-                              <span className="text-sm font-semibold text-[#f2f2f3] truncate max-w-[160px] sm:max-w-[220px]">
-                                {item.client_name}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-4 sm:px-6 py-3.5 text-[#8b8b92] font-medium whitespace-nowrap max-w-[160px] sm:max-w-[240px] truncate">
-                            {item.service_name}
-                          </td>
-                          <td className="px-4 sm:px-6 py-3.5 font-bold font-mono tabular-nums text-right text-[#f2f2f3] whitespace-nowrap">
-                            {item.total_amount.toLocaleString("pt-BR", {
-                              style: "currency",
-                              currency: "BRL",
-                            })}
-                          </td>
-                          <td className="px-4 sm:px-6 py-3.5 text-right whitespace-nowrap">
-                            {getStatusBadge(item.status)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+          <BannerEditPencilButton
+            slotId={currentSlide.slotId}
+            group="carousel"
+          />
         </div>
-      </div>
 
-      {/* SEPARADOR: MOTOR DE DOWNLOAD */}
-      <SectionDivider label="Motor de download" />
+        {/* Paginação em pontos centralizada com barra de progresso 3s + botão Exportar Relatório */}
+        <div className="relative flex items-center justify-between sm:justify-center gap-2.5 min-h-[34px] px-0.5">
+          <div className="flex items-center justify-center gap-1.5 sm:gap-2" role="tablist" aria-label="Alternar indicador">
+            {financialSlides.map((slide, idx) => {
+              const active = idx === activeSlide;
+              return (
+                <button
+                  key={slide.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={slide.label}
+                  onClick={() => goToSlide(idx)}
+                  className={`gm-carousel-dot relative overflow-hidden h-[7px] rounded-full transition-all cursor-pointer ${
+                    active
+                      ? "w-7 sm:w-9 bg-white/20"
+                      : "w-[7px] bg-white/20 hover:bg-[var(--gm-primary,#FE540B)]/60"
+                  }`}
+                >
+                  {active && (
+                    <span
+                      key={`${activeSlide}-${carouselPaused ? "paused" : "run"}`}
+                      className={`absolute inset-0 rounded-full bg-[var(--gm-primary,#FE540B)] ${
+                        carouselPaused ? "" : "gm-carousel-progress-fill"
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting}
+            className="gm-export-report-btn sm:absolute sm:right-0 h-8 sm:h-9 px-3.5 sm:px-4 rounded-full bg-[#16171E] hover:bg-[#1F212B] border border-[var(--color-border-default)] text-[11.5px] sm:text-[12.5px] font-semibold text-white inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+            title={
+              consolidatedAccess.allowed
+                ? "Exportar Relatório Consolidado em PDF"
+                : "Exclusivo do Plano Profissional"
+            }
+          >
+            {exporting ? (
+              <Loader2 size={13.5} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
+            ) : !consolidatedAccess.allowed ? (
+              <Lock size={13} className="text-amber-400" />
+            ) : (
+              <Download size={13.5} className="text-[var(--gm-primary,#FE540B)]" />
+            )}
+            <span>Exportar relatório</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 5. WORKSPACE PRINCIPAL EM 2 COLUNAS: ACESSO RÁPIDO + ORÇAMENTOS RECENTES */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
+        {/* Esquerda: Acesso Rápido (Sem caixas externas, cor sólida no contêiner) */}
+        <div className="gm-bg-glass-card rounded-[22px] sm:rounded-[24px] bg-[#111216] border border-[var(--color-border-default)] p-4 sm:p-6 flex flex-col gap-4 sm:gap-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+              <h2 className="text-[16px] sm:text-[17px] font-bold text-white tracking-[-0.02em] truncate">
+                Acesso Rápido
+              </h2>
+            </div>
+            <Link
+              to="/configuracoes"
+              onPointerEnter={() => preloadRoute("/configuracoes")}
+              className="px-3.5 sm:px-4 py-1.5 rounded-full bg-[#181920] hover:bg-[#222430] border border-[var(--color-border-default)] text-[12px] sm:text-[12.5px] font-semibold text-white transition-colors shrink-0"
+            >
+              Ajustes
+            </Link>
+          </div>
+
+          <div
+            ref={quickGridRef}
+            className="symb-wrap symb-wrap--quick grid grid-cols-3 gap-y-3.5 gap-x-2 sm:gap-y-5 sm:gap-x-4 my-auto py-1 relative"
+          >
+            <span className="symb-trail" aria-hidden="true" />
+            <span className="symb-pill" aria-hidden="true">
+              <span className="symb-spread" />
+            </span>
+
+            {quickShortcuts.map((item, idx) => {
+              const Icon = item.icon;
+              const locked = item.feature ? !canAccess(item.feature).allowed : false;
+              const isSymbActive = activeQuickIdx === idx;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onPointerEnter={(e) => {
+                    preloadRoute(item.to);
+                    handleQuickSymbMove(idx, e.currentTarget);
+                  }}
+                  onFocus={(e) => handleQuickSymbMove(idx, e.currentTarget)}
+                  onTouchStart={(e) => {
+                    preloadRoute(item.to);
+                    handleQuickSymbMove(idx, e.currentTarget);
+                  }}
+                  className={`gm-quick-item relative z-[2] flex flex-col items-center justify-center gap-2 sm:gap-2.5 py-2 sm:py-2.5 px-1 sm:px-2 rounded-[20px] sm:rounded-[22px] bg-transparent border-0 group select-none focus:outline-none transition-transform active:scale-[0.95] ${
+                    isSymbActive ? "is-symb-active" : ""
+                  }`}
+                >
+                  <div className="relative w-14 h-14 sm:w-[70px] sm:h-[70px] rounded-[18px] sm:rounded-[20px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/32 group-hover:bg-[var(--gm-primary,#FE540B)]/22 group-hover:border-[var(--gm-primary,#FE540B)]/70 flex items-center justify-center transition-all">
+                    {locked && (
+                      <Lock
+                        size={11}
+                        strokeWidth={2.4}
+                        className="absolute top-1.5 right-1.5 text-amber-400/90 pointer-events-none"
+                      />
+                    )}
+                    <Icon
+                      size={25}
+                      strokeWidth={1.9}
+                      style={{
+                        color:
+                          "var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B)))",
+                      }}
+                      className={`sm:w-7 sm:h-7 transition-transform duration-200 group-hover:scale-110 ${locked ? "opacity-55" : "opacity-100"}`}
+                    />
+                  </div>
+                  <span className="text-[12px] sm:text-[14px] font-semibold text-white/90 group-hover:text-white tracking-[-0.01em] text-center leading-tight truncate max-w-full">
+                    {item.label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Atalhos Destaque Mobile: Painel ADM + Minha Bio logo abaixo do Acesso Rápido */}
+        <div className="flex flex-col gap-2.5 lg:hidden">
+          {isSuperAdmin && (
+            <Link
+              to="/admin/usuarios"
+              onPointerEnter={() => preloadRoute("/admin/usuarios")}
+              className="gm-mobile-feature-cta w-full h-[54px] px-4 rounded-[16px] bg-[var(--gm-primary,#FE540B)] text-white flex items-center justify-center gap-3 font-extrabold text-[14.5px] tracking-[-0.015em] active:scale-[0.98] transition-all select-none"
+            >
+              <span className="w-8 h-8 rounded-[10px] bg-black/22 flex items-center justify-center shrink-0">
+                <Users size={17} strokeWidth={2.2} className="text-white" />
+              </span>
+              <span>Painel ADM</span>
+            </Link>
+          )}
+
+          <Link
+            to="/minha-bio"
+            onPointerEnter={() => preloadRoute("/minha-bio")}
+            className="gm-mobile-feature-outline w-full h-[54px] px-4 rounded-[16px] bg-[#14151B] border border-[var(--gm-primary,#FE540B)]/45 text-white flex items-center justify-center gap-3 font-bold text-[14.5px] tracking-[-0.015em] active:scale-[0.98] transition-all select-none"
+          >
+            <span className="w-8 h-8 rounded-[10px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/32 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+              <Smartphone size={17} strokeWidth={2.1} />
+            </span>
+            <span>Minha Bio</span>
+          </Link>
+        </div>
+
+        {/* Direita: Orçamentos Recentes (Cápsula expansível no mobile, sempre aberta no desktop) */}
+        <div className="gm-bg-glass-card rounded-[20px] sm:rounded-[24px] bg-[#111216] border border-[var(--color-border-default)] p-3.5 sm:p-6 flex flex-col">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={mobileBudgetsOpen}
+            onClick={() => setMobileBudgetsOpen((prev) => !prev)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setMobileBudgetsOpen((prev) => !prev);
+              }
+            }}
+            className="flex items-center justify-between gap-2 cursor-pointer lg:cursor-default select-none"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 className="text-[15.5px] sm:text-[17px] font-bold text-white tracking-[-0.02em] truncate">
+                  Orçamentos Recentes
+                </h2>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenNewBudget();
+                }}
+                className="h-8 sm:h-9 px-3 sm:px-4 rounded-full bg-[var(--gm-primary,#FE540B)]/15 hover:bg-[var(--gm-primary,#FE540B)]/25 border border-[var(--gm-primary,#FE540B)]/45 text-[11.5px] sm:text-[12.5px] font-bold text-[var(--gm-primary,#FE540B)] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+              >
+                + Novo
+              </button>
+              <span
+                aria-hidden="true"
+                className="lg:hidden w-8 h-8 rounded-full bg-white/[0.04] border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-secondary,#a1a1aa)] shrink-0"
+              >
+                <ChevronDown
+                  size={16}
+                  strokeWidth={2.2}
+                  className={`transition-transform duration-200 ${
+                    mobileBudgetsOpen ? "rotate-180 text-[var(--gm-primary,#FE540B)]" : ""
+                  }`}
+                />
+              </span>
+            </div>
+          </div>
+
+          <div
+            className={`${
+              mobileBudgetsOpen ? "flex mt-3.5 pt-3 border-t border-white/[0.07]" : "hidden"
+            } lg:flex lg:mt-4 lg:pt-0 lg:border-t-0 flex-1 flex-col`}
+          >
+            {recentBudgets.length === 0 ? (
+              <p className="text-[13px] sm:text-[13.5px] text-[var(--color-text-secondary,#a1a1aa)] pt-2">
+                Nenhum orçamento registrado nos próximos dias.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/[0.07] -mx-1">
+                {recentBudgets.slice(0, 5).map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => navigate("/budgets")}
+                    className="px-2 sm:px-2.5 py-2.5 sm:py-3 rounded-[14px] flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-white/[0.05] transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13.5px] sm:text-[14px] font-semibold text-white truncate tracking-[-0.01em]">
+                        {item.client_name}
+                      </div>
+                      <div className="text-[11.5px] sm:text-[12px] text-[var(--color-text-secondary,#a1a1aa)] truncate mt-0.5">
+                        {item.service_name}
+                      </div>
+                    </div>
+                    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-2.5 shrink-0">
+                      <span className="text-[13px] sm:text-[13.5px] font-bold tabular-nums text-white whitespace-nowrap">
+                        {formatCurrency(item.total_amount)}
+                      </span>
+                      {getStatusBadge(item.status)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-auto pt-3.5 border-t border-white/[0.08] flex items-center justify-between gap-2">
+              <span className="text-[12px] sm:text-[12.5px] text-[var(--color-text-secondary,#a1a1aa)] tabular-nums truncate">
+                {monthlyBudgetsCount} {monthlyBudgetsCount === 1 ? "orçamento" : "orçamentos"} este mês
+              </span>
+              <Link
+                to="/budgets"
+                onPointerEnter={() => preloadRoute("/budgets")}
+                className="text-[12.5px] sm:text-[13px] font-semibold text-[var(--gm-accent,#FF7A38)] hover:text-white inline-flex items-center gap-1 transition-colors shrink-0"
+              >
+                Ver todos <ArrowUpRight size={14} />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. MOTOR UNIVERSAL DE DOWNLOAD (PRESERVADO E SIMPLIFICADO NO MOBILE) */}
       <MediaDownloader />
 
-      {/* SEPARADOR: AÇÕES RÁPIDAS */}
-      <SectionDivider label="Ações rápidas" />
-
-      {/* 5. LOWER SECTION: GRID 2 COLUMNS (EQUAL SIZES) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 mt-1 mb-4 items-stretch">
-        {/* LEFT COLUMN: NOVO CLIENTE */}
-        <div className="forge-spec h-full flex flex-col">
-          <div className="forge-spec__bar">
-            <span className="forge-spec__id">06</span>
-            <span className="forge-spec__title">NOVO CLIENTE · CADASTRO</span>
-            <span className="forge-spec__status">RÁPIDO</span>
+      {/* 7. CADASTRO RÁPIDO & PALETA OFICIAL (CÁPSULAS MINIMALISTAS NO MOBILE, SEMPRE ABERTAS NO DESKTOP) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5 items-stretch pb-2">
+        <div className="gm-bg-glass-card rounded-[20px] sm:rounded-[24px] bg-[#111216] border border-[var(--color-border-default)] h-full flex flex-col overflow-hidden">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={mobileQuickClientOpen}
+            onClick={() => setMobileQuickClientOpen((prev) => !prev)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setMobileQuickClientOpen((prev) => !prev);
+              }
+            }}
+            className={`px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-2.5 cursor-pointer lg:cursor-default select-none ${
+              mobileQuickClientOpen ? "border-b border-[var(--color-border-default)]" : "lg:border-b lg:border-[var(--color-border-default)]"
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 className="text-[15px] sm:text-[16px] font-bold text-white tracking-[-0.02em] truncate">
+                  Novo Cliente
+                </h2>
+                <p className="hidden md:block text-[12.5px] text-[var(--color-text-secondary,#a1a1aa)] mt-0.5 truncate">
+                  Cadastro rápido direto na base
+                </p>
+              </div>
+            </div>
+            <span
+              aria-hidden="true"
+              className="lg:hidden w-8 h-8 rounded-full bg-white/[0.04] border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-secondary,#a1a1aa)] shrink-0"
+            >
+              <ChevronDown
+                size={16}
+                strokeWidth={2.2}
+                className={`transition-transform duration-200 ${
+                  mobileQuickClientOpen ? "rotate-180 text-[var(--gm-primary,#FE540B)]" : ""
+                }`}
+              />
+            </span>
           </div>
-          <div className="forge-spec__body">
-            <form onSubmit={handleCreateClient} className="space-y-4">
-              <div className="forge-field">
-                <label className="forge-field__label">Nome do Cliente</label>
+          <div className={`${mobileQuickClientOpen ? "flex" : "hidden"} lg:flex p-4 sm:p-6 flex-1 flex-col`}>
+            <form onSubmit={handleCreateClient} className="space-y-4 flex-1 flex flex-col">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[12.5px] font-semibold text-white/85">Nome do cliente</label>
                 <input
                   type="text"
-                  placeholder="Ex: Nome ou empresa do cliente"
+                  placeholder="Ex: Nome ou empresa"
                   value={newClientName}
                   onChange={(e) => setNewClientName(e.target.value)}
-                  className="forge-field__input"
+                  className="gm-input w-full h-11 px-4 rounded-[14px]"
                 />
               </div>
 
-              <div className="forge-field">
-                <label className="forge-field__label">WhatsApp / Telefone</label>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[12.5px] font-semibold text-white/85">WhatsApp / Telefone</label>
                 <input
                   type="text"
                   placeholder="(00) 90000-0000"
                   value={newClientPhone}
                   onChange={(e) => setNewClientPhone(formatPhoneBR(e.target.value))}
                   inputMode="tel"
-                  className="forge-field__input"
+                  className="gm-input w-full h-11 px-4 rounded-[14px]"
                 />
               </div>
 
@@ -870,21 +1659,17 @@ export default function Dashboard() {
                 <button
                   type="submit"
                   disabled={savingClient}
-                  className="forge-btn forge-btn--primary w-full !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,box-shadow] duration-150 group cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-none select-none"
+                  className="gm-primary-solid-btn w-full h-11 min-h-[44px] px-5 rounded-full bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-white text-[14px] font-bold tracking-[-0.012em] inline-flex items-center justify-center gap-2 active:scale-[0.975] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none"
                 >
                   {savingClient ? (
                     <>
-                      <Loader2 size={20} className="w-5 h-5 animate-spin shrink-0" />
-                      <span className="text-sm font-bold tracking-wider">CADASTRANDO...</span>
+                      <Loader2 size={16} className="animate-spin shrink-0" />
+                      <span>Cadastrando...</span>
                     </>
                   ) : (
                     <>
-                      <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
-                        <Plus size={20} strokeWidth={2.6} className="w-5 h-5 shrink-0 gm-btn-plus-black" />
-                      </span>
-                      <span className="text-sm font-bold tracking-wider">
-                        CADASTRAR CLIENTE
-                      </span>
+                      <Plus size={18} strokeWidth={2.4} className="shrink-0" />
+                      <span>Cadastrar Cliente</span>
                     </>
                   )}
                 </button>
@@ -893,64 +1678,95 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* RIGHT COLUMN: PALETA DO SISTEMA (EQUAL SIZE TO NOVO CLIENTE) */}
-        <div className="forge-spec h-full flex flex-col">
-          <div className="forge-spec__bar">
-            <span className="forge-spec__id">07</span>
-            <span className="forge-spec__title">PALETA DE CORES · SISTEMA</span>
-            <span className="forge-spec__status forge-spec__status--live tabular-nums">8 CORES</span>
-          </div>
-          <div className="forge-spec__body flex-1 flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#26262A]">
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-[color:var(--gm-text)] tracking-tight leading-snug">
+        <div className="gm-bg-glass-card rounded-[20px] sm:rounded-[24px] bg-[#14151B] border border-[var(--color-border-default)] h-full flex flex-col overflow-hidden">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={mobilePaletteOpen}
+            onClick={() => setMobilePaletteOpen((prev) => !prev)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setMobilePaletteOpen((prev) => !prev);
+              }
+            }}
+            className={`px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-2.5 cursor-pointer lg:cursor-default select-none ${
+              mobilePaletteOpen ? "border-b border-[var(--color-border-default)]" : "lg:border-b lg:border-[var(--color-border-default)]"
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 className="text-[15px] sm:text-[16px] font-bold text-white tracking-[-0.02em] truncate">
                   Paleta Oficial
                 </h2>
-                <p className="text-xs text-[color:var(--gm-text-tertiary)] font-medium mt-0.5">
-                  Clique em qualquer cor para copiar o código HEX
+                <p className="hidden md:block text-[12.5px] text-[var(--color-text-secondary,#a1a1aa)] mt-0.5 truncate">
+                  Toque em qualquer cor para copiar o HEX
                 </p>
               </div>
             </div>
-
-            {/* GRID DE CARDS DA PALETA */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-auto">
+            <span
+              aria-hidden="true"
+              className="lg:hidden w-8 h-8 rounded-full bg-white/[0.04] border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-secondary,#a1a1aa)] shrink-0"
+            >
+              <ChevronDown
+                size={16}
+                strokeWidth={2.2}
+                className={`transition-transform duration-200 ${
+                  mobilePaletteOpen ? "rotate-180 text-[var(--gm-primary,#FE540B)]" : ""
+                }`}
+              />
+            </span>
+          </div>
+          <div className={`${mobilePaletteOpen ? "flex" : "hidden"} lg:flex p-4 sm:p-6 flex-1 flex-col justify-center`}>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 my-auto">
               {[
-                { name: "Ink", hex: "#0B0B0C" },
-                { name: "Graphite", hex: "#131315" },
-                { name: "Slate", hex: "#1B1B1E" },
-                { name: "Filament", hex: "#26262A" },
-                { name: "Primária", hex: appSettings?.brand_primary || (typeof window !== "undefined" ? getComputedStyle(document.documentElement).getPropertyValue("--gm-primary").trim() : "") || "#FE540B" },
-                { name: "Acento", hex: appSettings?.brand_accent || (typeof window !== "undefined" ? getComputedStyle(document.documentElement).getPropertyValue("--gm-accent").trim() : "") || "#FF7A38" },
-                { name: "Bone", hex: "#F2F2F3" },
-                { name: "Ash", hex: "#8B8B92" },
+                { name: "Base", hex: "#09090B" },
+                { name: "Muted", hex: "#050507" },
+                { name: "Raised", hex: "#111216" },
+                { name: "Elevated", hex: "#181920" },
+                {
+                  name: "Destaque",
+                  hex:
+                    appSettings?.brand_primary ||
+                    (typeof window !== "undefined"
+                      ? getComputedStyle(document.documentElement).getPropertyValue("--gm-primary").trim()
+                      : "") ||
+                    "#FE540B",
+                },
+                { name: "Accent", hex: appSettings?.brand_accent || "#FF7A38" },
+                { name: "Primary", hex: "#F4F4F6" },
+                { name: "Slate", hex: "#A1A1AA" },
               ].map((color) => (
                 <div
                   key={color.name}
                   onClick={() => {
                     try {
                       navigator.clipboard.writeText(color.hex);
-                      pushToast({ title: "Cor copiada", message: `Cor ${color.name} (${color.hex}) copiada!`, type: "success" });
-                    } catch (e) {}
+                      pushToast({
+                        title: "Cor copiada",
+                        message: `Cor ${color.name} (${color.hex}) copiada!`,
+                        type: "success",
+                      });
+                    } catch {}
                   }}
-                  className="rounded-[6px] overflow-hidden hover:border-[var(--gm-primary,#FE540B)]/70 active:scale-[0.96] transition-[transform,border-color] duration-150 cursor-pointer group shadow-none flex flex-col border border-[#26262A] bg-transparent select-none"
+                  className="rounded-[14px] overflow-hidden hover:border-[var(--gm-primary,#FE540B)]/65 active:scale-[0.96] transition-[transform,border-color] duration-150 cursor-pointer group flex flex-col border border-[var(--color-border-default)] bg-[#111216] select-none"
                   title={`Clique para copiar ${color.hex}`}
                 >
-                  {/* Bloco Único/Superior com a Cor preenchendo o topo de ponta a ponta */}
                   <div
-                    className="h-14 sm:h-16 w-full transition-transform duration-300 group-hover:scale-[1.03] relative"
+                    className="gm-swatch-exact h-12 sm:h-14 w-full transition-transform duration-300 group-hover:scale-[1.03] relative"
                     style={{ backgroundColor: color.hex }}
                   >
-                    {color.hex === "#F2F2F3" && (
-                      <div className="absolute inset-0 border border-slate-300/40 pointer-events-none" />
+                    {color.hex === "#F4F4F6" && (
+                      <div className="absolute inset-0 border border-black/15 pointer-events-none" />
                     )}
                   </div>
 
-                  {/* Painel Inferior com Nome e Código Hex integrado sem borda interna duplicada */}
-                  <div className="p-2 sm:p-2.5 bg-[#0B0B0C] flex flex-col justify-center">
-                    <h4 className="text-xs font-bold text-white group-hover:text-[var(--gm-primary,#FE540B)] transition-colors leading-tight">
+                  <div className="p-2.5 bg-[#111216] flex flex-col justify-center border-t border-[var(--color-border-default)]">
+                    <h4 className="text-[12px] font-semibold text-white group-hover:text-[var(--gm-accent,#FF7A38)] transition-colors leading-tight tracking-[-0.01em]">
                       {color.name}
                     </h4>
-                    <p className="text-[11px] font-mono text-[#8B8B92] uppercase mt-0.5 tracking-wider font-semibold tabular-nums">
+                    <p className="text-[11px] text-[var(--color-text-secondary,#a1a1aa)] uppercase mt-0.5 tracking-wider font-medium tabular-nums">
                       {color.hex}
                     </p>
                   </div>
@@ -960,6 +1776,9 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* 8. CARROSSEL ANIMADO DE MINIATURAS DOS PLANOS (ANEXO 3) */}
+      <DashboardPlansCarousel />
 
       <PlanLockedNotice
         variant="modal"

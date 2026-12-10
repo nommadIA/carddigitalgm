@@ -1,311 +1,855 @@
-self.addEventListener('install', (event) => {
-  self.skipWaiting();
-});
+/* eslint-disable no-restricted-globals */
+// CardDigital GM — Service Worker Camada 2 & 3 (2º Plano + Web Push App Fechado)
+const SW_VERSION = "v11-4layer";
+const STATIC_CACHE = "carddigital-gm-pwa-v11";
+const REMINDERS_CACHE = "reminders-cache";
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
-});
+const REMINDERS_STATE_URL = "/__reminders_state.json";
+const FIRED_KEYS_URL = "/__fired_keys.json";
+const VAPID_KEY_URL = "/__vapid_key.json";
+const PENDING_SUB_URL = "/__pending_sub.json";
 
-// Firebase Cloud Messaging Setup for background push
-importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
+const DEFAULT_ICON = "/assets/favicon-32x32.png";
+const DEFAULT_BADGE = "/assets/favicon-32x32.png";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyAx0InWwWYapHOlNfIL_D3s9sfQjmIRi-w",
-  authDomain: "gen-lang-client-0508823448.firebaseapp.com",
-  projectId: "gen-lang-client-0508823448",
-  storageBucket: "gen-lang-client-0508823448.firebasestorage.app",
-  messagingSenderId: "594745417419",
-  appId: "1:594745417419:web:08a669177a34794a57454e"
-};
+const BATTERY_TOLERANCE_MS = 90 * 60 * 1000; // 90 minutos de tolerância contra economia de bateria
+const FIRED_KEY_TTL_MS = 10 * 24 * 60 * 60 * 1000; // 10 dias de histórico
 
-firebase.initializeApp(firebaseConfig);
-const messaging = firebase.messaging();
+const VIBRATE_CRITICAL = [500, 180, 500, 180, 500, 180, 500];
+const VIBRATE_INFO = [300, 120, 300, 120, 300];
 
-const OFFICIAL_APP_FAVICON = "https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/logo.png";
-const SINGLE_APP_NOTIFICATION_TAG = "carddigital-gm-single-notification";
+const STATIC_ASSETS = ["/manifest.json"];
 
-let lastSwNotifKey = "";
-let lastSwNotifAt = 0;
-
-function showSingleAppNotification(title, options) {
-  const now = Date.now();
-  const body = (options && options.body) || "";
-  const dedupeKey = `${String(title).trim().toLowerCase()}::${String(body).trim().toLowerCase()}`;
-  if (dedupeKey === lastSwNotifKey && now - lastSwNotifAt < 6000) {
-    return Promise.resolve();
-  }
-  lastSwNotifKey = dedupeKey;
-  lastSwNotifAt = now;
-
-  const finalOptions = Object.assign({}, options, {
-    tag: SINGLE_APP_NOTIFICATION_TAG,
-    renotify: true,
-  });
-
-  return self.registration
-    .getNotifications()
-    .then((existing) => {
-      if (Array.isArray(existing)) {
-        existing.forEach((n) => {
-          if (n.tag !== SINGLE_APP_NOTIFICATION_TAG) {
-            try {
-              n.close();
-            } catch (e) {}
-          }
-        });
-      }
-      return self.registration.showNotification(title, finalOptions);
-    })
-    .catch(() => self.registration.showNotification(title, finalOptions));
-}
-
-function getLocalTodayKey() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-messaging.onBackgroundMessage((payload) => {
-  console.log('[sw.js] Received background message ', payload);
-  const title = payload.notification?.title || "CardDigital GM";
-  const body = payload.notification?.body || "Nova notificação recebida";
-  const icon = payload.notification?.icon || OFFICIAL_APP_FAVICON;
-
-  const notificationOptions = {
-    body,
-    icon,
-    badge: OFFICIAL_APP_FAVICON,
-    data: payload.data || { url: '/' },
-    vibrate: [200, 100, 200]
-  };
-
-  showSingleAppNotification(title, notificationOptions);
-});
-
-self.addEventListener('push', function(event) {
-  try {
-    const data = event.data?.json();
-    if (data && data.type === 'custom-local-alarm') {
-      const options = {
-        body: data.body,
-        icon: data.icon || OFFICIAL_APP_FAVICON,
-        badge: OFFICIAL_APP_FAVICON,
-        vibrate: [200, 100, 200],
-        data: { url: typeof data.url === 'string' ? data.url : '/' }
-      };
-      event.waitUntil(showSingleAppNotification(data.title, options));
-    }
-  } catch (e) {
-    // Let Firebase handle it
-  }
-});
-
-self.addEventListener('notificationclick', function(event) {
-  event.notification.close();
+// =========================================================================
+// 1. INSTALL & ACTIVATE (Preserva reminders-cache entre atualizações do app)
+// =========================================================================
+self.addEventListener("install", (event) => {
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windowClients => {
-      let targetUrl = event.notification.data?.url || '/';
-      
-      if (targetUrl.startsWith('/')) {
-        targetUrl = self.location.origin + targetUrl;
-      }
-
-      if (windowClients.length > 0) {
-        const client = windowClients[0];
-        client.focus();
-        
-        if (targetUrl.includes('/#')) {
-          client.postMessage({ type: 'NAVIGATE', url: targetUrl });
-        } else {
-          return client.navigate(targetUrl);
-        }
-      } else {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
+    caches
+      .open(STATIC_CACHE)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
-let intervalId;
-self.addEventListener('message', (event) => {
-  if (!event.data) return;
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== STATIC_CACHE && k !== REMINDERS_CACHE)
+            .map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
 
-  if (event.data === 'TEST_NOTIFICATION' || event.data.type === 'TEST_NOTIFICATION') {
-    const title = event.data.title || "🔔 CardDigital GM · Notificação de Teste";
-    const body = event.data.body || "Sua notificação em tempo real está funcionando perfeitamente dentro e fora do app!";
-    const icon = event.data.icon || OFFICIAL_APP_FAVICON;
-    const badge = event.data.badge || OFFICIAL_APP_FAVICON;
-    const options = {
-      body: body,
-      icon: icon,
-      badge: badge,
-      vibrate: [200, 100, 200],
-      requireInteraction: false,
-      data: { url: event.data.url || '/' }
-    };
-    showSingleAppNotification(title, options);
+// =========================================================================
+// 2. FETCH (Offline PWA sem interferir em Vite dev, /api/* ou Supabase)
+// =========================================================================
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+
+  if (url.origin !== self.location.origin) return;
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/@") ||
+    url.pathname.startsWith("/node_modules/") ||
+    url.pathname.startsWith("/src/") ||
+    url.pathname === "/sw.js" ||
+    url.pathname === "/firebase-messaging-sw.js" ||
+    url.pathname === "/index.css" ||
+    /\.(tsx?|jsx?)$/i.test(url.pathname) && !url.pathname.startsWith("/assets/")
+  ) {
+    return;
   }
 
-  // Notificação agendada (ex: 5s para testar minimizado ou 10s para segundo plano)
-  if (event.data.type === 'SCHEDULE_TEST_NOTIFICATION') {
-    const delay = event.data.delay || 5000;
-    const title = event.data.title || "🔔 CardDigital GM · Teste em Segundo Plano";
-    const body = event.data.body || "Notificação entregue com sucesso enquanto o app estava minimizado!";
-    const icon = event.data.icon || OFFICIAL_APP_FAVICON;
-    const badge = event.data.badge || OFFICIAL_APP_FAVICON;
-    const url = event.data.url || '/';
+  // Nunca intercepta importação de CSS como módulo JS do Vite (evita erro de MIME type)
+  if (req.destination === "script" && /\.css$/i.test(url.pathname)) {
+    return;
+  }
 
-    setTimeout(() => {
-      showSingleAppNotification(title, {
-        body,
-        icon,
-        badge,
-        vibrate: [200, 100, 200],
-        requireInteraction: false,
-        data: { url }
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(STATIC_CACHE).then((c) => c.put("/index.html", clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match("/index.html"))
+    );
+    return;
+  }
+
+  // Cache apenas de bundles versionados de produção em /assets/ e mídias/fontes estáticas
+  if (
+    url.pathname.startsWith("/assets/") ||
+    /\.(png|jpg|jpeg|webp|svg|ico|woff2?)$/i.test(url.pathname)
+  ) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        const net = fetch(req)
+          .then((res) => {
+            if (res && res.status === 200 && res.type === "basic") {
+              const clone = res.clone();
+              caches.open(STATIC_CACHE).then((c) => c.put(req, clone)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || net;
+      })
+    );
+  }
+});
+
+// =========================================================================
+// 3. HELPERS DE CACHE DEDICADO (reminders-cache)
+// =========================================================================
+async function readReminderJson(keyUrl, fallback) {
+  try {
+    const cache = await caches.open(REMINDERS_CACHE);
+    const res = await cache.match(keyUrl);
+    if (!res) return fallback;
+    return await res.json();
+  } catch {
+    return fallback;
+  }
+}
+
+async function writeReminderJson(keyUrl, data) {
+  try {
+    const cache = await caches.open(REMINDERS_CACHE);
+    await cache.put(
+      keyUrl,
+      new Response(JSON.stringify(data), {
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      })
+    );
+  } catch {}
+}
+
+async function getFiredKeys() {
+  const raw = await readReminderJson(FIRED_KEYS_URL, {});
+  const now = Date.now();
+  const cleaned = {};
+  let changed = false;
+  for (const [k, ts] of Object.entries(raw || {})) {
+    const numTs = Number(ts) || 0;
+    if (now - numTs <= FIRED_KEY_TTL_MS) {
+      cleaned[k] = numTs;
+    } else {
+      changed = true;
+    }
+  }
+  if (changed) {
+    await writeReminderJson(FIRED_KEYS_URL, cleaned);
+  }
+  return cleaned;
+}
+
+async function markFiredKey(key) {
+  if (!key) return;
+  const map = await getFiredKeys();
+  map[key] = Date.now();
+  await writeReminderJson(FIRED_KEYS_URL, map);
+}
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function formatLocalDate(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function formatLocalHHMM(d) {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function buildFiredKey(tipo, id, dateStr, hhmm) {
+  return `${String(tipo || "ALERT").toUpperCase()}|${String(id || "0")}|${dateStr}|${hhmm}`;
+}
+
+function parseLocalDateTime(dateStr, hhmm) {
+  try {
+    const [y, m, d] = String(dateStr).split("-").map(Number);
+    const [hh, mm] = String(hhmm || "08:00").split(":").map(Number);
+    if (!y || !m || !d) return null;
+    return new Date(y, m - 1, d, isNaN(hh) ? 8 : hh, isNaN(mm) ? 0 : mm, 0, 0);
+  } catch {
+    return null;
+  }
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+// =========================================================================
+// 4. COMPATIBILIDADE UNIVERSAL DE NOTIFICAÇÕES (showNotifSafe)
+// =========================================================================
+async function showNotifSafe(title, options = {}) {
+  const safeTitle = String(title || "CardDigital GM");
+  const isCritical = Boolean(options.critical || options.priority === "critical");
+  const isMuted = Boolean(options.silent) && !isCritical;
+
+  const fullOptions = {
+    body: String(options.body || ""),
+    icon: options.icon || DEFAULT_ICON,
+    badge: options.badge || DEFAULT_BADGE,
+    tag: options.tag || `gm-notif-${Date.now()}`,
+    data: {
+      url: options.url || (options.data && options.data.url) || "/",
+      reminderId: options.reminderId || (options.data && options.data.reminderId) || "",
+      reminderType: options.reminderType || (options.data && options.data.reminderType) || "",
+      title: safeTitle,
+      body: String(options.body || ""),
+      priority: isCritical ? "critical" : "normal",
+      firedKey: options.firedKey || (options.data && options.data.firedKey) || "",
+      ...(options.data || {}),
+    },
+    renotify: isCritical ? true : Boolean(options.renotify),
+    requireInteraction: isCritical ? true : Boolean(options.requireInteraction),
+    silent: isMuted,
+  };
+
+  if (!isMuted) {
+    fullOptions.vibrate = Array.isArray(options.vibrate)
+      ? options.vibrate
+      : isCritical
+      ? VIBRATE_CRITICAL
+      : VIBRATE_INFO;
+  }
+
+  if (Array.isArray(options.actions) && options.actions.length > 0) {
+    fullOptions.actions = options.actions.slice(0, 2);
+  }
+
+  try {
+    await self.registration.showNotification(safeTitle, fullOptions);
+    return true;
+  } catch {
+    // Fallback mínimo para navegadores com suporte restrito (ex: Safari / iOS / Edge legado)
+    try {
+      await self.registration.showNotification(safeTitle, {
+        body: fullOptions.body,
+        icon: fullOptions.icon,
+        badge: fullOptions.badge,
+        tag: fullOptions.tag,
+        data: fullOptions.data,
       });
-    }, delay);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+async function setBadgeSafe(count = 1) {
+  try {
+    if (self.navigator && typeof self.navigator.setAppBadge === "function") {
+      await self.navigator.setAppBadge(count);
+    }
+  } catch {}
+}
+
+async function clearBadgeSafe() {
+  try {
+    if (self.navigator && typeof self.navigator.clearAppBadge === "function") {
+      await self.navigator.clearAppBadge();
+    }
+  } catch {}
+}
+
+async function broadcastToClients(message) {
+  try {
+    const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of list) {
+      try {
+        client.postMessage(message);
+      } catch {}
+    }
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+async function hasVisibleClient() {
+  try {
+    const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    return list.some((c) => c.visibilityState === "visible");
+  } catch {
+    return false;
+  }
+}
+
+// =========================================================================
+// 5. MOTOR DE VERIFICAÇÃO EM SEGUNDO PLANO (checkBgReminders)
+// =========================================================================
+async function checkBgReminders(forceEvenIfVisible = false) {
+  // Zero duplicação: se houver qualquer janela visível, a Camada 1 dispara em tempo real
+  if (!forceEvenIfVisible && (await hasVisibleClient())) {
+    return { skipped: true, reason: "visible_client" };
   }
 
-  if (event.data.type === 'SHOW_NOTIFICATION') {
-    const title = event.data.title || "CardDigital GM";
-    const icon = event.data.icon || OFFICIAL_APP_FAVICON;
-    const badge = event.data.badge || OFFICIAL_APP_FAVICON;
-    const options = {
-      body: event.data.body || "",
-      icon: icon,
-      badge: badge,
-      vibrate: event.data.vibrate || [200, 100, 200],
-      data: event.data.data || { url: '/' }
-    };
-    showSingleAppNotification(title, options);
-  }
+  const state = await readReminderJson(REMINDERS_STATE_URL, {
+    reminders: [],
+    muted: false,
+    soundId: "classic_chord",
+    updatedAt: 0,
+  });
 
-  if (event.data.type === 'CHECK_BACKGROUND_ALARMS') {
-    checkBackgroundAlarms();
-  }
+  const reminders = Array.isArray(state.reminders) ? state.reminders : [];
+  if (reminders.length === 0) return { fired: 0 };
 
-  if (event.data.type === 'PING') {
-    if (event.source && typeof event.source.postMessage === 'function') {
-      event.source.postMessage({ type: 'PONG', timestamp: Date.now(), version: 7 });
+  const firedMap = await getFiredKeys();
+  const now = new Date();
+  const nowMs = now.getTime();
+  const todayStr = formatLocalDate(now);
+  const currentTotalMin = now.getHours() * 60 + now.getMinutes();
+
+  let firedCount = 0;
+
+  for (const r of reminders) {
+    if (!r || r.active === false || r.completed === true) continue;
+
+    const rType = String(r.type || "ALARM").toUpperCase();
+    const isCritical = r.priority === "critical" || rType === "ALARM" || rType === "SNOOZE" || rType === "PRE_START";
+    const defaultActions =
+      r.actionable !== false
+        ? [
+            { action: "complete", title: "✓ Concluir" },
+            { action: "snooze_10", title: "⏰ Adiar 10 min" },
+          ]
+        : undefined;
+
+    // A) Alarme com timestamp absoluto (ex: snooze de 10 min ou alarme exato)
+    if (typeof r.scheduledAt === "number" && r.scheduledAt > 0) {
+      const diffMs = nowMs - r.scheduledAt;
+      if (diffMs >= 0 && diffMs <= BATTERY_TOLERANCE_MS) {
+        const targetDate = new Date(r.scheduledAt);
+        const fKey = buildFiredKey(rType, r.id, formatLocalDate(targetDate), formatLocalHHMM(targetDate));
+        if (!firedMap[fKey]) {
+          await showNotifSafe(r.title || "⏰ Lembrete · CardDigital GM", {
+            body: r.body || "Horário programado atingido.",
+            critical: isCritical,
+            silent: state.muted,
+            tag: `gm-${rType}-${r.id}`,
+            url: r.url || "/",
+            reminderId: r.id,
+            reminderType: rType,
+            firedKey: fKey,
+            actions: defaultActions,
+          });
+          firedMap[fKey] = nowMs;
+          firedCount++;
+        }
+      }
+      continue;
+    }
+
+    // B) Lembrete de Véspera (dia anterior ao evento, a partir de 19:00)
+    if (r.eveDate && r.eveDate === todayStr) {
+      const eveMin = 19 * 60;
+      const diffMin = currentTotalMin - eveMin;
+      if (diffMin >= 0 && diffMin <= 180) {
+        const fKey = buildFiredKey("VESPERA", r.id, todayStr, "19:00");
+        if (!firedMap[fKey]) {
+          await showNotifSafe(r.eveTitle || `📅 Amanhã: ${r.title || "Compromisso"}`, {
+            body: r.eveBody || r.body || "Lembrete de véspera do seu agendamento.",
+            critical: false,
+            silent: state.muted,
+            tag: `gm-vespera-${r.id}`,
+            url: r.url || "/",
+            reminderId: r.id,
+            reminderType: "VESPERA",
+            firedKey: fKey,
+          });
+          firedMap[fKey] = nowMs;
+          firedCount++;
+        }
+      }
+    }
+
+    // C) Pré-início (30 min antes: janela SW de 45 min antes até 20 min depois)
+    if (r.preStartEnabled && r.date && r.time) {
+      const startDt = parseLocalDateTime(r.date, r.time);
+      if (startDt) {
+        const minToStart = (startDt.getTime() - nowMs) / 60000;
+        if (minToStart <= 45 && minToStart >= -20) {
+          const fKey = buildFiredKey("PRE30", r.id, r.date, r.time);
+          if (!firedMap[fKey]) {
+            await showNotifSafe(r.preStartTitle || `⏳ Em breve: ${r.title || "Compromisso"}`, {
+              body: r.preStartBody || `Começa às ${r.time}. Prepare-se!`,
+              critical: true,
+              silent: state.muted,
+              tag: `gm-pre30-${r.id}`,
+              url: r.url || "/",
+              reminderId: r.id,
+              reminderType: "PRE30",
+              firedKey: fKey,
+              actions: defaultActions,
+            });
+            firedMap[fKey] = nowMs;
+            firedCount++;
+          }
+        }
+      }
+    }
+
+    // D) Contas / Recebimentos com vencimento no dia (a partir das 08:00 local)
+    if ((rType === "EXPENSE_DUE" || rType === "RECEIVABLE_DUE") && r.date === todayStr) {
+      const targetMin = 8 * 60;
+      const diffMin = currentTotalMin - targetMin;
+      if (diffMin >= 0 && diffMin <= 90) {
+        const fKey = buildFiredKey(rType, r.id, todayStr, "08:00");
+        if (!firedMap[fKey]) {
+          await showNotifSafe(r.title || "💰 Vencimento Hoje · CardDigital GM", {
+            body: r.body || "Você possui um lançamento financeiro vencendo hoje.",
+            critical: rType === "EXPENSE_DUE",
+            silent: state.muted,
+            tag: `gm-due-${r.id}`,
+            url: r.url || "/#/despesas",
+            reminderId: r.id,
+            reminderType: rType,
+            firedKey: fKey,
+            actions: defaultActions,
+          });
+          firedMap[fKey] = nowMs;
+          firedCount++;
+        }
+      }
+      continue;
+    }
+
+    // E) Lembretes recorrentes diários (slots fixos 09:00, 14:00, 19:00 ou horários configurados)
+    const slots = Array.isArray(r.slots) && r.slots.length > 0 ? r.slots : r.time ? [r.time] : [];
+    if (r.date && r.date !== todayStr) continue;
+
+    for (const slot of slots) {
+      if (!/^\d{2}:\d{2}$/.test(String(slot))) continue;
+      const [h, m] = String(slot).split(":").map(Number);
+      const slotMin = h * 60 + m;
+      const diffMin = currentTotalMin - slotMin;
+
+      // Janela de tolerância de 90 min em segundo plano
+      if (diffMin >= 0 && diffMin <= 90) {
+        const fKey = buildFiredKey(rType, r.id, todayStr, slot);
+        if (!firedMap[fKey]) {
+          await showNotifSafe(r.title || "⏰ Alarme · CardDigital GM", {
+            body: r.body || `Lembrete programado para ${slot}.`,
+            critical: isCritical,
+            silent: state.muted,
+            tag: `gm-slot-${r.id}-${slot}`,
+            url: r.url || "/",
+            reminderId: r.id,
+            reminderType: rType,
+            firedKey: fKey,
+            actions: defaultActions,
+          });
+          firedMap[fKey] = nowMs;
+          firedCount++;
+        }
+      }
     }
   }
 
-  if (event.data && event.data.type === 'START_BACKGROUND_SYNC') {
-    if (!intervalId) {
-       intervalId = setInterval(() => {
-          checkBackgroundAlarms();
-       }, 30000);
-    }
+  if (firedCount > 0) {
+    await writeReminderJson(FIRED_KEYS_URL, firedMap);
+    await setBadgeSafe(firedCount);
+  }
+
+  return { fired: firedCount };
+}
+
+// =========================================================================
+// 6. EVENTOS DE BACKGROUND SYNC & PERIODIC SYNC
+// =========================================================================
+self.addEventListener("sync", (event) => {
+  if (event.tag === "bg-sync" || event.tag === "check-alarms") {
+    event.waitUntil(checkBgReminders(false));
   }
 });
 
-// Suporte a Background Sync e Periodic Background Sync
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'check-alarms') {
-    event.waitUntil(checkBackgroundAlarms());
+self.addEventListener("periodicsync", (event) => {
+  if (
+    event.tag === "alarms-sync" ||
+    event.tag === "daily-check" ||
+    event.tag === "check-alarms-periodic"
+  ) {
+    event.waitUntil(checkBgReminders(false));
   }
 });
 
-self.addEventListener('periodicsync', (event) => {
-  if (event.tag === 'check-alarms-periodic') {
-    event.waitUntil(checkBackgroundAlarms());
-  }
-});
-
-// Função para checar alarmes no IndexedDB em segundo plano (somente se não houver aba visível aberta)
-function checkBackgroundAlarms() {
-  return self.clients
-    .matchAll({ type: 'window', includeUncontrolled: true })
-    .then((clients) => {
-      const hasVisibleClient = Array.isArray(clients) && clients.some(
-        (c) => c.visibilityState === 'visible' || c.focused
-      );
-      if (hasVisibleClient) {
-        return false;
+// =========================================================================
+// 7. CAMADA 3 — WEB PUSH REAL (APP 100% FECHADO)
+// =========================================================================
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    (async () => {
+      let data = {};
+      if (event.data) {
+        try {
+          data = event.data.json();
+        } catch {
+          try {
+            data = { body: event.data.text() };
+          } catch {
+            data = {};
+          }
+        }
       }
 
-      return new Promise((resolve) => {
-        try {
-          const openReq = indexedDB.open("gm_pro_db", 2);
-          openReq.onerror = () => resolve(false);
-          openReq.onsuccess = () => {
-            const db = openReq.result;
-            if (!db.objectStoreNames.contains("alarms")) {
-              return resolve(false);
-            }
-            const tx = db.transaction("alarms", "readwrite");
-            const store = tx.objectStore("alarms");
-            const getAllReq = store.getAll();
+      const notif = data.notification || {};
+      const title = data.title || notif.title || "CardDigital GM";
+      const body = data.body || notif.body || "Você tem uma nova notificação.";
+      const firedKey = data.firedKey || "";
 
-            getAllReq.onsuccess = () => {
-              const alarms = getAllReq.result || [];
-              const now = new Date();
-              const today = getLocalTodayKey();
-              const currentHours = now.getHours();
-              const currentMinutes = now.getMinutes();
-              const currentTotalMinutes = currentHours * 60 + currentMinutes;
-              const currentTime = `${String(currentHours).padStart(2, '0')}:${String(currentMinutes).padStart(2, '0')}`;
-
-              let dueAlarm = null;
-
-              alarms.forEach((alarm) => {
-                if (!alarm.active) return;
-                if (alarm.date && alarm.date !== today) return;
-                if (alarm.lastTriggeredOn === today) return;
-
-                let isDue = alarm.time === currentTime;
-                if (!isDue) {
-                  try {
-                    const [h, m] = (alarm.time || "00:00").split(':').map(Number);
-                    const diff = currentTotalMinutes - (h * 60 + m);
-                    if (diff >= 0 && diff <= 45) {
-                      isDue = true;
-                    }
-                  } catch {}
-                }
-
-                if (isDue) {
-                  if (!dueAlarm) dueAlarm = alarm;
-                  alarm.lastTriggeredOn = today;
-                  alarm.triggered = true;
-                  store.put(alarm);
-                }
-              });
-
-              if (dueAlarm) {
-                const notifTitle = `⏰ CardDigital GM · Alarme (${dueAlarm.time})`;
-                let notifBody = `Lembrete agendado para ${dueAlarm.clientName || 'Cliente'}.`;
-                if (dueAlarm.type === 'EXPENSE') {
-                  notifBody = `Lembrete: Pagamento da despesa de "${dueAlarm.clientName}" agendado para ${dueAlarm.time}.`;
-                } else if (dueAlarm.type === 'NOTE') {
-                  notifBody = `Lembrete da nota "${dueAlarm.clientName}" programado para ${dueAlarm.time}.`;
-                } else {
-                  notifBody = `Orçamento "${dueAlarm.clientName}" em andamento. Prazo estimado: ${dueAlarm.deliveryDays || 5} dias.`;
-                }
-
-                showSingleAppNotification(notifTitle, {
-                  body: notifBody,
-                  icon: OFFICIAL_APP_FAVICON,
-                  badge: OFFICIAL_APP_FAVICON,
-                  vibrate: [200, 100, 200],
-                  data: {
-                    url: dueAlarm.type === 'EXPENSE' ? '/expenses' : dueAlarm.type === 'NOTE' ? '/notes' : '/budgets',
-                    alarmId: dueAlarm.id,
-                  }
-                });
-              }
-
-              tx.oncomplete = () => resolve(true);
-            };
-          };
-        } catch (e) {
-          resolve(false);
+      if (firedKey) {
+        const firedMap = await getFiredKeys();
+        if (firedMap[firedKey]) {
+          return; // Zero duplicação
         }
+        await markFiredKey(firedKey);
+      }
+
+      const state = await readReminderJson(REMINDERS_STATE_URL, { muted: false });
+      const isCritical = Boolean(data.critical || data.priority === "critical");
+
+      await showNotifSafe(title, {
+        body,
+        icon: data.icon || notif.icon || DEFAULT_ICON,
+        badge: data.badge || DEFAULT_BADGE,
+        tag: data.tag || `gm-push-${Date.now()}`,
+        url: data.url || (data.data && data.data.url) || "/",
+        reminderId: data.reminderId || "",
+        reminderType: data.reminderType || "PUSH",
+        firedKey,
+        critical: isCritical,
+        silent: data.silent !== undefined ? Boolean(data.silent) : Boolean(state.muted),
+        actions: Array.isArray(data.actions) ? data.actions : undefined,
+        data: data.data || {},
       });
-    })
-    .catch(() => false);
-}
+
+      await setBadgeSafe(1);
+
+      // Notifica abas abertas para tocar som/modal em primeiro plano
+      await broadcastToClients({
+        t: "push_received",
+        payload: {
+          title,
+          body,
+          priority: isCritical ? "critical" : "normal",
+          url: data.url || "/",
+          reminderId: data.reminderId || "",
+          reminderType: data.reminderType || "PUSH",
+          firedKey,
+          timestamp: Date.now(),
+        },
+      });
+    })()
+  );
+});
+
+// =========================================================================
+// 8. ROTAÇÃO AUTOMÁTICA DE ASSINATURA PUSH (pushsubscriptionchange)
+// =========================================================================
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const cached = await readReminderJson(VAPID_KEY_URL, null);
+        const pubKey = cached && cached.publicKey ? String(cached.publicKey).trim() : "";
+        if (!pubKey) return;
+
+        const newSub = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pubKey),
+        });
+
+        const subJson = typeof newSub.toJSON === "function" ? newSub.toJSON() : null;
+        if (!subJson) return;
+
+        // Salva pendente para próximo login/abertura caso nenhuma aba esteja aberta
+        await writeReminderJson(PENDING_SUB_URL, {
+          subscription: subJson,
+          rotatedAt: Date.now(),
+        });
+
+        // Avisa abas abertas para re-sincronizar no servidor/Supabase imediatamente
+        await broadcastToClients({
+          t: "push_rotated",
+          sub: subJson,
+        });
+      } catch {}
+    })()
+  );
+});
+
+// =========================================================================
+// 9. CLIQUES E BOTÕES DE AÇÃO NA NOTIFICAÇÃO (✓ Concluir / ⏰ Adiar 10 min)
+// =========================================================================
+self.addEventListener("notificationclick", (event) => {
+  const notification = event.notification;
+  const action = event.action || "";
+  const data = notification.data || {};
+  const reminderId = data.reminderId || "";
+  const reminderType = data.reminderType || "";
+  const targetUrl = data.url || "/";
+
+  notification.close();
+
+  event.waitUntil(
+    (async () => {
+      await clearBadgeSafe();
+
+      if (action === "complete") {
+        // Atualiza reminders-cache imediatamente mesmo com o app fechado
+        const state = await readReminderJson(REMINDERS_STATE_URL, {
+          reminders: [],
+          muted: false,
+          soundId: "classic_chord",
+          updatedAt: Date.now(),
+        });
+        if (reminderId && Array.isArray(state.reminders)) {
+          state.reminders = state.reminders.map((r) =>
+            r && r.id === reminderId ? { ...r, active: false, completed: true } : r
+          );
+          state.updatedAt = Date.now();
+          await writeReminderJson(REMINDERS_STATE_URL, state);
+        }
+        await broadcastToClients({
+          t: "notif_action",
+          action: "complete",
+          reminderId,
+          reminderType,
+          timestamp: Date.now(),
+        });
+        return;
+      }
+
+      if (action === "snooze_10") {
+        // Adia 10 minutos diretamente no reminders-cache (funciona com app fechado)
+        const snoozeUntil = Date.now() + 10 * 60 * 1000;
+        const state = await readReminderJson(REMINDERS_STATE_URL, {
+          reminders: [],
+          muted: false,
+          soundId: "classic_chord",
+          updatedAt: Date.now(),
+        });
+        const list = Array.isArray(state.reminders) ? state.reminders : [];
+        list.push({
+          id: `snooze-${reminderId || Date.now()}`,
+          sourceId: reminderId,
+          type: "SNOOZE",
+          title: `⏰ Adiado: ${data.title || "Lembrete"}`,
+          body: data.body || "Alarme adiado por 10 minutos.",
+          scheduledAt: snoozeUntil,
+          priority: "critical",
+          active: true,
+          completed: false,
+          url: targetUrl,
+          actionable: true,
+        });
+        state.reminders = list;
+        state.updatedAt = Date.now();
+        await writeReminderJson(REMINDERS_STATE_URL, state);
+
+        // Registra um timer de apoio no SW enquanto vivo + broadcast para abas abertas
+        await broadcastToClients({
+          t: "notif_action",
+          action: "snooze_10",
+          reminderId,
+          reminderType,
+          snoozeUntil,
+          title: data.title || "Lembrete",
+          body: data.body || "",
+          url: targetUrl,
+        });
+        return;
+      }
+
+      // Clique no corpo da notificação: foca janela existente ou abre o app
+      const clientsList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+
+      for (const client of clientsList) {
+        if ("focus" in client) {
+          try {
+            await client.focus();
+            client.postMessage({
+              t: "notif_open",
+              url: targetUrl,
+              reminderId,
+              reminderType,
+            });
+            return;
+          } catch {}
+        }
+      }
+
+      if (self.clients.openWindow) {
+        try {
+          await self.clients.openWindow(targetUrl);
+        } catch {}
+      }
+    })()
+  );
+});
+
+// =========================================================================
+// 10. CANAL DE MENSAGENS COM O APP (SYNC_REMINDERS, TESTES, LOGOUT LIMPO)
+// =========================================================================
+self.addEventListener("message", (event) => {
+  const msg = event.data || {};
+  const type = msg.type || "";
+
+  if (type === "SKIP_WAITING") {
+    self.skipWaiting();
+    return;
+  }
+
+  if (type === "PING") {
+    if (event.ports && event.ports[0]) {
+      event.ports[0].postMessage({ ok: true, version: SW_VERSION });
+    }
+    return;
+  }
+
+  if (type === "SYNC_REMINDERS") {
+    event.waitUntil(
+      (async () => {
+        const nextState = {
+          reminders: Array.isArray(msg.reminders) ? msg.reminders : [],
+          muted: Boolean(msg.muted),
+          soundId: typeof msg.soundId === "string" ? msg.soundId : "classic_chord",
+          updatedAt: Date.now(),
+        };
+        await writeReminderJson(REMINDERS_STATE_URL, nextState);
+
+        if (msg.firedKeys && typeof msg.firedKeys === "object") {
+          const existing = await getFiredKeys();
+          const merged = { ...existing, ...msg.firedKeys };
+          await writeReminderJson(FIRED_KEYS_URL, merged);
+        }
+      })()
+    );
+    return;
+  }
+
+  if (type === "MARK_FIRED_KEY" && msg.key) {
+    event.waitUntil(markFiredKey(String(msg.key)));
+    return;
+  }
+
+  if (type === "SET_VAPID_KEY" && msg.publicKey) {
+    event.waitUntil(writeReminderJson(VAPID_KEY_URL, { publicKey: String(msg.publicKey).trim() }));
+    return;
+  }
+
+  if (type === "GET_PENDING_SUB") {
+    event.waitUntil(
+      (async () => {
+        const pending = await readReminderJson(PENDING_SUB_URL, null);
+        if (event.ports && event.ports[0]) {
+          event.ports[0].postMessage({ pending });
+        } else if (event.source && typeof event.source.postMessage === "function") {
+          event.source.postMessage({ t: "pending_sub_result", pending });
+        }
+      })()
+    );
+    return;
+  }
+
+  if (type === "CLEAR_PENDING_SUB") {
+    event.waitUntil(
+      caches
+        .open(REMINDERS_CACHE)
+        .then((c) => c.delete(PENDING_SUB_URL))
+        .catch(() => {})
+    );
+    return;
+  }
+
+  if (type === "CLEAR_SENSITIVE_CACHES") {
+    event.waitUntil(
+      (async () => {
+        await caches.delete(REMINDERS_CACHE).catch(() => {});
+        await clearBadgeSafe();
+      })()
+    );
+    return;
+  }
+
+  if (type === "CHECK_BG_REMINDERS" || type === "CHECK_ALARMS_NOW") {
+    event.waitUntil(checkBgReminders(Boolean(msg.force)));
+    return;
+  }
+
+  if (type === "SHOW_NOTIFICATION" || type === "TEST_NOTIFICATION") {
+    event.waitUntil(
+      showNotifSafe(msg.title || "CardDigital GM", {
+        body: msg.body || "Notificação do sistema.",
+        icon: msg.icon || DEFAULT_ICON,
+        badge: msg.badge || DEFAULT_BADGE,
+        tag: msg.tag || `gm-sw-notif-${Date.now()}`,
+        url: msg.url || "/",
+        critical: Boolean(msg.critical || msg.priority === "critical"),
+        silent: Boolean(msg.silent),
+        actions: Array.isArray(msg.actions) ? msg.actions : undefined,
+        reminderId: msg.reminderId || "",
+        reminderType: msg.reminderType || "TEST",
+      })
+    );
+    return;
+  }
+
+  if (type === "SCHEDULE_TEST_NOTIFICATION") {
+    const delayMs = Math.max(500, Math.min(30000, Number(msg.delayMs || 5000)));
+    event.waitUntil(
+      new Promise((resolve) => {
+        setTimeout(async () => {
+          await showNotifSafe(msg.title || "⏰ Alarme de Teste (5s) · CardDigital GM", {
+            body: msg.body || "Alarme em segundo plano disparado com sucesso!",
+            icon: msg.icon || DEFAULT_ICON,
+            badge: msg.badge || DEFAULT_BADGE,
+            tag: msg.tag || `gm-test-5s-${Date.now()}`,
+            url: msg.url || "/#/configuracoes",
+            critical: Boolean(msg.critical !== false),
+            silent: Boolean(msg.silent),
+            actions: Array.isArray(msg.actions)
+              ? msg.actions
+              : [
+                  { action: "complete", title: "✓ Concluir" },
+                  { action: "snooze_10", title: "⏰ Adiar 10 min" },
+                ],
+            reminderId: msg.reminderId || `test-5s-${Date.now()}`,
+            reminderType: "TEST_ALARM",
+          });
+          await setBadgeSafe(1);
+          resolve();
+        }, delayMs);
+      })
+    );
+  }
+});

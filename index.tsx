@@ -19,53 +19,32 @@ declare global {
   }
 }
 
-async function bootReal() {
-  // 1) Aplica cache local ou DEFAULT_SETTINGS oficial do ADM imediatamente
-  const cached = readSettingsLocal();
-  if (cached) {
-    applySettingsToDOM(cached);
-  } else {
-    applySettingsToDOM(DEFAULT_SETTINGS, false);
-  }
-
-  // 2) Sincroniza personalização oficial do Master Admin (gmedificacao@gmail.com)
+function bootReal() {
+  // Aplica cache local ou DEFAULT_SETTINGS oficial imediatamente sem bloquear ou duplicar chamadas de rede
   try {
-    const res = await supabase.auth.getSession().catch(() => null);
-    const session = res?.data?.session;
-    const user = session?.user;
-    const tid = typeof localStorage !== "undefined" ? localStorage.getItem("tenant_id") : null;
-
-    if (user) {
-      const name = user.user_metadata?.full_name || user.user_metadata?.name || "";
-      const avatarUrl = user.user_metadata?.avatar_url;
-
-      window.__GM_SPLASH_SET_USER__?.(name, avatarUrl);
-      window.__GM_SPLASH_STATUS__?.("Sincronizando preferências…");
-
-      fetchSettingsSupabase(tid).then(settings => {
-        if (settings) applySettingsToDOM(settings);
-      }).catch(() => {});
+    const cached = readSettingsLocal();
+    if (cached) {
+      applySettingsToDOM(cached);
     } else {
-      // Mesmo deslogado (telas de login e registro), carrega a personalização oficial do Master Admin
-      fetchSettingsSupabase(null).then(settings => {
-        if (settings) applySettingsToDOM(settings);
-      }).catch(() => {});
+      applySettingsToDOM(DEFAULT_SETTINGS, false);
     }
   } catch (err) {
-    console.warn("Boot session check failed, proceeding to React mount.");
+    console.warn("Boot local cache read skipped:", err);
   }
 }
 
-// Inicia o boot mas não bloqueia a renderização do React
+// Inicia o boot instantâneo antes da montagem do React
 bootReal();
 
-// Registro do Service Worker para PWA/Push Notifications
+// Registro unificado do Service Worker v11 para PWA/Push Notifications (sem interferir em módulos Vite)
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     try {
-      navigator.serviceWorker.register("/sw.js?v=7").then((reg) => {
+      navigator.serviceWorker.register("/sw.js?v=11").then((reg) => {
+        if (reg && reg.waiting) {
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
         reg.update().catch(() => {});
-        // Inicia sincronização de alarmes em segundo plano
         if (reg && reg.active) {
           reg.active.postMessage({ type: 'START_BACKGROUND_SYNC' });
         }

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../store/AuthContext";
 import { Card } from "../components/ui/Card";
-import { Lock, Mail, Loader2, Eye, EyeOff, ShieldCheck, Check, UserCheck, RefreshCw, HelpCircle, Sparkles } from "lucide-react";
+import { Lock, Mail, Loader2, Eye, EyeOff, ShieldCheck, Check, UserCheck, RefreshCw, HelpCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AnimatedInputField } from "../components/forgeui/AnimatedInputField";
 
@@ -19,6 +19,9 @@ import {
   readBgEffectConfig,
   BgEffectConfig,
 } from "../lib/backgroundEffects";
+import { useOfficialBranding } from "../store/OfficialBrandingContext";
+import { isRenderableLogoUrl } from "../lib/officialBranding";
+import OfficialFooterBar from "../components/ui/OfficialFooterBar";
 
 const OFFICIAL_APP_LOGO_URL =
   "https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/LOGO%20APP%20oficial.svg";
@@ -191,6 +194,11 @@ export default function Login() {
 
   const isLockEffectActive = isEffectActiveFor("lockscreen", bgEffect);
   const lockEffectType = getEffectFor("lockscreen", bgEffect);
+  const { branding, resolvedLogos } = useOfficialBranding();
+  const customLoginTopLogo = resolvedLogos.loginTopLogo;
+  const customHeroLogo =
+    resolvedLogos.introLogo ||
+    (isRenderableLogoUrl(branding.favicon_url) ? branding.favicon_url : null);
 
   useEffect(() => {
     try {
@@ -542,33 +550,44 @@ export default function Login() {
         className="w-full lg:w-[480px] xl:w-[540px] 2xl:w-[580px] min-h-[100dvh] lg:min-h-0 lg:h-full flex flex-col justify-between shrink-0 bg-[#0B0B0C] lg:border-r border-[#26262A] relative z-20 overflow-y-auto px-6 sm:px-10 lg:px-12 xl:px-14 shadow-2xl"
         style={{
           paddingTop: "max(1.75rem, env(safe-area-inset-top, 0px))",
-          paddingBottom: "max(1.75rem, env(safe-area-inset-bottom, 0px))",
+          paddingBottom: "max(4.25rem, calc(env(safe-area-inset-bottom, 0px) + 3.75rem))",
           WebkitOverflowScrolling: "touch",
           touchAction: "pan-y",
         }}
       >
-        {/* Topo: LOGO OFICIAL DO APP CardDigital GM */}
-        <div className="flex items-center justify-between mb-5 sm:mb-7">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[9px] flex items-center justify-center overflow-hidden shrink-0 shadow-none bg-[#333333] border border-[#26262A] p-0">
+        {/* Topo: LOGO OFICIAL DO APP */}
+        <div className="flex items-center justify-between gap-3 mb-5 sm:mb-7">
+          {customLoginTopLogo ? (
+            <div className="flex items-center min-h-[42px] min-w-0">
               <img
-                src={OFFICIAL_APP_LOGO_URL}
-                alt="Logo Oficial CardDigital GM"
-                className="w-full h-full object-cover scale-[1.06] transform block"
+                src={customLoginTopLogo}
+                alt="Logo Oficial do App"
+                referrerPolicy="no-referrer"
+                className="h-10 sm:h-11 w-auto max-w-[220px] object-contain object-left block"
               />
             </div>
-            <div className="flex flex-col min-w-0">
-              <div className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-1 leading-tight">
-                CardDigital <span className="text-[#FE540B] font-black" style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 800 }}>GM</span>
+          ) : (
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[9px] flex items-center justify-center overflow-hidden shrink-0 shadow-none bg-[#333333] border border-[#26262A] p-0">
+                <img
+                  src={OFFICIAL_APP_LOGO_URL}
+                  alt="Logo Oficial CardDigital GM"
+                  className="w-full h-full object-cover scale-[1.06] transform block"
+                />
               </div>
-              <div className="text-[11px] font-bold text-[#8B8B92] uppercase tracking-widest mt-0.5">
-                Plataforma de Orçamentos
+              <div className="flex flex-col min-w-0">
+                <div className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-1 leading-tight">
+                  CardDigital <span className="text-[#FE540B] font-black" style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 800 }}>GM</span>
+                </div>
+                <div className="text-[11px] font-bold text-[#8B8B92] uppercase tracking-widest mt-0.5">
+                  Plataforma de Orçamentos
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[11px] font-mono uppercase">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[11px] font-mono uppercase shrink-0">
+            <ShieldCheck size={12} className="shrink-0" />
             <span>Conexão Segura</span>
           </div>
         </div>
@@ -853,8 +872,8 @@ export default function Login() {
 
         {/* Topo do painel direito: Badge */}
         <div className="relative z-10 flex justify-end w-full">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[4px] bg-[#131315]/90 border border-[#26262A] text-[#CBD5E1] text-xs font-medium">
-            <Sparkles size={13} className="text-[#FE540B]" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#13141A]/90 border border-white/10 text-[#CBD5E1] text-xs font-semibold">
+            <ShieldCheck size={14} className="text-[#FE540B]" />
             <span>App Oficial</span>
           </div>
         </div>
@@ -889,9 +908,14 @@ export default function Login() {
             >
               <div className="w-full h-full rounded-[28px] overflow-hidden bg-[#333333] flex items-center justify-center border border-white/15">
                 <img
-                  src={OFFICIAL_APP_LOGO_URL}
-                  alt="Logo Oficial CardDigital GM"
-                  className="w-full h-full object-cover scale-[1.06] transform block"
+                  src={customHeroLogo || OFFICIAL_APP_LOGO_URL}
+                  alt="Logo Oficial do App"
+                  referrerPolicy="no-referrer"
+                  className={
+                    customHeroLogo
+                      ? "w-full h-full object-contain p-3 block"
+                      : "w-full h-full object-cover scale-[1.06] transform block"
+                  }
                 />
               </div>
             </motion.div>
@@ -935,7 +959,7 @@ export default function Login() {
           </div>
 
           {/* Botão de suporte flutuante */}
-          <div className="hidden xl:block">
+          <div className="hidden xl:block mb-10">
             <a
               href="https://wa.me/5598984242784"
               target="_blank"
@@ -948,6 +972,8 @@ export default function Login() {
           </div>
         </div>
       </div>
+
+      <OfficialFooterBar variant="auth" />
 
       {showPinVerifyModal && (
         <PinLockModal

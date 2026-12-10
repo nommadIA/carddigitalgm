@@ -773,582 +773,407 @@ export const MediaDownloader: React.FC = () => {
     queuesBySection.audio.filter((t) => t.status === "downloading" || t.status === "extracting").length +
     queuesBySection.image.filter((t) => t.status === "downloading" || t.status === "extracting").length;
 
-  const renderSectionIcon = (sec: MediaSection, isSelected: boolean) => {
-    const cls = isSelected ? "text-white shrink-0" : "shrink-0";
-    if (sec === "video") return <Video size={16} className={cls} />;
-    if (sec === "audio") return <Music size={16} className={cls} />;
-    return <ImageIcon size={16} className={cls} />;
+  const renderSectionIcon = (sec: MediaSection, size = 15) => {
+    if (sec === "video") return <Video size={size} className="shrink-0" />;
+    if (sec === "audio") return <Music size={size} className="shrink-0" />;
+    return <ImageIcon size={size} className="shrink-0" />;
   };
 
   const sectionMeta: Record<
     MediaSection,
     {
       label: string;
-      shortDesc: string;
       placeholder: string;
-      emptyText: string;
+      ctaLabel: string;
     }
   > = {
     video: {
-      label: "VÍDEO",
-      shortDesc: "MP4 · 4K, 1080p, 720p, 480p",
-      placeholder: "Cole o link do vídeo ou reels aqui (YouTube, Instagram, TikTok, Kwai, X, Facebook...)",
-      emptyText: "Nenhum download de vídeo registrado nesta seção.",
+      label: "Vídeo",
+      placeholder: "Cole o link do vídeo (YouTube, Instagram, TikTok...)",
+      ctaLabel: "Baixar vídeo",
     },
     audio: {
-      label: "ÁUDIO",
-      shortDesc: "Extrair MP3 · 320, 256, 192, 128 kbps",
-      placeholder: "Cole o link do vídeo ou música para extrair o áudio em MP3...",
-      emptyText: "Nenhuma extração de áudio registrada nesta seção.",
+      label: "Áudio",
+      placeholder: "Cole o link para extrair áudio MP3...",
+      ctaLabel: "Extrair áudio",
     },
     image: {
-      label: "IMAGEM",
-      shortDesc: "JPG / PNG · 8K, 4K, Full HD, PNG",
-      placeholder: "Cole o link do post com foto (Instagram, X, Pinterest, TikTok ou URL de imagem)...",
-      emptyText: "Nenhum download de imagem registrado nesta seção.",
+      label: "Imagem",
+      placeholder: "Cole o link da foto (Instagram, Pinterest, X...)",
+      ctaLabel: "Baixar imagem",
     },
   };
 
+  const totalQueueCount =
+    queuesBySection.video.length +
+    queuesBySection.audio.length +
+    queuesBySection.image.length;
+
   return (
-    <div className="forge-spec relative overflow-hidden w-full transition-colors border border-[#26262A] bg-[#0B0B0C] rounded-lg">
-      {/* 1. CABEÇALHO CLICÁVEL: CLICOU -> EXPANDE / RECOLHE AS SEÇÕES VÍDEO, ÁUDIO, IMAGEM */}
+    <section className="gm-dl-surface gm-dl-featured relative overflow-hidden w-full rounded-[22px] sm:rounded-[24px] transition-all">
+      {/* 1. CABEÇALHO DESTAQUE PREMIUM LARANJA VIBRANTE */}
       <button
         type="button"
         onClick={() => setIsExpanded((v) => !v)}
         aria-expanded={isExpanded}
         data-align="between"
-        className="w-full text-left forge-spec__bar bg-[#131315] hover:bg-[#1B1B1E] border-b border-[#26262A] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 active:scale-[0.99] transition-[background-color,transform] duration-150 cursor-pointer"
+        className="gm-dl-hero-trigger relative w-full text-left px-4 sm:px-5 py-4 sm:py-[18px] flex items-center justify-between gap-3 active:scale-[0.992] transition-transform duration-150 cursor-pointer overflow-hidden"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-[4px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/35 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
-            <HardDriveDownload size={16} />
+        {/* Brilho sutil de profundidade premium no canto superior direito */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-white/18 blur-2xl"
+        />
+
+        <div className="relative z-10 flex items-center gap-3.5 min-w-0">
+          <div className="gm-dl-hero-icon w-11 h-11 sm:w-12 sm:h-12 rounded-[14px] sm:rounded-[15px] bg-white flex items-center justify-center shrink-0">
+            <HardDriveDownload size={20} strokeWidth={2.2} />
           </div>
           <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-semibold text-[#F2F2F3] tracking-tight flex items-center gap-2 flex-wrap">
-              <span>Motor Universal de Download</span>
-              <span className="text-[#8B8B92] hidden sm:inline">·</span>
-              <span className="text-[var(--gm-primary,#FE540B)] font-mono text-xs hidden sm:inline whitespace-nowrap">
-                Redes Sociais & Web
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="gm-dl-hero-title text-[15.5px] sm:text-[16.5px] font-extrabold text-white tracking-[-0.02em] truncate leading-tight">
+                Motor de Download
               </span>
-            </div>
-            <div className="text-[11px] font-mono text-[#8B8B92] tabular-nums mt-0.5 flex items-center gap-2 flex-wrap">
-              <span>Vídeo ({queuesBySection.video.length})</span>
-              <span aria-hidden="true">·</span>
-              <span>Áudio ({queuesBySection.audio.length})</span>
-              <span aria-hidden="true">·</span>
-              <span>Imagem ({queuesBySection.image.length})</span>
-              {allActiveDownloads > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-sky-400 font-semibold">
-                    {allActiveDownloads} em andamento
-                  </span>
-                </>
+              {allActiveDownloads > 0 ? (
+                <span className="gm-dl-hero-pill inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold text-white whitespace-nowrap shrink-0 tabular-nums">
+                  <Loader2 size={10} className="animate-spin shrink-0" />
+                  <span>{allActiveDownloads} ativo{allActiveDownloads > 1 ? "s" : ""}</span>
+                </span>
+              ) : totalQueueCount > 0 ? (
+                <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold text-white whitespace-nowrap shrink-0 tabular-nums">
+                  {totalQueueCount} na fila
+                </span>
+              ) : (
+                <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold text-white whitespace-nowrap shrink-0">
+                  4K · MP3
+                </span>
               )}
+            </div>
+            <div className="gm-dl-hero-sub text-[12px] sm:text-[12.5px] font-medium text-white/90 mt-1 flex items-center gap-1.5 truncate">
+              <span>Vídeo</span>
+              <span aria-hidden="true" className="opacity-55">·</span>
+              <span>Áudio</span>
+              <span aria-hidden="true" className="opacity-55">·</span>
+              <span>Imagem</span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <span className="text-[11px] font-mono text-[#8B8B92] hidden md:inline whitespace-nowrap">
-            {isExpanded ? "Recolher seções" : "Clique para abrir Vídeo · Áudio · Imagem"}
-          </span>
-          <div className="w-7 h-7 rounded-[4px] bg-[#1B1B1E] border border-[#26262A] text-[#CBD5E1] flex items-center justify-center">
-            {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-          </div>
+        <div className="gm-dl-hero-chevron relative z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200">
+          {isExpanded ? <ChevronUp size={17} strokeWidth={2.5} /> : <ChevronDown size={17} strokeWidth={2.5} />}
         </div>
       </button>
 
-      {/* 2. CORPO EXPANDIDO: BOTÕES DE SEÇÃO (VÍDEO | ÁUDIO | IMAGEM) + ÁREA SEPARADA */}
+      {/* 2. CORPO PREMIUM EXPANDIDO */}
       {isExpanded && (
-        <div className="p-4 sm:p-6 space-y-5 animate-fadeIn">
-          {/* BOTÕES DAS 3 SEÇÕES SEPARADAS */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="gm-dl-body px-4 sm:px-5 pb-4 sm:pb-5 pt-4 space-y-4 animate-fadeIn">
+          {/* Segmentado Vídeo · Áudio · Imagem */}
+          <div className="gm-dl-seg grid grid-cols-3 gap-1 p-1 rounded-[15px] bg-white/[0.04] border border-white/[0.08]">
             {(["video", "audio", "image"] as MediaSection[]).map((sec) => {
               const isSelected = activeSection === sec;
-              const info = sectionMeta[sec];
               const count = queuesBySection[sec].length;
-              const activeInSec = queuesBySection[sec].filter(
-                (t) => t.status === "downloading" || t.status === "extracting"
-              ).length;
-
               return (
                 <button
                   key={sec}
                   type="button"
                   onClick={() => setActiveSection(sec)}
                   aria-pressed={isSelected}
-                  data-selected={isSelected}
-                  data-align="between"
-                  className={`p-3.5 rounded-[6px] border text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] cursor-pointer flex items-center justify-between gap-3 ${
+                  className={`h-10 px-2.5 rounded-[11px] text-[13px] font-bold flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer whitespace-nowrap ${
                     isSelected
-                      ? "bg-[#131315] border-[var(--gm-primary,#FE540B)]"
-                      : "bg-[#131315] border-[#26262A] hover:border-[#3F3F46] hover:bg-[#1B1B1E]"
+                      ? "gm-dl-seg-active bg-[var(--gm-primary,#FE540B)] text-white"
+                      : "gm-dl-muted text-[#94A3B8] hover:text-white"
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-[4px] flex items-center justify-center shrink-0 border ${
-                        isSelected
-                          ? "bg-[var(--gm-primary,#FE540B)] text-white border-[var(--gm-primary,#FE540B)]"
-                          : "bg-[#1B1B1E] text-[#8B8B92] border-[#26262A]"
-                      }`}
-                    >
-                      {renderSectionIcon(sec, isSelected)}
-                    </div>
-                    <div className="min-w-0">
-                      <div
-                        className={`text-xs sm:text-sm font-mono font-bold tracking-wider ${
-                          isSelected ? "text-white" : "text-[#F2F2F3]"
-                        }`}
-                      >
-                        {info.label}
-                      </div>
-                      <div className="text-[11px] font-mono text-[#8B8B92] truncate">
-                        {info.shortDesc}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="text-right shrink-0 font-mono tabular-nums">
-                    <div
-                      className={`text-sm font-bold ${
-                        isSelected ? "text-[var(--gm-primary,#FE540B)]" : "text-[#F2F2F3]"
-                      }`}
-                    >
-                      {count}
-                    </div>
-                    <div className="text-[11px] text-[#8B8B92]">
-                      {activeInSec > 0 ? `${activeInSec} ativo` : count === 1 ? "item" : "itens"}
-                    </div>
-                  </div>
+                  {renderSectionIcon(sec, 15)}
+                  <span>{sectionMeta[sec].label}</span>
+                  {count > 0 && (
+                    <span className="text-[11px] opacity-85 tabular-nums">{count}</span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {/* Toast Notificação */}
+          {/* Feedback breve */}
           {toastMessage && (
-            <div className="w-full px-4 py-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs sm:text-[13px] font-medium flex items-center gap-2.5 animate-fadeIn">
-              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-              <span>{toastMessage}</span>
+            <div className="px-3.5 py-2.5 rounded-[12px] bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 text-[12.5px] font-medium flex items-center gap-2 animate-fadeIn">
+              <CheckCircle2 size={15} className="shrink-0" />
+              <span className="truncate">{toastMessage}</span>
             </div>
           )}
 
-          {/* Plataformas Suportadas */}
-          <div className="flex items-center gap-2 flex-wrap text-xs text-zinc-400 select-none">
-            <span className="text-zinc-200 font-semibold flex items-center gap-1.5 mr-1 whitespace-nowrap">
-              <Zap size={13} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-              <span>Leitura automática (Imagem ou Vídeo):</span>
-            </span>
-            <span>YouTube</span>
-            <span aria-hidden="true">·</span>
-            <span>Instagram</span>
-            <span aria-hidden="true">·</span>
-            <span>TikTok (Vídeo e Fotos)</span>
-            <span aria-hidden="true">·</span>
-            <span>X (Twitter)</span>
-            <span aria-hidden="true">·</span>
-            <span>Pinterest</span>
-            <span aria-hidden="true">·</span>
-            <span>Facebook</span>
-            <span aria-hidden="true">·</span>
-            <span>Kwai</span>
-            <span aria-hidden="true">·</span>
-            <span>Qualquer Site</span>
-          </div>
+          {/* Campos de Link limpos */}
+          <div className="space-y-2.5">
+            {currentUrlList.map((url, idx) => {
+              const cleanUrl = url.trim();
+              const hasHttp = cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://");
+              const preview = hasHttp ? linkPreviews[cleanUrl] : null;
+              const detectedKind = getDetectedKindLabel(preview?.metadata);
+              const effectiveKind = getEffectiveMediaKind(preview?.metadata);
+              const isImageOnlyInNonImageSection =
+                effectiveKind === "image" && activeSection !== "image";
+              const isVideoInImageSection =
+                effectiveKind === "video" && activeSection === "image";
 
-          {/* ÁREA DE LINKS DA SEÇÃO SELECIONADA */}
-          <div className="p-4 sm:p-5 rounded-lg bg-[#131315] border border-[#26262A] space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#26262A] pb-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#F2F2F3] tracking-wide flex-wrap">
-                <span className="text-[var(--gm-primary,#FE540B)] font-mono uppercase">
-                  Seção {sectionMeta[activeSection].label}
-                </span>
-                <span className="text-[#8B8B92]">·</span>
-                <span>Links para Download</span>
-                <span className="text-[#8B8B92]">·</span>
-                <span className="font-mono tabular-nums text-[var(--gm-primary,#FE540B)]">
-                  {validLinks.length} {validLinks.length === 1 ? "link válido" : "links válidos"}
-                </span>
-              </div>
+              return (
+                <div key={`${activeSection}_${idx}`} className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <input
+                        type="url"
+                        inputMode="url"
+                        value={url}
+                        onChange={(e) => handleUpdateLink(idx, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleStartBatchDownloads();
+                        }}
+                        placeholder={sectionMeta[activeSection].placeholder}
+                        className="gm-dl-input w-full h-12 pl-3.5 pr-[86px] bg-white/[0.04] border border-white/[0.09] hover:border-white/[0.16] focus:border-[var(--gm-primary,#FE540B)] focus:outline-none rounded-[14px] text-[#F8FAFC] placeholder:text-[#64748B] text-[13.5px] transition-colors"
+                      />
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={handlePasteClipboardAll}
-                  className="h-8 px-3 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-[#F2F2F3] text-[11px] font-mono font-semibold flex items-center justify-center gap-1.5 transition-[background-color,transform] duration-150 cursor-pointer active:scale-[0.96] whitespace-nowrap shrink-0"
-                  title="Colar links da área de transferência"
-                >
-                  <Clipboard size={12} className="text-[var(--gm-primary,#FE540B)]" />
-                  <span>Colar da Área de Transferência</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleClearSectionFields}
-                  className="h-8 px-2.5 rounded-[6px] bg-[#1B1B1E] hover:bg-rose-500/15 border border-[#26262A] hover:border-rose-500/40 text-[#8B8B92] hover:text-rose-300 text-[11px] font-mono font-semibold flex items-center justify-center gap-1.5 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.96] cursor-pointer whitespace-nowrap shrink-0"
-                  title="Limpar campos desta seção"
-                >
-                  <Trash2 size={12} />
-                  <span>Limpar Campos</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Campos de Link desta Seção */}
-            <div className="space-y-3.5 max-h-[520px] overflow-y-auto pr-1">
-              {currentUrlList.map((url, idx) => {
-                const cleanUrl = url.trim();
-                const hasHttp = cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://");
-                const preview = hasHttp ? linkPreviews[cleanUrl] : null;
-                const detectedKind = getDetectedKindLabel(preview?.metadata);
-                const effectiveKind = getEffectiveMediaKind(preview?.metadata);
-                const isImageOnlyInNonImageSection =
-                  effectiveKind === "image" && activeSection !== "image";
-                const isVideoInImageSection =
-                  effectiveKind === "video" && activeSection === "image";
-
-                return (
-                  <div
-                    key={`${activeSection}_${idx}`}
-                    className="p-3 rounded-md bg-[#0B0B0C] border border-[#26262A] space-y-2.5 transition-colors hover:border-[#3F3F46]"
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-10 rounded-[4px] bg-[#1B1B1E] border border-[#26262A] text-[#8B8B92] font-mono text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                        {String(idx + 1).padStart(2, "0")}
-                      </div>
-
-                      <div className="relative flex-1">
-                        <input
-                          type="text"
-                          value={url}
-                          onChange={(e) => handleUpdateLink(idx, e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") handleStartBatchDownloads();
-                          }}
-                          placeholder={sectionMeta[activeSection].placeholder}
-                          className="w-full h-10 pl-3.5 pr-24 bg-[#131315] border border-[#26262A] hover:border-[#3F3F46] focus:border-[var(--gm-primary,#FE540B)] focus:outline-none rounded-[4px] text-[#F2F2F3] text-xs sm:text-[13px] font-mono tracking-tight transition-colors"
-                        />
-
-                        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                          {url && (
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateLink(idx, "")}
-                              className="w-7 h-7 text-[#8B8B92] hover:text-white rounded-[4px] hover:bg-[#1B1B1E] active:scale-[0.95] transition-[background-color,color,transform] duration-150 cursor-pointer text-xs flex items-center justify-center"
-                              title="Limpar campo"
-                            >
-                              ✕
-                            </button>
-                          )}
-
+                      <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                        {url ? (
                           <button
                             type="button"
-                            onClick={() => handlePasteSingleRow(idx)}
-                            className="px-2 py-1 rounded-[4px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-[11px] font-mono font-semibold text-[#CBD5E1] hover:text-white flex items-center justify-center gap-1 cursor-pointer active:scale-[0.96] transition-[background-color,color,transform] duration-150"
-                            title="Colar neste campo"
+                            onClick={() => handleUpdateLink(idx, "")}
+                            aria-label="Limpar link"
+                            className="w-8 h-8 rounded-[10px] text-[#94A3B8] hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer text-xs"
                           >
-                            <Clipboard size={11} className="text-[var(--gm-primary,#FE540B)]" />
-                            <span>Colar</span>
+                            ✕
                           </button>
-                        </div>
-                      </div>
+                        ) : null}
 
-                      {currentUrlList.length > 1 && (
                         <button
                           type="button"
-                          onClick={() => handleRemoveLinkRow(idx)}
-                          className="w-10 h-10 rounded-[6px] bg-[#1B1B1E] hover:bg-rose-500/15 border border-[#26262A] hover:border-rose-500/40 text-[#8B8B92] hover:text-rose-400 flex items-center justify-center shrink-0 active:scale-[0.95] transition-[background-color,border-color,color,transform] duration-150 cursor-pointer"
-                          title="Remover este campo"
+                          onClick={() =>
+                            idx === 0 && currentUrlList.length === 1
+                              ? handlePasteClipboardAll()
+                              : handlePasteSingleRow(idx)
+                          }
+                          className="gm-dl-subtle-btn h-8 px-2.5 rounded-[10px] bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-[12px] font-semibold text-[#E2E8F0] flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap"
+                          title="Colar link"
                         >
-                          <Trash2 size={14} />
+                          <Clipboard size={12} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                          <span>Colar</span>
                         </button>
-                      )}
+                      </div>
                     </div>
 
-                    {/* Prévia com Detecção Automática de Tipo (Vídeo vs Imagem) */}
-                    {hasHttp && (
-                      <div className="p-3 rounded-md bg-[#131315] border border-[#26262A] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-fadeIn">
-                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                          <div className="relative w-24 h-16 rounded-[4px] bg-[#0B0B0C] border border-[#26262A] overflow-hidden shrink-0 flex items-center justify-center">
-                            {preview?.loading ? (
-                              <div className="w-full h-full flex flex-col items-center justify-center bg-[#0B0B0C] gap-1">
-                                <Loader2 size={18} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
-                                <span className="text-[11px] font-mono text-[#8B8B92] uppercase">Lendo</span>
-                              </div>
-                            ) : preview?.metadata?.thumbnail && !brokenThumbs[`prev_${cleanUrl}`] ? (
-                              <img
-                                src={getProxiedThumbnailUrl(preview.metadata.thumbnail)}
-                                alt={preview.metadata.title || "Miniatura Original"}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                                onError={() => {
-                                  setBrokenThumbs((prev) => ({ ...prev, [`prev_${cleanUrl}`]: true }));
-                                }}
-                              />
-                            ) : (
-                              <div className="w-full h-full flex flex-col items-center justify-center bg-[#0B0B0C] text-[#8B8B92] gap-1">
-                                {effectiveKind === "image" || activeSection === "image" ? (
-                                  <ImageIcon size={18} />
-                                ) : activeSection === "audio" ? (
-                                  <Music size={18} />
-                                ) : (
-                                  <Film size={18} />
-                                )}
-                              </div>
-                            )}
-                            <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded-[4px] bg-black/85 text-[11px] font-mono font-bold text-white uppercase border border-[#26262A] leading-none">
-                              {effectiveKind === "image"
-                                ? "FOTO"
-                                : effectiveKind === "audio"
-                                ? "ÁUDIO"
-                                : effectiveKind === "video"
-                                ? "VÍDEO"
-                                : "PRÉVIA"}
-                            </div>
-                          </div>
-
-                          <div className="flex flex-col min-w-0 flex-1">
-                            <div className="font-bold text-xs sm:text-sm text-zinc-100 truncate">
-                              {preview?.loading
-                                ? "Analisando mídia (vídeo / imagem) e carregando prévia..."
-                                : preview?.metadata?.title ||
-                                  (preview?.error ? "Mídia não extraída automaticamente" : "Mídia Original Detectada")}
-                            </div>
-
-                            <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-400 mt-1 flex-wrap">
-                              <span className="text-[var(--gm-primary,#FE540B)] font-semibold whitespace-nowrap">
-                                {preview?.metadata
-                                  ? preview.metadata.platformLabel ||
-                                    getPlatformBadge(preview.metadata.platform).label
-                                  : getPlatformBadge(detectPlatform(cleanUrl)).label}
-                              </span>
-                              {detectedKind && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span
-                                    className={`font-semibold whitespace-nowrap ${
-                                      effectiveKind === "image" ? "text-violet-400" : "text-sky-400"
-                                    }`}
-                                  >
-                                    {detectedKind}
-                                  </span>
-                                </>
-                              )}
-                              {preview?.metadata?.author && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-zinc-300 truncate font-medium max-w-[160px]">
-                                    {preview.metadata.author}
-                                  </span>
-                                </>
-                              )}
-                              {preview?.metadata?.duration && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-zinc-300 font-medium tabular-nums">
-                                    {preview.metadata.duration}
-                                  </span>
-                                </>
-                              )}
-                              <span aria-hidden="true">·</span>
-                              {preview?.error ? (
-                                <span className="text-amber-400 font-medium truncate">{preview.error}</span>
-                              ) : (
-                                <span className="text-emerald-400 font-medium whitespace-nowrap">
-                                  {activeSection === "audio" && effectiveKind !== "image"
-                                    ? `Extrair Áudio (${formatQualityDisplay("audio", currentQuality)})`
-                                    : "Pronto para Download"}
-                                </span>
-                              )}
-                            </div>
-
-                            {(isImageOnlyInNonImageSection || isVideoInImageSection) && (
-                              <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                                {isImageOnlyInNonImageSection && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMoveLinkToSection(cleanUrl, "image", idx)}
-                                    className="text-[11px] font-mono text-violet-300 hover:text-violet-200 underline underline-offset-2 flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <ArrowRightLeft size={11} />
-                                    <span>Post de foto detectado · Mover para Seção IMAGEM</span>
-                                  </button>
-                                )}
-                                {isVideoInImageSection && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMoveLinkToSection(cleanUrl, "video", idx)}
-                                    className="text-[11px] font-mono text-sky-300 hover:text-sky-200 underline underline-offset-2 flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <ArrowRightLeft size={11} />
-                                    <span>Vídeo detectado · Mover para Seção VÍDEO</span>
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadSingleItem(cleanUrl, preview?.metadata)}
-                          className="h-9 px-4 rounded-[6px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[#0B0B0C] text-xs font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 transition-transform active:scale-95 cursor-pointer self-stretch sm:self-center whitespace-nowrap"
-                          title="Baixar este item individualmente agora"
-                        >
-                          <Download size={14} strokeWidth={2.5} />
-                          <span>
-                            {isImageOnlyInNonImageSection
-                              ? "Baixar Imagem"
-                              : activeSection === "audio"
-                              ? "Extrair Áudio"
-                              : "Baixar Agora"}
-                          </span>
-                        </button>
-                      </div>
+                    {currentUrlList.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveLinkRow(idx)}
+                        aria-label="Remover campo"
+                        className="gm-dl-subtle-btn w-11 h-12 rounded-[14px] bg-white/[0.04] hover:bg-rose-500/15 border border-white/[0.08] text-[#94A3B8] hover:text-rose-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     )}
                   </div>
-                );
-              })}
-            </div>
 
-            {/* Acrescentar Novo Campo */}
-            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-[#26262A]">
+                  {/* Prévia compacta inline (somente quando há link válido) */}
+                  {hasHttp && (
+                    <div className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[14px] bg-white/[0.03] border border-white/[0.07] animate-fadeIn">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="relative w-14 h-10 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
+                          {preview?.loading ? (
+                            <Loader2 size={15} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
+                          ) : preview?.metadata?.thumbnail && !brokenThumbs[`prev_${cleanUrl}`] ? (
+                            <img
+                              src={getProxiedThumbnailUrl(preview.metadata.thumbnail)}
+                              alt={preview.metadata.title || "Prévia"}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                              onError={() =>
+                                setBrokenThumbs((prev) => ({ ...prev, [`prev_${cleanUrl}`]: true }))
+                              }
+                            />
+                          ) : (
+                            <span className="text-[#64748B]">
+                              {effectiveKind === "image" || activeSection === "image" ? (
+                                <ImageIcon size={15} />
+                              ) : activeSection === "audio" ? (
+                                <Music size={15} />
+                              ) : (
+                                <Film size={15} />
+                              )}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate">
+                            {preview?.loading
+                              ? "Identificando mídia..."
+                              : preview?.metadata?.title || "Link pronto para download"}
+                          </div>
+                          <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5">
+                            <span className="text-[var(--gm-primary,#FE540B)] font-medium whitespace-nowrap">
+                              {preview?.metadata
+                                ? preview.metadata.platformLabel ||
+                                  getPlatformBadge(preview.metadata.platform).label
+                                : getPlatformBadge(detectPlatform(cleanUrl)).label}
+                            </span>
+                            {detectedKind && (
+                              <>
+                                <span aria-hidden="true" className="opacity-40">·</span>
+                                <span className="whitespace-nowrap">{detectedKind}</span>
+                              </>
+                            )}
+                            {preview?.metadata?.duration && (
+                              <>
+                                <span aria-hidden="true" className="opacity-40">·</span>
+                                <span className="tabular-nums">{preview.metadata.duration}</span>
+                              </>
+                            )}
+                          </div>
+
+                          {(isImageOnlyInNonImageSection || isVideoInImageSection) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMoveLinkToSection(
+                                  cleanUrl,
+                                  isImageOnlyInNonImageSection ? "image" : "video",
+                                  idx
+                                )
+                              }
+                              className="mt-1 text-[11.5px] font-medium text-[var(--gm-primary,#FE540B)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowRightLeft size={11} />
+                              <span>
+                                {isImageOnlyInNonImageSection
+                                  ? "Mover para Imagem"
+                                  : "Mover para Vídeo"}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSingleItem(cleanUrl, preview?.metadata)}
+                        className="h-9 px-3.5 rounded-[10px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        <Download size={13.5} strokeWidth={2.4} />
+                        <span>Baixar</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Ações secundárias discretas (Adicionar mais links / Limpar) */}
+            <div className="flex items-center justify-between gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={handleAddLinkRow}
-                className="h-10 px-4 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] hover:border-[var(--gm-primary,#FE540B)]/50 text-xs font-mono font-bold text-[#F2F2F3] hover:text-white flex items-center justify-center gap-2 active:scale-[0.96] transition-[background-color,border-color,color,transform] duration-150 cursor-pointer group whitespace-nowrap shrink-0"
+                className="text-[12px] font-medium gm-dl-muted text-[#94A3B8] hover:text-[var(--gm-primary,#FE540B)] inline-flex items-center gap-1.5 py-1 transition-colors cursor-pointer"
               >
-                <Plus size={14} className="text-[var(--gm-primary,#FE540B)] group-hover:rotate-90 transition-transform duration-200" />
-                <span>+ Acrescentar Novo Link</span>
+                <Plus size={13.5} className="text-[var(--gm-primary,#FE540B)]" />
+                <span>Adicionar outro link</span>
               </button>
 
-              <span className="text-[11px] font-mono text-[#8B8B92]">
-                Tudo colado e baixado aqui fica registrado exclusivamente na seção {sectionMeta[activeSection].label}
-              </span>
+              {validLinks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearSectionFields}
+                  className="text-[12px] font-medium gm-dl-muted text-[#94A3B8] hover:text-rose-400 inline-flex items-center gap-1 py-1 transition-colors cursor-pointer"
+                >
+                  <Trash2 size={12.5} />
+                  <span>Limpar</span>
+                </button>
+              )}
             </div>
+          </div>
 
-            {/* Seletor de Qualidade Exclusivo da Seção + Botão Iniciar */}
-            <div className="pt-3 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 border-t border-[#26262A]">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-mono text-[#8B8B92] uppercase tracking-wider mr-1.5 whitespace-nowrap">
-                  {activeSection === "audio"
-                    ? "Qualidade do Áudio:"
-                    : activeSection === "image"
-                    ? "Qualidade da Imagem:"
-                    : "Resolução do Vídeo:"}
-                </span>
-
-                {QUALITY_OPTIONS[activeSection].map((q) => (
+          {/* Linha de Qualidade + Botão Principal */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {QUALITY_OPTIONS[activeSection].map((q) => {
+                const active = currentQuality === q.key;
+                return (
                   <button
                     key={q.key}
                     type="button"
-                    aria-pressed={currentQuality === q.key}
-                    data-selected={currentQuality === q.key}
+                    aria-pressed={active}
                     onClick={() =>
                       setQualityBySection((prev) => ({
                         ...prev,
                         [activeSection]: q.key,
                       }))
                     }
-                    className={`h-9 px-3 rounded-[6px] text-[11px] font-mono font-bold inline-flex items-center justify-center active:scale-[0.96] transition-[background-color,border-color,color,transform] duration-150 cursor-pointer border whitespace-nowrap ${
-                      currentQuality === q.key
-                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
-                        : "bg-[#1B1B1E] text-[#8B8B92] border-[#26262A] hover:text-white hover:border-[#3F3F46]"
+                    className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center justify-center transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                      active
+                        ? "bg-[var(--gm-primary,#FE540B)]/16 text-[var(--gm-primary,#FE540B)] border-[var(--gm-primary,#FE540B)]/45 font-semibold"
+                        : "gm-dl-subtle-btn bg-white/[0.04] text-[#94A3B8] border-white/[0.07] hover:text-white"
                     }`}
                   >
-                    {q.label}
+                    {q.shortDesc}
                   </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleStartBatchDownloads}
-                disabled={validLinks.length === 0}
-                className="h-11 px-6 rounded-[6px] bg-[var(--gm-btn-bg,var(--gm-primary,#FE540B))] hover:brightness-110 text-[var(--gm-primary-foreground,#0B0B0C)] border border-[var(--gm-btn-border,var(--gm-primary,#FE540B))] text-xs sm:text-[13px] font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2.5 cursor-pointer transition-[filter,transform] duration-150 active:scale-[0.96] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
-              >
-                <HardDriveDownload size={17} />
-                <span>
-                  {activeSection === "audio"
-                    ? `EXTRAIR ÁUDIO (${validLinks.length})`
-                    : activeSection === "image"
-                    ? `BAIXAR IMAGENS (${validLinks.length})`
-                    : `INICIAR DOWNLOADS (${validLinks.length})`}
-                </span>
-              </button>
+                );
+              })}
             </div>
+
+            <button
+              type="button"
+              onClick={handleStartBatchDownloads}
+              disabled={validLinks.length === 0}
+              className="w-full sm:w-auto h-11 px-5 rounded-[13px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-white text-[13.5px] font-bold tracking-[-0.01em] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+            >
+              <Download size={15} strokeWidth={2.4} />
+              <span>
+                {sectionMeta[activeSection].ctaLabel}
+                {validLinks.length > 1 ? ` (${validLinks.length})` : ""}
+              </span>
+            </button>
           </div>
 
-          {/* 3. HISTÓRICO / FILA SEPARADA DA SEÇÃO ATIVA */}
-          <div className="p-4 sm:p-5 rounded-lg bg-[#131315] border border-[#26262A] space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#26262A] pb-3.5">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-[4px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/40 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
-                  {renderSectionIcon(activeSection, false)}
+          {/* 3. FILA DE DOWNLOADS LIMPA (Só aparece quando há itens) */}
+          {currentQueue.length > 0 && (
+            <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="gm-dl-muted text-[12px] font-semibold text-[#94A3B8] tabular-nums">
+                  Fila · {totalCount} {totalCount === 1 ? "item" : "itens"}
+                  {completedCount > 0 ? ` · ${completedCount} concluído${completedCount > 1 ? "s" : ""}` : ""}
                 </div>
-                <div>
-                  <div className="text-xs sm:text-sm font-semibold text-white tracking-tight flex items-center gap-2 flex-wrap">
-                    <span>Registros · Seção {sectionMeta[activeSection].label}</span>
-                    <span className="text-[#8B8B92] text-xs font-mono">· Fila Persistente</span>
-                  </div>
-                  <div className="text-[11px] font-mono text-[#8B8B92] tabular-nums">
-                    Total: {totalCount}
-                    {completedCount > 0 && ` · Concluídos: ${completedCount}`}
-                    {downloadingCount > 0 && ` · Baixando: ${downloadingCount}`}
-                    {pausedCount > 0 && ` · Pausados: ${pausedCount}`}
-                  </div>
+
+                <div className="flex items-center gap-2">
+                  {downloadingCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handlePauseAll(activeSection)}
+                      className="text-[12px] font-medium text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Pause size={12} />
+                      <span>Pausar</span>
+                    </button>
+                  ) : pausedCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleResumeAll(activeSection)}
+                      className="text-[12px] font-medium text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play size={12} />
+                      <span>Retomar</span>
+                    </button>
+                  ) : null}
+
+                  {completedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleClearCompleted(activeSection)}
+                      className="text-[12px] font-medium gm-dl-muted text-[#94A3B8] hover:text-rose-400 cursor-pointer"
+                    >
+                      Limpar
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                {completedCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleClearCompleted(activeSection)}
-                    className="h-8 px-3 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-[#CBD5E1] hover:text-white text-[11px] font-mono flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.96] transition-[background-color,color,transform] duration-150 whitespace-nowrap shrink-0"
-                  >
-                    <Trash2 size={12} />
-                    <span>Limpar Concluídos ({completedCount})</span>
-                  </button>
-                )}
-
-                {currentQueue.length > 0 && (
-                  <>
-                    {downloadingCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => handlePauseAll(activeSection)}
-                        className="h-8 px-3 rounded-[6px] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-mono flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.96] transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
-                      >
-                        <Pause size={12} />
-                        <span>Pausar Todos</span>
-                      </button>
-                    ) : pausedCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => handleResumeAll(activeSection)}
-                        className="h-8 px-3 rounded-[6px] bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.96] transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
-                      >
-                        <Play size={12} />
-                        <span>Retomar Todos</span>
-                      </button>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            </div>
-
-            {currentQueue.length === 0 ? (
-              <div className="p-8 text-center border border-dashed border-[#26262A] rounded-md text-[#8B8B92] font-mono text-xs space-y-1">
-                <div>{sectionMeta[activeSection].emptyText}</div>
-                <div className="text-[11px] text-[#8B8B92]">
-                  Cole um link acima nesta seção para baixar e manter o histórico separado das demais seções.
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-white/[0.06]">
                 {currentQueue.map((task) => {
                   const isDownloading = task.status === "downloading" || task.status === "extracting";
                   const isCompleted = task.status === "completed";
@@ -1356,150 +1181,64 @@ export const MediaDownloader: React.FC = () => {
                   const isError = task.status === "error";
 
                   return (
-                    <div
-                      key={task.id}
-                      className={`p-3.5 sm:p-4 rounded-md border transition-colors space-y-3 ${
-                        isCompleted
-                          ? "bg-[#101713] border-emerald-500/40"
-                          : isDownloading
-                          ? "bg-[#101318] border-sky-500/40"
-                          : isPaused
-                          ? "bg-[#161410] border-amber-500/40"
-                          : "bg-[#0B0B0C] border-[#26262A]"
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
-                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                          <div className="relative w-24 h-16 sm:w-28 sm:h-20 rounded-[4px] bg-[#0B0B0C] border border-[#26262A] overflow-hidden shrink-0 flex items-center justify-center">
+                    <div key={task.id} className="py-2.5 first:pt-1 last:pb-0 space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="relative w-12 h-9 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
                             {task.thumbnail && !brokenThumbs[`task_${task.id}`] ? (
                               <img
                                 src={getProxiedThumbnailUrl(task.thumbnail)}
                                 alt={task.title}
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
-                                onError={() => {
-                                  setBrokenThumbs((prev) => ({ ...prev, [`task_${task.id}`]: true }));
-                                }}
+                                onError={() =>
+                                  setBrokenThumbs((prev) => ({ ...prev, [`task_${task.id}`]: true }))
+                                }
                               />
                             ) : (
-                              <div className="w-full h-full flex flex-col items-center justify-center bg-[#0B0B0C] text-[#8B8B92]">
+                              <span className="text-[#64748B]">
                                 {task.formatType === "audio" ? (
-                                  <Music size={20} />
+                                  <Music size={15} />
                                 ) : task.formatType === "image" ? (
-                                  <ImageIcon size={20} />
+                                  <ImageIcon size={15} />
                                 ) : (
-                                  <Film size={20} />
+                                  <Film size={15} />
                                 )}
-                              </div>
-                            )}
-                            <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded-[4px] bg-black/85 text-[11px] font-mono font-bold text-white uppercase border border-[#26262A] leading-none">
-                              {task.extension.toUpperCase()}
-                            </div>
-                            {task.resolution && (
-                              <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-[4px] bg-[var(--gm-primary,#FE540B)] text-[#0B0B0C] text-[11px] font-mono font-black uppercase leading-none">
-                                {task.quality.toUpperCase()}
-                              </div>
+                              </span>
                             )}
                           </div>
 
-                          <div className="flex flex-col min-w-0 flex-1">
-                            <div className="font-bold text-sm text-[#F2F2F3] truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate">
                               {task.title}
                             </div>
-
-                            <div className="flex items-center gap-2 text-[11px] font-mono text-[#8B8B92] truncate pt-1">
-                              <span className="text-[var(--gm-primary,#FE540B)] font-semibold whitespace-nowrap">
-                                {task.platformLabel}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-[#F2F2F3] font-semibold whitespace-nowrap">
-                                {task.resolution}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="truncate max-w-[200px] text-[#8B8B92]">{task.url}</span>
-                              {task.transferRate && task.transferRate !== "0.0 MB/s" && (
+                            <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5 tabular-nums">
+                              <span>{task.extension.toUpperCase()}</span>
+                              <span aria-hidden="true" className="opacity-40">·</span>
+                              <span>{task.resolution}</span>
+                              {isError ? (
                                 <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-emerald-400 font-bold tabular-nums whitespace-nowrap">
-                                    {task.transferRate}
-                                  </span>
+                                  <span aria-hidden="true" className="opacity-40">·</span>
+                                  <span className="text-rose-400 truncate">{task.statusText}</span>
                                 </>
-                              )}
+                              ) : isCompleted ? (
+                                <>
+                                  <span aria-hidden="true" className="opacity-40">·</span>
+                                  <span className="text-emerald-400 font-medium">Salvo</span>
+                                </>
+                              ) : task.transferRate && task.transferRate !== "0.0 MB/s" ? (
+                                <>
+                                  <span aria-hidden="true" className="opacity-40">·</span>
+                                  <span className="text-emerald-400">{task.transferRate}</span>
+                                </>
+                              ) : null}
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                          {isDownloading && (
-                            <button
-                              type="button"
-                              onClick={() => handlePauseTask(activeSection, task.id)}
-                              className="h-10 px-4 rounded-[6px] bg-[#1B1B1E] hover:bg-amber-500/20 text-[#CBD5E1] hover:text-amber-300 border border-[#26262A] text-xs font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.96] transition-[background-color,color,transform] duration-150 whitespace-nowrap shrink-0"
-                              title="Pausar download"
-                            >
-                              <Pause size={14} className="shrink-0" />
-                              <span>Pausar</span>
-                            </button>
-                          )}
-
-                          {isPaused && (
-                            <button
-                              type="button"
-                              onClick={() => executeTaskDownload(activeSection, task)}
-                              className="h-10 px-4 rounded-[6px] bg-emerald-500 hover:bg-emerald-600 text-[#0B0B0C] text-xs font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.96] whitespace-nowrap shrink-0"
-                              title="Retomar download"
-                            >
-                              <Play size={14} className="shrink-0" />
-                              <span>Retomar</span>
-                            </button>
-                          )}
-
-                          {isCompleted && (
-                            <button
-                              type="button"
-                              onClick={() => handleSaveAgain(activeSection, task)}
-                              className="h-10 px-4 rounded-[6px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/50 text-xs font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.96] whitespace-nowrap shrink-0"
-                              title="Salvar novamente na pasta Downloads"
-                            >
-                              <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
-                              <span>SALVO (BAIXAR DE NOVO)</span>
-                            </button>
-                          )}
-
-                          {isError && (
-                            <button
-                              type="button"
-                              onClick={() => executeTaskDownload(activeSection, task)}
-                              className="h-10 px-3.5 rounded-[6px] bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.96] transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
-                            >
-                              <RotateCcw size={13} className="shrink-0" />
-                              <span>Tentar de Novo</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveTask(activeSection, task.id)}
-                            className="w-10 h-10 rounded-[6px] bg-[#1B1B1E] hover:bg-rose-500/20 text-[#8B8B92] hover:text-rose-400 border border-[#26262A] hover:border-rose-500/40 flex items-center justify-center active:scale-[0.95] transition-[background-color,border-color,color,transform] duration-150 cursor-pointer shrink-0"
-                            title="Remover da lista"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Progresso */}
-                      <div className="space-y-1.5 pt-1">
-                        <div className="flex items-center justify-between text-xs font-mono">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`truncate max-w-[75%] ${
-                              isError ? "text-rose-400 font-semibold" : "text-[#8B8B92]"
-                            }`}
-                          >
-                            {task.statusText}
-                          </span>
-                          <span
-                            className={`font-bold text-sm tabular-nums ${
+                            className={`text-[12px] font-semibold tabular-nums mr-1 ${
                               isCompleted
                                 ? "text-emerald-400"
                                 : isPaused
@@ -1511,43 +1250,87 @@ export const MediaDownloader: React.FC = () => {
                           >
                             {task.percentage}%
                           </span>
-                        </div>
 
-                        <div className="w-full h-3 rounded-full bg-[#1B1B1E] border border-[#26262A] overflow-hidden p-0.5">
-                          <div
-                            className={`h-full rounded-full transition-all duration-200 relative overflow-hidden ${
-                              isCompleted
-                                ? "bg-gradient-to-r from-emerald-500 to-teal-400"
-                                : isPaused
-                                ? "bg-gradient-to-r from-amber-500 to-yellow-400"
-                                : "bg-gradient-to-r from-[var(--gm-primary,#FE540B)] via-amber-400 to-emerald-400"
-                            }`}
-                            style={{ width: `${task.percentage}%` }}
+                          {isDownloading && (
+                            <button
+                              type="button"
+                              onClick={() => handlePauseTask(activeSection, task.id)}
+                              aria-label="Pausar download"
+                              className="gm-dl-subtle-btn w-9 h-9 rounded-[10px] bg-white/[0.05] hover:bg-amber-500/20 text-[#CBD5E1] hover:text-amber-300 flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Pause size={14} />
+                            </button>
+                          )}
+
+                          {isPaused && (
+                            <button
+                              type="button"
+                              onClick={() => executeTaskDownload(activeSection, task)}
+                              aria-label="Retomar download"
+                              className="w-9 h-9 rounded-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Play size={14} />
+                            </button>
+                          )}
+
+                          {isCompleted && (
+                            <button
+                              type="button"
+                              onClick={() => handleSaveAgain(activeSection, task)}
+                              aria-label="Baixar novamente"
+                              title="Salvar novamente"
+                              className="w-9 h-9 rounded-[10px] bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Download size={14} />
+                            </button>
+                          )}
+
+                          {isError && (
+                            <button
+                              type="button"
+                              onClick={() => executeTaskDownload(activeSection, task)}
+                              aria-label="Tentar novamente"
+                              className="w-9 h-9 rounded-[10px] bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <RotateCcw size={14} />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTask(activeSection, task.id)}
+                            aria-label="Remover da fila"
+                            className="gm-dl-subtle-btn w-9 h-9 rounded-[10px] bg-white/[0.04] hover:bg-rose-500/15 text-[#94A3B8] hover:text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
                           >
-                            {isDownloading && (
-                              <div className="absolute inset-0 bg-[linear-gradient(45deg,rgba(255,255,255,0.2)_25%,transparent_25%,transparent_50%,rgba(255,255,255,0.2)_50%,rgba(255,255,255,0.2)_75%,transparent_75%,transparent)] bg-[length:16px_16px] animate-[progress-bar-stripes_1s_linear_infinite]" />
-                            )}
-                          </div>
+                            <Trash2 size={14} />
+                          </button>
                         </div>
-
-                        {isCompleted && (
-                          <div className="pt-0.5 flex items-center justify-between text-[11px] font-mono text-emerald-400 font-semibold">
-                            <span className="flex items-center gap-1.5">
-                              <Check size={12} className="stroke-[3]" />
-                              <span>Arquivo salvo com sucesso na sua pasta Downloads!</span>
-                            </span>
-                            <span className="text-[11px] font-bold">CONCLUÍDO 100%</span>
-                          </div>
-                        )}
                       </div>
+
+                      {/* Barra de progresso ultra-fina e elegante */}
+                      {!isCompleted && (
+                        <div className="w-full h-1 rounded-full bg-white/[0.07] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-200 ${
+                              isPaused
+                                ? "bg-amber-400"
+                                : isError
+                                ? "bg-rose-500"
+                                : "bg-[var(--gm-primary,#FE540B)]"
+                            }`}
+                            style={{ width: `${Math.max(2, task.percentage)}%` }}
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
-    </div>
+    </section>
   );
 };
+

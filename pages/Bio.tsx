@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Page } from "../components/ui/Page";
 import { Link } from "react-router-dom";
-import { Copy, Check, Info, Plus, Trash, Eye, X, Upload, ChevronDown, ChevronUp, ChevronLeft, Save, Smartphone, Monitor, Layout, Link as LinkIcon, ShoppingBag, MapPin, Sparkles, Globe, Phone, CreditCard, List, PlusCircle, Trash2, RotateCcw, Edit3, AlignLeft, AlignCenter, AlignRight, Bold, Italic, ArrowLeft, CheckCircle2, Loader2, Image as ImageIcon } from "lucide-react";
+import { Copy, Check, Info, Plus, Trash, Eye, X, Upload, ChevronDown, ChevronUp, ChevronLeft, Save, Smartphone, Monitor, Layout, Link as LinkIcon, ShoppingBag, MapPin, MessageSquare, Globe, Phone, CreditCard, List, PlusCircle, Trash2, RotateCcw, Edit3, AlignLeft, AlignCenter, AlignRight, Bold, Italic, ArrowLeft, CheckCircle2, Loader2, Image as ImageIcon } from "lucide-react";
 import { useAuth } from "../store/AuthContext";
 import { fetchSettingsSupabase, upsertSettingsSupabase, readSettingsLocal, AppSettings, DEFAULT_GM_BIO_CONFIG } from "../lib/settings";
 import { pushToast } from "../store/toast";
@@ -1625,7 +1625,10 @@ export default function Bio() {
   }
 
   return (
-    <Page title="">
+    <Page
+      title="Minha Bio"
+      subtitle="Configure seu cartão digital, portfólio, links e catálogo online"
+    >
       <div 
         className="w-full pb-2 sm:pb-0 space-y-6"
         style={{
@@ -1637,7 +1640,7 @@ export default function Bio() {
         } as React.CSSProperties}>
 
         {/* HEADER PANEL SPANNING FULL WIDTH */}
-        <div className="p-4 sm:p-6 pb-7 sm:pb-9 text-center space-y-4 relative overflow-hidden rounded-lg bg-[#131315] border border-[#26262A] shadow-none">
+        <div className="p-5 sm:p-6 pb-7 sm:pb-8 text-center space-y-4 relative overflow-hidden rounded-[20px] gm-surface-accent border border-white/[0.08] shadow-none">
            <style>{`
              @keyframes color-loop {
                0% { background-position: 0% 50%; }
@@ -1676,36 +1679,31 @@ export default function Bio() {
                box-shadow: none !important;
              }
            `}</style>
-           <h3 className="text-xl sm:text-2xl font-bold dark:text-white text-zinc-800 flex items-center justify-center gap-2.5 sm:gap-3 flex-wrap">
-              <span 
-                className="text-2xl sm:text-3xl font-black bg-clip-text text-transparent select-none tracking-tight"
-                style={{
-                  backgroundImage: `linear-gradient(90deg, ${primaryColor}, #ff8c00, #22c55e, #32BCAD, #8b5cf6, #ec4899, ${primaryColor})`,
-                  backgroundSize: '300% 300%',
-                  animation: 'color-loop 5s ease infinite',
-                }}
-              >
-                BiO
+           <h3 className="text-[20px] sm:text-[22px] font-semibold text-[#F4F7FA] flex items-center justify-center gap-2.5 sm:gap-3 flex-wrap tracking-[-0.02em]">
+              <span className="text-[22px] sm:text-[26px] font-bold text-[var(--gm-primary,#FE540B)] select-none tracking-[-0.03em]">
+                Bio
               </span>
-              <span className="text-zinc-400 dark:text-zinc-600 text-xl sm:text-2xl font-light mx-0.5">|</span>
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-[#0B0B0C] border border-[#26262A] flex items-center justify-center overflow-hidden shadow-none shrink-0 p-1">
+              <span className="text-white/20 text-xl font-light mx-0.5">·</span>
+              <div className="w-8 h-8 rounded-[10px] bg-[#17171C] border border-white/[0.1] flex items-center justify-center overflow-hidden shadow-none shrink-0 p-1">
                 {(bioConfig as any).website_logo_url || (bioConfig as any).logo_url || settings?.company_logo_url ? (
                   <img 
                     src={(bioConfig as any).website_logo_url || (bioConfig as any).logo_url || settings?.company_logo_url} 
                     alt="Logo da Empresa" 
-                    className="max-w-[70%] max-h-[70%] w-auto h-auto object-contain mx-auto my-auto block select-none"
+                    className="max-w-[74%] max-h-[74%] w-auto h-auto object-contain mx-auto my-auto block select-none"
                   />
                 ) : (
-                  <span className="text-[var(--gm-primary)] font-black text-[11px] sm:text-xs">
+                  <span className="text-[var(--gm-primary,#FE540B)] font-semibold text-[11px] sm:text-xs">
                     {(settings?.company_name || bioConfig.title || "GM").substring(0, 2).toUpperCase()}
                   </span>
                 )}
               </div>
-              <span className="text-lg sm:text-xl font-bold text-[#F2F2F3] tracking-wide">
+              <span className="text-[17px] sm:text-[19px] font-semibold text-[#F4F7FA] tracking-[-0.015em]">
                 {settings?.company_name || bioConfig.title || "CardDigital GM"}
               </span>
            </h3>
-           <p className="text-[#8B8B92] text-sm font-medium">Essa é a página que você pode enviar para seus clientes como um cartão de visitas digital ou Link na Bio.</p>
+           <p className="text-[#9CA3AF] text-[13.5px] font-normal max-w-xl mx-auto leading-relaxed">
+             Página oficial que você pode compartilhar com seus clientes como cartão de visitas digital ou Link na Bio.
+           </p>
            
            <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 pt-2 w-full max-w-3xl mx-auto">
               <button 
@@ -1785,7 +1783,7 @@ export default function Bio() {
             </svg>
 
             {/* BARRA DE SELEÇÃO DE DISPOSITIVO (SMARTPHONE / COMPUTADOR) */}
-            <div className="flex flex-col sm:flex-row items-center justify-between p-4 sm:p-5 rounded-lg bg-[#131315] border border-[#26262A] shadow-none gap-4">
+            <div className="gm-bg-glass-card flex flex-col sm:flex-row items-center justify-between p-4 sm:p-5 rounded-lg bg-[#131315] border border-[#26262A] shadow-none gap-4">
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
                 <span className="text-xs font-black uppercase tracking-wider text-[var(--primary-color)] flex items-center gap-2">
                   <Layout className="w-4 h-4" /> Versão da Página BiO:
@@ -1836,11 +1834,11 @@ export default function Bio() {
             </div>
 
             {/* SUBDIVISÃO SUPERIOR: Menu em Grade Completa de 9 Seções (Sempre Visível) */}
-            <div className="flex flex-col gap-3 p-4 sm:p-5 rounded-lg bg-[#131315] border border-[#26262A] shadow-none">
+            <div className="gm-bg-glass-card flex flex-col gap-3 p-4 sm:p-5 rounded-lg bg-[#131315] border border-[#26262A] shadow-none">
               <div className="flex items-center justify-between px-1 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[var(--primary-color)]" />
-                  <span className="text-xs font-extrabold text-[var(--primary-color)] uppercase tracking-wider">Painel do Editor de Seções BiO</span>
+                  <Layout className="w-4 h-4 text-[var(--primary-color)]" />
+                  <span className="text-xs font-extrabold text-[var(--primary-color)] uppercase tracking-wider">Editor de Seções BiO</span>
                 </div>
                 <span className="text-xs text-[#8B8B92] font-medium">
                   {hasActiveSection 
@@ -2046,7 +2044,7 @@ export default function Bio() {
                     <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-[var(--primary-color)] rounded-[2px]" />
                   )}
                   <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <Sparkles className={`w-4 h-4 shrink-0 transition-colors duration-150 ${openSections.contactSection ? 'text-white' : 'text-[var(--primary-color)] opacity-85'}`} />
+                    <MessageSquare className={`w-4 h-4 shrink-0 transition-colors duration-150 ${openSections.contactSection ? 'text-white' : 'text-[var(--primary-color)] opacity-85'}`} />
                     <span className="truncate">CHAT CARDDIGITAL GM</span>
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -2061,13 +2059,13 @@ export default function Bio() {
 
             {/* Placeholder quando nenhuma seção está expandida */}
             {!Object.values(openSections).some(Boolean) && (
-              <div className="flex flex-col items-center justify-center py-16 px-4 bg-[#131315] border border-[#26262A] rounded-lg text-center shadow-none animate-in fade-in duration-200">
-                <div className="w-14 h-14 rounded-md bg-[var(--primary-color)]/10 text-[var(--primary-color)] flex items-center justify-center mb-4 border border-[var(--primary-color)]/25 shadow-none">
-                  <Sparkles className="w-7 h-7 text-[var(--primary-color)]" />
+              <div className="gm-bg-glass-card flex flex-col items-center justify-center py-16 px-4 bg-[#131315] border border-[#26262A] rounded-lg text-center shadow-none animate-in fade-in duration-200">
+                <div className="w-14 h-14 rounded-2xl bg-[var(--primary-color)]/10 text-[var(--primary-color)] flex items-center justify-center mb-4 border border-[var(--primary-color)]/25 shadow-none">
+                  <Layout className="w-7 h-7 text-[var(--primary-color)]" />
                 </div>
-                <h3 className="text-xl font-extrabold text-[#F2F2F3] mb-2">Painel de Edição BiO</h3>
-                <p className="text-sm text-[#8B8B92] max-w-md leading-relaxed font-medium">
-                  Clique em qualquer uma das seções acima para abrir seu respectivo painel de configuração e editar de ponta a ponta.
+                <h3 className="text-xl font-bold text-[#F2F2F3] mb-2">Editor BiO</h3>
+                <p className="text-sm text-[#8B8B92] max-w-md leading-relaxed">
+                  Selecione uma seção acima para personalizar seu cartão digital.
                 </p>
               </div>
             )}
@@ -2075,7 +2073,7 @@ export default function Bio() {
 
             {/* 1. INFORMAÇÕES BÁSICAS */}
             {openSections.basic && (
-              <div className="bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
+              <div className="gm-bg-glass-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
                 <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
                   <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
                     <Info className="w-4 h-4 text-[var(--primary-color)]" />
@@ -2107,10 +2105,10 @@ export default function Bio() {
 
                   <div className="flex-1 flex flex-col items-start gap-2.5 text-left w-full">
                     <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--primary-color)] flex items-center gap-1.5">
-                      <Sparkles size={14} /> Logomarca Exclusiva do Website
+                      <ImageIcon size={14} /> Logomarca do Website
                     </span>
                     <p className="text-xs sm:text-sm text-[#8B8B92] font-medium leading-relaxed">
-                      Esta imagem será exibida exclusivamente no cabeçalho e rodapé do seu site público. Ela é independente da logomarca do aplicativo interno.
+                      Exibida no cabeçalho e rodapé do seu site público, independente do logo do app interno.
                     </p>
                     <div className="flex flex-wrap items-center gap-2.5 pt-1 w-full">
                       <label className="py-2 px-4 text-xs font-bold flex items-center gap-2 cursor-pointer rounded-[6px] border border-[var(--primary-color)]/40 bg-[var(--primary-color)]/10 text-[var(--primary-color)] hover:bg-[var(--primary-color)] hover:text-[#0B0B0C] transition-colors shadow-none">
@@ -2286,7 +2284,7 @@ export default function Bio() {
                 {/* Botão de Ação Principal (Conheça nossos Serviços) */}
                 <div className="space-y-3 pt-4 border-t border-[#26262A]">
                   <span className="text-xs font-bold text-[#F2F2F3] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[var(--primary-color)]" /> Botão de Ação Principal (Conheça nossos Serviços)
+                    <LinkIcon className="w-3.5 h-3.5 text-[var(--primary-color)]" /> Botão de Ação Principal
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -2331,7 +2329,7 @@ export default function Bio() {
 
             {/* 2. APARÊNCIA DO SITE */}
             {openSections.appearance && (
-              <div className="bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
+              <div className="gm-bg-glass-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
                 <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
                   <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
                     <Eye className="w-4 h-4 text-[var(--primary-color)]" />
@@ -2485,7 +2483,7 @@ export default function Bio() {
                           </div>
                         ) : (
                           <div className="w-full aspect-video rounded-md border border-dashed border-[#3F3F46] flex flex-col items-center justify-center text-[#8B8B92] text-[11px] font-medium bg-[#0B0B0C]">
-                            <Sparkles className="w-4 h-4 mb-1 opacity-50 text-[var(--primary-color)]" />
+                            <ImageIcon className="w-4 h-4 mb-1 opacity-50 text-[var(--primary-color)]" />
                             Sem banner desktop
                           </div>
                         )}
@@ -2577,7 +2575,7 @@ export default function Bio() {
                           </div>
                         ) : (
                           <div className="w-full aspect-[6/5] rounded-md border border-dashed border-[#3F3F46] flex flex-col items-center justify-center text-[#8B8B92] text-[11px] font-medium bg-[#0B0B0C]">
-                            <Sparkles className="w-4 h-4 mb-1 opacity-50 text-[var(--primary-color)]" />
+                            <ImageIcon className="w-4 h-4 mb-1 opacity-50 text-[var(--primary-color)]" />
                             Sem banner smartphone
                           </div>
                         )}
@@ -2600,7 +2598,7 @@ export default function Bio() {
               <div className="sm:col-span-2 border-t border-white/10 pt-4 mt-2 flex items-center justify-between">
                 <div className="space-y-0.5">
                   <span className="text-sm font-bold text-white flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-[var(--primary-color)]" /> Exibir Banners de Destaque no Site
+                    <ImageIcon className="w-4 h-4 text-[var(--primary-color)]" /> Exibir Banners no Site
                   </span>
                   <p className="text-[11px] text-zinc-400">Ative para exibir o carrossel de banners promocionais no topo do seu site.</p>
                 </div>
@@ -2639,7 +2637,7 @@ export default function Bio() {
 
         {/* 3. CONTATOS E REDES */}
         {openSections.contacts && (
-          <div className="bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
+          <div className="gm-bg-glass-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
             <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
               <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
                 <Phone className="w-4 h-4 text-[var(--primary-color)]" />
@@ -2685,7 +2683,7 @@ export default function Bio() {
 
         {/* 4. OUTROS LINKS */}
         {openSections.otherLinks && (
-          <div className="bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
+          <div className="gm-bg-glass-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
             <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
               <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
                 <LinkIcon className="w-4 h-4 text-[var(--primary-color)]" />
@@ -2825,7 +2823,7 @@ export default function Bio() {
 
         {/* 5. CATÁLOGO DE PRODUTOS */}
         {openSections.catalog && (
-          <div className="bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
+          <div className="gm-bg-glass-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-200">
             <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
               <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
                 <ShoppingBag className="w-4 h-4 text-[var(--primary-color)]" />
@@ -3208,7 +3206,7 @@ export default function Bio() {
 
               {/* CONTEÚDO DA TAB: CADASTRAR NOVO PRODUTO */}
               {catalogTab === 'add' && (
-                <div className="bg-[#131315] p-4 sm:p-5 rounded-lg border border-[#26262A] space-y-5 animate-in fade-in duration-200 shadow-none">
+                <div className="gm-bg-glass-card bg-[#131315] p-4 sm:p-5 rounded-lg border border-[#26262A] space-y-5 animate-in fade-in duration-200 shadow-none">
                   <div className="flex items-center justify-between pb-3 border-b border-[#26262A]">
                     <h3 className="text-sm font-extrabold text-[#F2F2F3] flex items-center gap-2">
                       <PlusCircle className="w-4 h-4 text-[var(--primary-color)]" />
@@ -3440,7 +3438,7 @@ export default function Bio() {
 
               {/* CONTEÚDO DA TAB: LIXEIRA */}
               {catalogTab === 'trash' && (
-                <div className="bg-[#131315] p-4 sm:p-5 rounded-lg border border-[#26262A] space-y-4 animate-in fade-in duration-200 shadow-none">
+                <div className="gm-bg-glass-card bg-[#131315] p-4 sm:p-5 rounded-lg border border-[#26262A] space-y-4 animate-in fade-in duration-200 shadow-none">
                   <div className="flex items-center justify-between pb-3 border-b border-[#26262A]">
                     <h3 className="text-xs font-extrabold text-[#F2F2F3] flex items-center gap-2">
                       <Trash2 className="w-4 h-4 text-red-400" />
@@ -4321,7 +4319,7 @@ export default function Bio() {
           <div className="gm-card bg-[#131315] border border-[#26262A] p-4 sm:p-6 rounded-lg space-y-5 shadow-none w-full animate-in fade-in duration-300">
             <div className="sticky top-0 z-20 bg-[#0B0B0C] py-2 sm:py-2.5 px-3 sm:px-4 border border-[#26262A] flex items-center justify-between mb-3 rounded-md shadow-none">
               <span className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[#F2F2F3] uppercase tracking-wider">
-                <Sparkles className="w-4 h-4 text-[var(--primary-color)]" />
+                <MessageSquare className="w-4 h-4 text-[var(--primary-color)]" />
                 CHAT CARDDIGITAL GM
               </span>
               <span className="text-[11px] font-bold text-[var(--primary-color)] bg-[var(--primary-color)]/10 px-2.5 py-0.5 rounded-[4px] border border-[var(--primary-color)]/25 shadow-none">
@@ -4408,7 +4406,7 @@ export default function Bio() {
                 {/* Configurações do Balão do Chat */}
                 <div className="space-y-4 bg-[#0B0B0C] p-4 sm:p-5 rounded-lg border border-[#26262A] shadow-none">
                   <h4 className="text-sm font-bold text-[#F2F2F3] flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[var(--primary-color)]" /> Balão do Chat Flutuante (WhatsApp)
+                    <MessageSquare className="w-4 h-4 text-[var(--primary-color)]" /> Balão do Chat Flutuante (WhatsApp)
                   </h4>
                   <p className="text-xs text-[#8B8B92]">Personalize o widget do Join.chat exibido na página de contato do seu site.</p>
                   

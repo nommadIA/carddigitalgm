@@ -4,12 +4,16 @@ import { Loader2, ArrowLeft, User, Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom";
 import { Card } from "../components/ui/Card";
 import { motion } from "framer-motion";
+import { useOfficialBranding } from "../store/OfficialBrandingContext";
+import OfficialFooterBar from "../components/ui/OfficialFooterBar";
 
 const DEFAULT_ARCH_WALLPAPER =
   "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1600&q=80";
 
 export default function Register() {
   const { signUpWithEmail, signInWithGoogle } = useAuth();
+  const { resolvedLogos } = useOfficialBranding();
+  const customTopLogo = resolvedLogos.loginTopLogo;
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState("");
@@ -118,26 +122,37 @@ export default function Register() {
             boxSizing: "border-box",
           }}
         >
-          {/* CABEÇALHO COMO ANTES */}
+          {/* CABEÇALHO */}
           <div className="flex flex-col items-center mb-8">
-            <motion.div 
-              initial={{ scale: 0.8, opacity: 0, rotate: -10 }}
-              animate={{ scale: 1, opacity: 1, rotate: 0 }}
-              transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-              className="relative mb-5"
-            >
-              <div className="absolute inset-0 bg-[var(--gm-primary)] blur-2xl opacity-20 rounded-full"></div>
+            {customTopLogo ? (
               <img
-                src="https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/brand_assets_logo/FIVE%20ICON%20CARDDIGITAL%20GM.svg"
-                alt="Logo CardDigital GM"
-                className="w-24 h-24 rounded-lg shadow-lg shadow-black/60 hover:scale-105 transition-transform duration-500 relative z-10"
+                src={customTopLogo}
+                alt="Logo Oficial do App"
+                referrerPolicy="no-referrer"
+                className="h-12 w-auto max-w-[240px] object-contain mb-3 block"
               />
-            </motion.div>
+            ) : (
+              <>
+                <motion.div 
+                  initial={{ scale: 0.8, opacity: 0, rotate: -10 }}
+                  animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                  transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
+                  className="relative mb-5"
+                >
+                  <div className="absolute inset-0 bg-[var(--gm-primary)] blur-2xl opacity-20 rounded-full"></div>
+                  <img
+                    src="https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/brand_assets_logo/FIVE%20ICON%20CARDDIGITAL%20GM.svg"
+                    alt="Logo CardDigital GM"
+                    className="w-24 h-24 rounded-lg shadow-lg shadow-black/60 hover:scale-105 transition-transform duration-500 relative z-10"
+                  />
+                </motion.div>
 
-            <div className="text-3xl sm:text-4xl font-light text-white leading-none" style={{ fontFamily: "'Funnel Display', sans-serif" }}>
-              <span className="opacity-95 font-bold">CardDigital</span>{" "}
-              <span className="text-[#FE540B] font-black" style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 800 }}>GM</span>
-            </div>
+                <div className="text-3xl sm:text-4xl font-light text-white leading-none" style={{ fontFamily: "'Funnel Display', sans-serif" }}>
+                  <span className="opacity-95 font-bold">CardDigital</span>{" "}
+                  <span className="text-[#FE540B] font-black" style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 800 }}>GM</span>
+                </div>
+              </>
+            )}
             <div className="text-sm opacity-60 mt-3">Crie sua conta para começar</div>
           </div>
 
@@ -281,6 +296,7 @@ export default function Register() {
           </div>
         </Card>
       </motion.div>
+      <OfficialFooterBar variant="auth" />
     </div>
   );
 }

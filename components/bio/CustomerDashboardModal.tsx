@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { 
   X, User, ShoppingBag, MapPin, Phone, Mail, LogOut, 
   ChevronRight, ChevronDown, ChevronUp, Copy, Check, 
-  ExternalLink, Clock, PackageCheck, AlertCircle, Loader2, Sparkles, MessageCircle, FileText,
+  ExternalLink, Clock, PackageCheck, AlertCircle, Loader2, MessageCircle, FileText,
   CreditCard, CheckCircle2, ShieldCheck, ArrowRight, Send
 } from "lucide-react";
 import { 
@@ -434,8 +434,8 @@ export function CustomerDashboardModal({
                     className="px-6 h-11 rounded-[6px] text-xs uppercase tracking-wider cursor-pointer font-black text-white inline-flex items-center gap-2 mt-2 whitespace-nowrap shrink-0 transition-all hover:brightness-110"
                     style={{ backgroundColor: brandColor || "#FE540B" }}
                   >
-                    <Sparkles className="w-4 h-4" />
-                    <span>Ver Catálogo de Produtos</span>
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Ver Catálogo</span>
                   </button>
                 </div>
               ) : (

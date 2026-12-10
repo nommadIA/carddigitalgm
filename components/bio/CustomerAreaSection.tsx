@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { 
   User, UserPlus, Mail, Lock, Phone, FileText, MapPin, Eye, EyeOff, 
   CheckCircle2, AlertCircle, Loader2, Send, ExternalLink, ShoppingBag, 
-  Clock, CreditCard, Copy, Check, ChevronUp, ChevronDown, Sparkles, MessageCircle, LogOut, ArrowRight, ShieldCheck
+  Clock, CreditCard, Copy, Check, ChevronUp, ChevronDown, MessageCircle, LogOut, ArrowRight, ShieldCheck
 } from "lucide-react";
 import { 
   Customer, 
@@ -558,8 +558,8 @@ export function CustomerAreaSection({
                         className="px-6 h-11 rounded-[6px] text-xs uppercase tracking-wider cursor-pointer font-black text-white inline-flex items-center gap-2 mt-2 whitespace-nowrap shrink-0 transition-all hover:brightness-110"
                         style={{ backgroundColor: brandColor || "#FE540B" }}
                       >
-                        <Sparkles className="w-4 h-4" />
-                        <span>Ver Catálogo de Produtos</span>
+                        <ShoppingBag className="w-4 h-4" />
+                        <span>Ver Catálogo</span>
                       </a>
                     </div>
                   ) : (

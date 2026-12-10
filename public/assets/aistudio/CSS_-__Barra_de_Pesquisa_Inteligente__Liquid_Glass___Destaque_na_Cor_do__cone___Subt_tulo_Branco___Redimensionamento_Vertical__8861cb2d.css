@@ -1,0 +1,93 @@
+/* ===== CSS — BARRA DE PESQUISA RESPONSIVA + GAVETA REDIMENSIONÁVEL ===== */
+.ss-ov {
+  position: fixed; inset: 0; z-index: 130;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 72px 18px 20px;
+  background: rgba(4, 10, 8, 0.28);
+}
+.ss-ov[hidden] { display: none; }
+
+.ss-sheet {
+  width: min(calc(100vw - 36px), 368px);
+  max-height: 70dvh;
+  display: flex; flex-direction: column;
+  border-radius: 30px;
+}
+
+/* Versão ampliada no Desktop */
+@media (min-width: 960px) {
+  .ss-sheet { width: min(calc(100vw - 64px), 680px); max-height: 76dvh; border-radius: 32px; }
+  .ss-head { min-height: 68px; padding: 14px 18px 14px 22px; gap: 14px; }
+  .ss-in { font-size: 1.12rem; }
+  .ss-item { padding: 12px 14px; gap: 14px; }
+  .ss-ic-box { width: 40px; height: 40px; }
+  .ss-title { font-size: 1rem; }
+  .ss-desc { font-size: 0.82rem; }
+}
+
+.ss-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 10px 14px; }
+.ss-sheet.has-q .ss-head { border-bottom: 1px solid rgba(255, 255, 255, 0.20); }
+.ss-ico { width: 22px; height: 22px; stroke: #38bdf8; fill: none; stroke-width: 2.3; flex: none; }
+.ss-in { all: unset; flex: 1; min-width: 0; font-size: 0.96rem; font-weight: 700; color: inherit; }
+.ss-x {
+  all: unset; width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.ss-res { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; flex-direction: column; gap: 6px; }
+.ss-sheet.has-q .ss-res { display: flex; }
+
+.ss-item {
+  all: unset; box-sizing: border-box; width: 100%; cursor: pointer;
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(8, 18, 13, 0.24));
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.ss-item:hover, .ss-item.sel {
+  background: color-mix(in srgb, var(--ss-c, #38bdf8) 20%, rgba(8, 18, 13, 0.28));
+  border-color: color-mix(in srgb, var(--ss-c, #38bdf8) 58%, rgba(255, 255, 255, 0.24));
+}
+
+.ss-ic-box {
+  width: 34px; height: 34px; border-radius: 11px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--ss-c, #38bdf8);
+  background: color-mix(in srgb, var(--ss-c, #38bdf8) 14%, rgba(255, 255, 255, 0.06));
+  border: 1px solid color-mix(in srgb, var(--ss-c, #38bdf8) 36%, rgba(255, 255, 255, 0.20));
+}
+.ss-ic-box svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.15; }
+
+.ss-tx { flex: 1; min-width: 0; }
+/* Texto em destaque na cor do ícone */
+.ss-title {
+  display: block; font-size: 0.9rem; font-weight: 800; color: var(--ss-c, #ffffff);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Subtítulo abaixo em branco puro */
+.ss-desc {
+  display: block; font-size: 0.74rem; font-weight: 600; color: #ffffff; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ss-cat {
+  flex: none; font-size: 0.64rem; font-weight: 800; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 9px; color: #ffffff;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* Barra fina inferior para expandir / diminuir verticalmente */
+.ss-resize {
+  flex: none; height: 20px; display: flex; align-items: center; justify-content: center;
+  cursor: ns-resize; touch-action: none; user-select: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ss-resize-bar {
+  width: 64px; height: 4px; border-radius: 99px;
+  background: rgba(255, 255, 255, 0.42);
+  transition: width 0.18s ease, background 0.18s ease;
+}
+.ss-resize:hover .ss-resize-bar,
+.ss-sheet.is-resizing .ss-resize-bar {
+  width: 96px; background: rgba(56, 189, 248, 0.94);
+}

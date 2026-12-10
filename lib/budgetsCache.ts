@@ -25,13 +25,26 @@ function getStorageKey(tenantId?: string | null): string {
   return `${CACHE_PREFIX}${tenantId || "default"}`;
 }
 
+function dedupeBudgets(budgets: CachedBudget[]): CachedBudget[] {
+  const seen = new Set<string>();
+  const out: CachedBudget[] = [];
+  for (const b of budgets) {
+    if (!b || !b.id) continue;
+    const key = String(b.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(b);
+  }
+  return out;
+}
+
 export function readBudgetsLocal(tenantId?: string | null): CachedBudget[] | null {
   if (typeof window === "undefined" || !window.localStorage) return null;
   try {
     const raw = localStorage.getItem(getStorageKey(tenantId));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : null;
+    return Array.isArray(parsed) ? dedupeBudgets(parsed) : null;
   } catch {
     return null;
   }
@@ -41,7 +54,7 @@ export function writeBudgetsLocal(budgets: CachedBudget[], tenantId?: string | n
   if (typeof window === "undefined" || !window.localStorage) return;
   try {
     if (!Array.isArray(budgets)) return;
-    localStorage.setItem(getStorageKey(tenantId), JSON.stringify(budgets));
+    localStorage.setItem(getStorageKey(tenantId), JSON.stringify(dedupeBudgets(budgets)));
   } catch (e) {
     console.warn("[BudgetsCache] Falha ao persistir cache local:", e);
   }

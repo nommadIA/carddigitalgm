@@ -105,6 +105,19 @@ export function getPlatformBadge(platform: MediaMetadata['platform']): { label: 
   }
 }
 
+const MEDIA_API_BASE = (() => {
+  try {
+    const raw = ((import.meta as any)?.env?.VITE_MEDIA_API_BASE || '').trim();
+    return raw.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+})();
+
+function mediaApiUrl(path: string): string {
+  return MEDIA_API_BASE ? `${MEDIA_API_BASE}${path}` : path;
+}
+
 export function getProxiedThumbnailUrl(url?: string): string {
   if (!url) return '';
   const trimmed = url.trim();
@@ -117,7 +130,7 @@ export function getProxiedThumbnailUrl(url?: string): string {
     return trimmed;
   }
   if (/^https?:\/\//i.test(trimmed)) {
-    return `/api/media-proxy?url=${encodeURIComponent(trimmed)}`;
+    return mediaApiUrl(`/api/media-proxy?url=${encodeURIComponent(trimmed)}`);
   }
   return trimmed;
 }
@@ -140,7 +153,7 @@ export async function fetchMediaMetadata(inputUrl: string): Promise<MediaMetadat
 
   let res: Response;
   try {
-    res = await fetch('/api/media-extract', {
+    res = await fetch(mediaApiUrl('/api/media-extract'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -339,7 +352,7 @@ function buildSegmentsFromProgress(percentage: number, speedText: string, totalS
 
 async function pauseServerJob(jobId: string): Promise<void> {
   try {
-    await fetch('/api/media-job-pause', {
+    await fetch(mediaApiUrl('/api/media-job-pause'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: jobId }),
@@ -398,7 +411,7 @@ export async function downloadMediaItem(
     }
 
     // 1. Cria ou retoma job assíncrono no servidor
-    const createRes = await fetch('/api/media-job', {
+    const createRes = await fetch(mediaApiUrl('/api/media-job'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -413,8 +426,116 @@ export async function downloadMediaItem(
     });
 
     const createData = await createRes.json().catch(() => null);
-    if (!createRes.ok || !createData?.success || !createData?.jobId) {
-      throw new Error(createData?.error || `Falha ao iniciar job no servidor (${createRes.status})`);
+    if (!createRes.ok || !createData?.success || (!createData?.jobId && createData?.mode !== 'direct-stream')) {
+      throw new Error(createData?.error || `Falha ao iniciar download no servidor (${createRes.status})`);
+    }
+
+    // Modo Serverless Streaming (Netlify Functions): faz streaming direto com progresso em tempo real
+    if (createData.mode === 'direct-stream' && createData.downloadUrl) {
+      const streamEndpoint = mediaApiUrl(String(createData.downloadUrl));
+      const streamRes = await fetch(streamEndpoint, { signal: abortSignal });
+      if (!streamRes.ok) {
+        const errBody = await streamRes.json().catch(() => null);
+        throw new Error(errBody?.error || `Falha ao transferir mídia (${streamRes.status})`);
+      }
+
+      const contentType =
+        streamRes.headers.get('content-type') ||
+        (format.type === 'image'
+          ? format.extension === 'png'
+            ? 'image/png'
+            : 'image/jpeg'
+          : format.type === 'audio'
+          ? format.extension === 'm4a'
+            ? 'audio/mp4'
+            : 'audio/mpeg'
+          : 'video/mp4');
+
+      const totalBytes = parseInt(streamRes.headers.get('content-length') || '0', 10) || 0;
+      const chunks: BlobPart[] = [];
+      let receivedBytes = 0;
+      const startTime = Date.now();
+      let lastReport = startTime;
+      let lastBytes = 0;
+
+      if (streamRes.body) {
+        const reader = streamRes.body.getReader();
+        while (true) {
+          if (abortSignal?.aborted) {
+            await reader.cancel().catch(() => {});
+            throw new Error('Download pausado pelo usuário');
+          }
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            receivedBytes += value.byteLength;
+            const now = Date.now();
+            const dt = (now - lastReport) / 1000;
+            if (dt >= 0.15) {
+              const speedMb = Math.max(0.2, (receivedBytes - lastBytes) / (1024 * 1024) / Math.max(0.08, dt));
+              lastReport = now;
+              lastBytes = receivedBytes;
+              const dlMb = (receivedBytes / (1024 * 1024)).toFixed(1);
+              const totMb = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) : '--';
+              const pct =
+                totalBytes > 0
+                  ? Math.min(98, Math.max(5, Math.floor((receivedBytes / totalBytes) * 98)))
+                  : Math.min(92, Math.max(10, Math.floor(15 + Math.log10(1 + receivedBytes / 65536) * 35)));
+
+              if (onProgress) {
+                onProgress({
+                  active: true,
+                  filename: finalFilename,
+                  formatLabel: format.label,
+                  percentage: pct,
+                  statusText: totalBytes > 0 ? `Baixando (${dlMb} MB / ${totMb} MB)...` : `Baixando (${dlMb} MB)...`,
+                  totalSize: totalBytes > 0 ? `${totMb} MB` : format.filesizeApprox || '-- MB',
+                  downloadedSize: `${dlMb} MB`,
+                  transferRate: `${speedMb.toFixed(1)} MB/s`,
+                  timeRemaining: 'Transferindo...',
+                  threadsCount: 8,
+                  segments: buildSegmentsFromProgress(pct, `${speedMb.toFixed(1)} MB/s`, totMb === '--' ? '20' : totMb),
+                  isComplete: false,
+                });
+              }
+            }
+          }
+        }
+      } else {
+        chunks.push(await streamRes.arrayBuffer());
+      }
+
+      const completeBlob = new Blob(chunks, { type: contentType });
+      if (completeBlob.size === 0) {
+        throw new Error('Arquivo recebido vazio do servidor.');
+      }
+
+      const finalSizeMb = (completeBlob.size / (1024 * 1024)).toFixed(2);
+      if (onProgress) {
+        onProgress({
+          active: true,
+          filename: finalFilename,
+          formatLabel: format.label,
+          percentage: 100,
+          statusText: 'Download concluído 100%! Arquivo salvo na pasta Downloads.',
+          totalSize: `${finalSizeMb} MB`,
+          downloadedSize: `${finalSizeMb} MB`,
+          transferRate: '0.0 MB/s',
+          timeRemaining: '00:00:00',
+          threadsCount: 8,
+          segments: buildSegmentsFromProgress(100, '0.0 MB/s', finalSizeMb),
+          isComplete: true,
+          blob: completeBlob,
+        });
+      }
+
+      return {
+        success: true,
+        blob: completeBlob,
+        filename: finalFilename,
+        jobId: createData.jobId ? String(createData.jobId) : undefined,
+      };
     }
 
     createdJobId = String(createData.jobId);
@@ -431,7 +552,7 @@ export async function downloadMediaItem(
         throw new Error('Download pausado pelo usuário');
       }
 
-      const statusRes = await fetch(`/api/media-job-status?id=${encodeURIComponent(createdJobId)}`, {
+      const statusRes = await fetch(mediaApiUrl(`/api/media-job-status?id=${encodeURIComponent(createdJobId)}`), {
         signal: abortSignal,
       });
 
@@ -492,7 +613,7 @@ export async function downloadMediaItem(
     }
 
     // 3. Baixa o arquivo final em segmentos HTTP Byte-Range PARALELOS (6 threads simultâneas) estilo IDM
-    const fileEndpoint = `/api/media-job-file?id=${encodeURIComponent(createdJobId)}`;
+    const fileEndpoint = mediaApiUrl(`/api/media-job-file?id=${encodeURIComponent(createdJobId)}`);
     const defaultMime =
       format.type === 'image'
         ? format.extension === 'png'

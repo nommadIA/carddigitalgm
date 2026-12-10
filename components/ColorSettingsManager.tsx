@@ -3,7 +3,6 @@ import {
   Type,
   CheckCircle2,
   RotateCcw,
-  Sparkles,
   Sliders,
   Check,
   Building2,
@@ -388,10 +387,14 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
       if (body) body.style.setProperty(name, val);
     };
 
+    const isLightMode =
+      root.classList.contains("light") ||
+      root.getAttribute("data-theme") === "light";
+
     setVar("--gm-primary", colors.primary);
     setVar("--primary", colors.primary);
     setVar("--brand-primary", colors.primary);
-    
+
     const rgbPrimary = hexToRgb(colors.primary);
     if (rgbPrimary) {
       setVar("--gm-primary-rgb", `${rgbPrimary.r}, ${rgbPrimary.g}, ${rgbPrimary.b}`);
@@ -406,22 +409,9 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
       setVar("--gm-accent-rgb", `${rgbAccent.r}, ${rgbAccent.g}, ${rgbAccent.b}`);
     }
 
-    setVar("--gm-bg", colors.bg);
-    setVar("--bg", colors.bg);
-    setVar("--brand-bg", colors.bg);
-
-    setVar("--gm-title", colors.title);
-    setVar("--text", colors.title);
-    setVar("--gm-subtitle", colors.subtitle);
-    setVar("--text-secondary", colors.subtitle);
-
     setVar("--gm-icon", colors.icon);
     setVar("--gm-button", colors.button);
-
     setVar("--gm-menu-primary", colors.menu_primary);
-    setVar("--gm-menu-bg", colors.menu_bg);
-    setVar("--gm-menu-title", colors.menu_title);
-    setVar("--gm-menu-subtitle", colors.menu_subtitle);
     setVar("--gm-menu-icon", colors.menu_icon);
     setVar("--gm-menu-button", colors.menu_button);
 
@@ -432,16 +422,28 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
     setVar("--color-ember", colors.primary);
     setVar("--color-spark", colors.accent || colors.primary);
 
-    // Atualiza a meta tag do navegador móvel para combinar com o fundo escuro sem bordas coloridas
-    if (!isHoverPreviewingRef.current) {
-      const safeThemeBg = colors.bg || "#0B0B0C";
-      const metaTheme = document.querySelector('meta[name="theme-color"]');
-      if (metaTheme) {
-        metaTheme.setAttribute("content", safeThemeBg);
-      }
-      document.documentElement.style.backgroundColor = safeThemeBg;
-      if (document.body) {
-        document.body.style.backgroundColor = safeThemeBg;
+    if (!isLightMode) {
+      setVar("--gm-bg", colors.bg);
+      setVar("--bg", colors.bg);
+      setVar("--brand-bg", colors.bg);
+      setVar("--gm-title", colors.title);
+      setVar("--text", colors.title);
+      setVar("--gm-subtitle", colors.subtitle);
+      setVar("--text-secondary", colors.subtitle);
+      setVar("--gm-menu-bg", colors.menu_bg);
+      setVar("--gm-menu-title", colors.menu_title);
+      setVar("--gm-menu-subtitle", colors.menu_subtitle);
+
+      if (!isHoverPreviewingRef.current) {
+        const safeThemeBg = colors.bg || "#0B0B0C";
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) {
+          metaTheme.setAttribute("content", safeThemeBg);
+        }
+        document.documentElement.style.backgroundColor = safeThemeBg;
+        if (document.body) {
+          document.body.style.backgroundColor = safeThemeBg;
+        }
       }
     }
 
@@ -504,7 +506,6 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
     setMenuIcon(DEFAULT_ORANGE_DARK.menu_icon);
     setMenuButton(DEFAULT_ORANGE_DARK.menu_button);
 
-    // Aplica no DOM em tempo real (prévia instantânea)
     applyAllCssVariables(DEFAULT_ORANGE_DARK);
 
     setResetSuccess(true);
@@ -513,7 +514,6 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
 
   // Aplica um tema pré-definido em tempo real como PRÉVIA (sem persistir até clicar em Salvar)
   const applyPresetTheme = (preset: typeof PRESET_THEMES[0]) => {
-    // 1. Atualiza estado reativo do botão ativo e refs imediatamente
     isHoverPreviewingRef.current = false;
     activePresetRef.current = preset;
     setActiveThemeId(preset.id);
@@ -547,7 +547,6 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
       } catch {}
     }
 
-    // 2. Atualiza os estados React locais
     setBrandPrimary(preset.primary);
     setBrandBg(preset.bg);
     setBrandTitle(preset.title);
@@ -562,10 +561,8 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
     setMenuIcon(preset.menuIcon);
     setMenuButton(preset.primary);
 
-    // 3. Aplica todas as variáveis CSS no DOM instantaneamente (Prévia em tempo real em todos os elementos)
     applyAllCssVariables(currentConfig);
 
-    // 4. Sincroniza callbacks DOM do componente pai
     updateDomColor?.("brand_primary", preset.primary);
     updateDomColor?.("brand_accent", preset.accent);
     updateDomColor?.("brand_bg", preset.bg);
@@ -577,7 +574,6 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
     updateDomColor?.("menu_title", preset.menuTitle);
     updateDomColor?.("menu_subtitle", preset.menuSubtitle);
 
-    // 5. Notifica o usuário que a prévia está ativa e precisa salvar
     setSavedSuccess(preset.name);
     setTimeout(() => setSavedSuccess(null), 3500);
   };
@@ -630,7 +626,6 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
         applyAllCssVariables(currentConfigRef.current);
       }
     } else {
-      // Ajuste de Matiz do Tema Geral
       setBrandPrimary(newHex);
       setBrandAccent(newHex);
       setMenuPrimary(newHex);
@@ -672,110 +667,121 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
     ? (PRESET_THEMES.find(t => t.id === hoveredThemeId) || activeTheme) 
     : activeTheme;
 
+  const activeAccentHex = brandPrimary || activeTheme.primary;
+  const activeAccentContrast = getContrastColor(activeAccentHex);
+
   return (
-    <div className="w-full space-y-8 animate-in fade-in duration-300">
-      
-      {/* BANNER PRINCIPAL DE HEADER COM RESET E STATUS */}
-      <div 
-        className="p-5 sm:p-6 rounded-lg border transition-all duration-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden bg-[#131315] border-[#26262A]"
-      >
-        <div className="flex items-center gap-4 relative z-10">
-          <div 
-            className="w-11 h-11 rounded-md flex items-center justify-center shrink-0 font-black text-xl transition-all duration-200 border border-[#26262A]"
-            style={{ 
-              backgroundColor: brandPrimary || activeTheme.primary, 
-              color: "#FFFFFF"
+    <div className="w-full space-y-6 animate-in fade-in duration-200">
+
+      {/* BARRA SUPERIOR DE CONTROLE DE TEMAS */}
+      <div className="gm-settings-subcard p-5 sm:p-6 rounded-[20px] border border-white/[0.08] bg-[#16171E] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <div
+            className="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 transition-colors duration-200"
+            style={{
+              backgroundColor: activeAccentHex,
+              color: activeAccentContrast,
             }}
           >
             <Palette className="w-5 h-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span 
-                className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-colors duration-200"
-                style={{ color: brandPrimary || activeTheme.primary }}
-              >
-                <Sparkles size={14} /> Temas Globais de Cores (1-Clique)
-              </span>
-              <span className="text-[11px] px-2 py-0.5 rounded-[4px] font-bold bg-[#0B0B0C] border border-[#26262A] text-zinc-300 whitespace-nowrap">
-                10 Paletas Harmonizadas Prontas
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400 font-medium mt-1">
-              Clique em qualquer tema abaixo para transformar menus, botões, ícones e telas em tempo real.
+          <div className="min-w-0">
+            <h3 className="text-[16px] sm:text-[17px] font-bold tracking-[-0.02em] text-[#F8FAFC] leading-tight">
+              Temas Globais de Cores
+            </h3>
+            <p className="text-[13px] text-[#94A3B8] mt-1 leading-relaxed">
+              Escolha uma paleta abaixo para adaptar menus, botões, ícones e telas em tempo real.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full md:w-auto shrink-0 relative z-10">
-          {/* BOTÃO AJUSTAR MATIZ (ESPECTRO) */}
+        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
           <button
             type="button"
             onClick={() => setSpectrumModal({
               isOpen: true,
-              initialColor: brandPrimary || activeTheme.primary,
+              initialColor: activeAccentHex,
               title: "Ajustar Matiz do Tema",
               subtitle: "Arraste a barra de espectro para mudar o tom de cor principal do tema em tempo real.",
             })}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] hover:border-[#3F3F46] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="gm-settings-pill-btn flex-1 sm:flex-none h-10 px-4 rounded-full bg-[#1E202B] hover:bg-[#272A38] border border-white/[0.1] text-[#F8FAFC] text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             title="Abrir barra de espectro de matiz"
           >
-            <Sliders size={14} className="text-[var(--gm-primary)]" /> Ajustar Matiz (Espectro)
+            <Sliders size={14} style={{ color: activeAccentHex }} />
+            <span>Ajustar Matiz</span>
           </button>
 
-          {/* RESET DE CORES */}
           <button
             type="button"
             onClick={resetToDefaultOrange}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] hover:border-[#3F3F46] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="gm-settings-pill-btn flex-1 sm:flex-none h-10 px-4 rounded-full bg-[#1E202B] hover:bg-[#272A38] border border-white/[0.1] text-[#CBD5E1] hover:text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             title="Restaurar padrão Laranja Oficial"
           >
-            <RotateCcw size={14} /> Resetar Padrão
+            <RotateCcw size={14} />
+            <span>Restaurar Padrão</span>
           </button>
         </div>
       </div>
 
-      {/* MENSAGENS DE CONFIRMAÇÃO */}
+      {/* AVISO DE PRÉVIA HARMONIZADO COM A COR DO TEMA ATIVO */}
       {savedSuccess && (
-        <div className="p-3.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center justify-center gap-2 animate-in fade-in duration-200">
-          <CheckCircle2 size={16} /> Prévia em tempo real: Tema &ldquo;{savedSuccess}&rdquo; aplicado! Clique em &ldquo;Salvar Alterações&rdquo; no rodapé para gravar em definitivo.
+        <div
+          className="gm-settings-notice px-4 py-3.5 rounded-[16px] border text-[13px] font-semibold flex items-center justify-center gap-2.5 text-center animate-in fade-in duration-150"
+          style={{
+            backgroundColor: `${activeAccentHex}14`,
+            borderColor: `${activeAccentHex}45`,
+            color: activeAccentHex,
+          }}
+        >
+          <CheckCircle2 size={16} className="shrink-0" />
+          <span>
+            Prévia em tempo real: tema &ldquo;{savedSuccess}&rdquo; aplicado. Clique em &ldquo;Salvar alterações&rdquo; para gravar em definitivo.
+          </span>
         </div>
       )}
 
       {resetSuccess && (
-        <div className="p-3.5 rounded-md bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-bold flex items-center justify-center gap-2 animate-in fade-in duration-200">
-          <RotateCcw size={16} /> Prévia redefinida para o padrão Laranja CardDigital! Clique em &ldquo;Salvar Alterações&rdquo; para confirmar.
+        <div
+          className="gm-settings-notice px-4 py-3.5 rounded-[16px] border text-[13px] font-semibold flex items-center justify-center gap-2.5 text-center animate-in fade-in duration-150"
+          style={{
+            backgroundColor: "rgba(254, 84, 11, 0.12)",
+            borderColor: "rgba(254, 84, 11, 0.35)",
+            color: "#FE540B",
+          }}
+        >
+          <RotateCcw size={16} className="shrink-0" />
+          <span>
+            Prévia redefinida para Laranja CardDigital. Clique em &ldquo;Salvar alterações&rdquo; para confirmar.
+          </span>
         </div>
       )}
 
-      {/* SEÇÃO PRINCIPAL: OS 10 TEMAS E PALETAS PRONTAS (1-CLIQUE) */}
-      <div 
-        className="p-5 sm:p-6 rounded-lg border transition-all duration-200 space-y-5 bg-[#131315] border-[#26262A]"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#26262A] pb-4">
+      {/* SEÇÃO PRINCIPAL: 10 PALETAS HARMONIZADAS */}
+      <div className="gm-settings-subcard p-5 sm:p-6 rounded-[20px] border border-white/[0.08] bg-[#16171E] space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
           <div>
-            <h2 className="text-base font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[var(--gm-primary)]" /> 
-              Selecione o Tema de Cores do Aplicativo (10 Opções)
+            <h2 className="text-[16px] sm:text-[17px] font-bold tracking-[-0.02em] text-[#F8FAFC] flex items-center gap-2">
+              <Palette className="w-4 h-4 shrink-0" style={{ color: activeAccentHex }} />
+              <span>Paletas do Aplicativo</span>
             </h2>
-            <p className="text-xs text-zinc-400 font-medium mt-1">
-              Mudança imediata: ao clicar, todas as cores se adaptam em todos os elementos do app.
+            <p className="text-[13px] text-[#94A3B8] mt-1">
+              Escolha um tema para aplicar em todo o sistema.
             </p>
           </div>
 
-          <div 
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[4px] border text-xs font-bold self-start sm:self-auto transition-colors duration-200 bg-[#0B0B0C]"
-            style={{
-              borderColor: `${currentDisplayTheme.primary}60`
-            }}
+          <div
+            className="gm-settings-active-pill inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-[12.5px] font-semibold self-start sm:self-auto bg-[#101117]"
+            style={{ borderColor: `${currentDisplayTheme.primary}55` }}
           >
-            <span className="text-zinc-300">{hoveredThemeId ? "Prévia (Hover):" : "Tema Ativo:"}</span>
-            <span 
-              className="w-2 h-2 rounded-full"
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: currentDisplayTheme.primary }}
             />
-            <span 
-              className="uppercase font-extrabold tracking-wide"
+            <span className="text-[#94A3B8]">
+              {hoveredThemeId ? "Prévia:" : "Tema ativo:"}
+            </span>
+            <span
+              className="font-bold"
               style={{ color: currentDisplayTheme.primary }}
             >
               {currentDisplayTheme.name}
@@ -783,11 +789,12 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
           </div>
         </div>
 
-        {/* GRID DOS 10 TEMAS DE CORES COM PRÉVIA INSTANTÂNEA AO PASSAR O MOUSE OU CLICAR (UI APPLE) */}
+        {/* GRID LIMPO DOS 10 TEMAS */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
           {PRESET_THEMES.map((preset) => {
             const isSelected = activeThemeId === preset.id;
             const isHovered = hoveredThemeId === preset.id;
+            const checkContrast = getContrastColor(preset.primary);
             return (
               <div
                 key={preset.id}
@@ -801,98 +808,83 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
                 onPointerEnter={() => handlePreviewThemeHover(preset)}
                 onTouchStart={() => handlePreviewThemeHover(preset)}
                 onMouseLeave={handleRevertThemePreview}
-                className={`p-3.5 rounded-md border transition-colors duration-200 cursor-pointer flex flex-col justify-between gap-3 text-left relative overflow-hidden group ${
+                data-selected={isSelected ? "true" : "false"}
+                className={`gm-theme-preset-card p-4 rounded-[18px] border transition-all duration-150 cursor-pointer flex flex-col justify-between gap-3.5 text-left relative group ${
                   isSelected
-                    ? "bg-[#0B0B0C]"
+                    ? "bg-[#111218]"
                     : isHovered
-                    ? "bg-[#1B1B1E]"
-                    : "bg-[#0B0B0C] hover:border-[#3F3F46]"
+                    ? "bg-[#1A1C26]"
+                    : "bg-[#111218] hover:bg-[#171923]"
                 }`}
                 style={{
-                  borderColor: isSelected ? preset.primary : isHovered ? `${preset.primary}90` : "#26262A",
+                  borderColor: isSelected
+                    ? preset.primary
+                    : isHovered
+                    ? `${preset.primary}85`
+                    : "rgba(255, 255, 255, 0.08)",
+                  boxShadow: isSelected ? `0 0 0 1px ${preset.primary}40` : undefined,
                 }}
               >
-                {/* Indicador de Seleção Ativa com Ícone */}
-                {isSelected && (
-                  <div 
-                    className="absolute top-2.5 right-2.5 w-5 h-5 rounded-[4px] text-white flex items-center justify-center animate-in zoom-in duration-150 z-10"
-                    style={{ 
-                      backgroundColor: preset.primary
-                    }}
-                    title="Tema Ativo Selecionado"
-                  >
-                    <Check size={12} strokeWidth={3} className="text-white" />
-                  </div>
-                )}
-
-                {/* Indicador de Prévia no Hover */}
-                {!isSelected && isHovered && (
-                  <div 
-                    className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-[4px] text-[11px] font-bold text-white uppercase tracking-wider z-10"
-                    style={{ backgroundColor: preset.primary }}
-                  >
-                    PRÉVIA
-                  </div>
-                )}
-
-                {/* Topo do Card: Amostras e Badge */}
-                <div className="flex items-center justify-between w-full pr-6">
-                  <div className="flex items-center gap-1.5 bg-[#131315] p-1 rounded-[4px] border border-[#26262A]">
-                    {/* Amostra 1: Primária */}
-                    <span 
-                      className="w-3.5 h-3.5 rounded-full border border-white/40" 
-                      style={{ backgroundColor: preset.primary }} 
+                {/* Topo: Bolinhas de cor + categoria discreta + check circular */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="w-4 h-4 rounded-full border border-white/25 shrink-0"
+                      style={{ backgroundColor: preset.primary }}
                       title={`Primária: ${preset.primary}`}
                     />
-                    {/* Amostra 2: Acento */}
-                    <span 
-                      className="w-3.5 h-3.5 rounded-full border border-white/30" 
-                      style={{ backgroundColor: preset.accent }} 
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0"
+                      style={{ backgroundColor: preset.accent }}
                       title={`Acento: ${preset.accent}`}
                     />
-                    {/* Amostra 3: Fundo/Superfície */}
-                    <span 
-                      className="w-3.5 h-3.5 rounded-full border border-white/25" 
-                      style={{ backgroundColor: preset.bg }} 
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0"
+                      style={{ backgroundColor: preset.bg }}
                       title={`Fundo: ${preset.bg}`}
                     />
                   </div>
-                  <span 
-                    className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] border whitespace-nowrap"
-                    style={{ 
-                      backgroundColor: `${preset.primary}20`,
-                      color: "#FFFFFF",
-                      borderColor: `${preset.primary}50`
-                    }}
-                  >
-                    {preset.badge}
-                  </span>
+
+                  {isSelected ? (
+                    <span
+                      className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: preset.primary, color: checkContrast }}
+                      title="Tema ativo"
+                    >
+                      <Check size={13} strokeWidth={3} />
+                    </span>
+                  ) : isHovered ? (
+                    <span
+                      className="px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                      style={{ backgroundColor: preset.primary, color: checkContrast }}
+                    >
+                      Prévia
+                    </span>
+                  ) : (
+                    <span className="gm-theme-category text-[11px] font-semibold text-[#94A3B8] truncate">
+                      {preset.badge.charAt(0) + preset.badge.slice(1).toLowerCase()}
+                    </span>
+                  )}
                 </div>
 
-                {/* Nome do Tema */}
-                <div className="pt-0.5">
-                  <h3 className="text-[13px] font-bold transition-colors leading-tight text-white truncate">
+                {/* Nome + Faixa Sólida em 3 Blocos (Sem Degradê) */}
+                <div className="space-y-2.5">
+                  <h3 className="gm-theme-name text-[14px] font-bold tracking-[-0.015em] text-[#F8FAFC] leading-snug truncate">
                     {preset.name}
                   </h3>
+                  <div className="w-full h-2 rounded-full overflow-hidden flex bg-white/[0.06]">
+                    <span className="h-full" style={{ width: "56%", backgroundColor: preset.primary }} />
+                    <span className="h-full" style={{ width: "26%", backgroundColor: preset.accent }} />
+                    <span className="h-full" style={{ width: "18%", backgroundColor: preset.menuBg }} />
+                  </div>
                 </div>
 
-                {/* Faixa Gradiente Ilustrativa da Paleta */}
-                <div 
-                  className="w-full h-1.5 rounded-[4px] opacity-90 group-hover:opacity-100 transition-opacity"
-                  style={{
-                    background: `linear-gradient(90deg, ${preset.primary} 0%, ${preset.accent} 50%, ${preset.menuBg} 100%)`
-                  }}
-                />
+                {/* Rodapé Compacto: HEX tabular + Botão Ajustar Pill */}
+                <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2">
+                  <span className="gm-theme-hex text-[11.5px] font-mono font-semibold text-[#94A3B8] tabular-nums tracking-wide">
+                    {preset.primary}
+                  </span>
 
-                {/* Ações: Código HEX em 1 linha e Botão Ajustar abaixo */}
-                <div className="pt-2 border-t border-[#26262A] flex flex-col gap-2 w-full">
-                  {/* Linha Única HEX */}
-                  <div className="w-full py-1.5 px-2.5 rounded-[4px] bg-[#131315] border border-[#26262A] flex items-center justify-between text-[11px] font-mono font-bold text-slate-200 tabular-nums">
-                    <span className="text-zinc-400 text-[11px] font-sans font-semibold">HEX</span>
-                    <span className="text-white font-bold tracking-wide">{preset.primary}</span>
-                  </div>
-
-                  {/* Botão de Ajustar Abaixo */}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -906,10 +898,10 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
                         themeId: preset.id,
                       });
                     }}
-                    className="w-full py-2 px-3 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] text-white font-sans font-bold text-xs flex items-center justify-center gap-1.5 border border-[#26262A] hover:border-[var(--gm-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="gm-theme-adjust-btn px-3 py-1.5 rounded-full bg-[#1E202B] hover:bg-[#2A2D3D] text-[#F8FAFC] font-semibold text-[11.5px] inline-flex items-center gap-1.5 border border-white/[0.1] transition-colors cursor-pointer whitespace-nowrap"
                     title="Ajustar com espectro"
                   >
-                    <Sliders size={13} style={{ color: preset.primary }} />
+                    <Sliders size={11.5} style={{ color: preset.primary }} />
                     <span>Ajustar</span>
                   </button>
                 </div>
@@ -919,34 +911,31 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
         </div>
       </div>
 
-      {/* PALETA DE AMOSTRAS DO TEMA ATIVO (RESUMO VISUAL EM TEMPO REAL COM AJUSTE DE COR) */}
-      <div 
-        className="p-5 sm:p-6 rounded-lg border space-y-5 transition-colors duration-200 bg-[#131315] border-[#26262A]"
-      >
-        <div className="flex items-start justify-between flex-wrap gap-3">
+      {/* PALETA E AMOSTRAS ATIVAS */}
+      <div className="gm-settings-subcard p-5 sm:p-6 rounded-[20px] border border-white/[0.08] bg-[#16171E] space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg sm:text-xl font-black tracking-tight text-white flex items-center gap-2">
-              <Layers className="w-5 h-5 text-[var(--gm-primary)]" />
-              Paleta e Amostras Ativas
+            <h3 className="text-[16px] sm:text-[17px] font-bold tracking-[-0.02em] text-[#F8FAFC] flex items-center gap-2">
+              <Layers className="w-4 h-4 shrink-0" style={{ color: activeAccentHex }} />
+              <span>Paleta e Amostras Ativas</span>
             </h3>
-            <p className="text-xs text-zinc-400 font-medium mt-0.5">
-              Distribuição harmônica das cores ativas no sistema em tempo real. Clique em qualquer card para ajustar a cor com o espectro.
+            <p className="text-[13px] text-[#94A3B8] mt-1">
+              Clique em qualquer amostra para refinar a cor individualmente no seletor de espectro.
             </p>
           </div>
-          <span 
-            className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-[4px] border tracking-wider transition-colors duration-200 tabular-nums whitespace-nowrap"
+          <span
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold px-3 py-1 rounded-full border self-start sm:self-auto tabular-nums whitespace-nowrap"
             style={{
-              backgroundColor: `${brandPrimary || activeTheme.primary}18`,
-              color: "#FFFFFF",
-              borderColor: `${brandPrimary || activeTheme.primary}50`
+              backgroundColor: `${activeAccentHex}14`,
+              color: activeAccentHex,
+              borderColor: `${activeAccentHex}40`,
             }}
           >
-            8 ELEMENTOS SINCRONIZADOS
+            8 cores sincronizadas
           </span>
         </div>
 
-        {/* GRID DE CARDS DA PALETA COM PRÉVIA INSTANTÂNEA E ALTO CONTRASTE */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           {[
             { name: "Canvas / Fundo", hex: hoveredThemeId ? currentDisplayTheme.bg : (brandBg || activeTheme.bg), desc: "Fundo Geral", field: "brandBg" },
             { name: "Menu Surface", hex: hoveredThemeId ? currentDisplayTheme.menuBg : (menuBg || activeTheme.menuBg), desc: "Fundo Sidebar", field: "menuBg" },
@@ -966,28 +955,27 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
                 subtitle: "Arraste a barra de espectro para escolher a cor desejada.",
                 field: item.field,
               })}
-              className="rounded-md border border-[#26262A] overflow-hidden transition-colors duration-200 flex flex-col relative group hover:border-[var(--gm-primary)] cursor-pointer bg-[#0B0B0C]"
+              className="gm-swatch-card rounded-[16px] border border-white/[0.08] overflow-hidden transition-all duration-150 flex flex-col relative group hover:border-[var(--gm-primary)] cursor-pointer bg-[#111218]"
               title="Clique para ajustar com a barra de espectro"
             >
-              {/* Bloco Superior com a Cor Solid */}
               <div
-                className="h-16 sm:h-20 w-full transition-colors duration-200 relative flex items-center justify-center"
+                className="h-18 sm:h-20 w-full transition-colors duration-150 relative flex items-center justify-center"
                 style={{ backgroundColor: item.hex }}
               >
                 {(item.hex.toUpperCase() === "#F2F2F3" || item.hex.toUpperCase() === "#FFFFFF") && (
-                  <div className="absolute inset-0 border border-slate-300/40 pointer-events-none" />
+                  <div className="absolute inset-0 border-b border-slate-300/40 pointer-events-none" />
                 )}
-                <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-[#0B0B0C]/90 border border-[#26262A] px-2.5 py-1 rounded-[4px] text-[11px] font-bold text-white flex items-center gap-1.5">
-                  <Palette size={12} /> Ajustar
+                <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-[#0B0B0C]/85 px-3 py-1 rounded-full text-[11.5px] font-semibold text-white inline-flex items-center gap-1.5">
+                  <Palette size={12} />
+                  <span>Ajustar</span>
                 </div>
               </div>
 
-              {/* Painel Inferior do Card com Nome e Código Hex */}
-              <div className="p-3 border-t border-[#26262A] flex flex-col justify-center bg-[#0B0B0C]">
-                <h4 className="text-xs font-bold text-white leading-tight truncate">
+              <div className="gm-swatch-meta p-3.5 border-t border-white/[0.07] flex flex-col justify-center bg-[#111218]">
+                <h4 className="text-[13px] font-bold text-[#F8FAFC] leading-tight truncate">
                   {item.name}
                 </h4>
-                <p className="text-[11px] font-mono font-bold text-zinc-400 uppercase mt-0.5 tracking-wider tabular-nums">
+                <p className="text-[11.5px] font-mono font-semibold text-[#94A3B8] uppercase mt-0.5 tracking-wider tabular-nums">
                   {item.hex}
                 </p>
               </div>
@@ -996,15 +984,19 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
         </div>
       </div>
 
-      {/* SEÇÃO DA TIPOGRAFIA (FAMÍLIA DE FONTE) */}
-      <div 
-        className="p-5 sm:p-6 rounded-lg border space-y-4 bg-[#131315] border-[#26262A]"
-      >
-        <label className="text-xs font-extrabold uppercase tracking-wider text-[var(--gm-primary)] flex items-center gap-2">
-          <Type className="w-4 h-4" /> Tipografia Principal do Aplicativo
-        </label>
+      {/* TIPOGRAFIA PRINCIPAL */}
+      <div className="gm-settings-subcard p-5 sm:p-6 rounded-[20px] border border-white/[0.08] bg-[#16171E] space-y-4">
+        <div>
+          <h3 className="text-[16px] sm:text-[17px] font-bold tracking-[-0.02em] text-[#F8FAFC] flex items-center gap-2">
+            <Type className="w-4 h-4 shrink-0" style={{ color: activeAccentHex }} />
+            <span>Tipografia Principal</span>
+          </h3>
+          <p className="text-[13px] text-[#94A3B8] mt-1">
+            Passe o mouse para pré-visualizar e clique para aplicar a fonte padrão em todo o aplicativo.
+          </p>
+        </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {[
             "Inter",
             "Space Grotesk",
@@ -1022,21 +1014,21 @@ export const ColorSettingsManager: React.FC<ColorSettingsManagerProps> = ({
               <button
                 key={font}
                 type="button"
+                data-selected={isActive ? "true" : "false"}
                 onClick={() => setFontFamily(font)}
                 onMouseEnter={() => setPreviewFont(font)}
                 onMouseLeave={() => setPreviewFont(null)}
                 onTouchStart={() => setPreviewFont(font)}
                 onTouchEnd={() => setPreviewFont(null)}
-                className={`flex items-center justify-center p-3 rounded-[6px] border transition-colors h-11 cursor-pointer ${
+                className={`gm-font-card flex items-center justify-between gap-2 px-3.5 py-3 rounded-[14px] border transition-all cursor-pointer ${
                   isActive
-                    ? "border-[var(--gm-primary)] text-[var(--gm-primary)] font-bold bg-[#1B1B1E]"
-                    : "border-[#26262A] hover:border-[#3F3F46] text-zinc-200 bg-[#0B0B0C] hover:bg-[#1B1B1E]"
+                    ? "border-[var(--gm-primary)] bg-[var(--gm-primary)]/12 text-[var(--gm-primary)] font-bold"
+                    : "border-white/[0.08] hover:border-white/[0.18] text-[#E2E8F0] bg-[#111218] hover:bg-[#191B24]"
                 }`}
                 style={{ fontFamily: font }}
               >
-                <span className="text-xs font-semibold truncate">
-                  {font}
-                </span>
+                <span className="text-[13px] font-semibold truncate">{font}</span>
+                <span className="text-[12px] opacity-65 shrink-0">Aa</span>
               </button>
             );
           })}

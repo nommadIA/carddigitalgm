@@ -9,6 +9,12 @@
     <script>
       (function() {
         try {
+          if (typeof localStorage !== 'undefined' && localStorage.getItem('theme') === 'light') {
+            var r = document.documentElement;
+            r.classList.remove('dark', 'gm-dark');
+            r.classList.add('light', 'gm-light');
+            r.setAttribute('data-theme', 'light');
+          }
           var originalFetch = typeof window !== 'undefined' && window.fetch ? window.fetch.bind(window) : null;
           var activeFetch = originalFetch;
 
@@ -91,7 +97,7 @@
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
-    <meta name="theme-color" content="#0B0B0C" />
+    <meta name="theme-color" content="#09090B" />
 
     <!-- PWA Manifest & Full-Screen Mobile App Meta -->
     <link rel="manifest" href="/manifest.json" />
@@ -104,7 +110,7 @@
     <link rel="dns-prefetch" href="https://hbvqfpqnuzvzcvhnickt.supabase.co">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@300..800&family=Inter:wght@100..900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Raleway:ital,wght@0,100..900;1,100..900&family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&family=Space+Grotesk:wght@400;500;600;700;800&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Funnel+Display:wght@300..800&family=Inter:wght@100..900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Raleway:ital,wght@0,100..900;1,100..900&family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&family=Space+Grotesk:wght@400;500;600;700;800&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
 
 <style>
   html, body {
@@ -112,13 +118,19 @@
     padding: 0;
     width: 100%;
     min-height: 100dvh;
-    background-color: var(--gm-bg, #0B0B0C);
-    color: var(--gm-title, #ffffff);
-    color-scheme: dark;
+    background-color: var(--gm-bg, #09090B);
+    color: var(--gm-title, #f4f4f6);
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
-  /* Base - Limpo e sem efeitos */
+  html.light, html.light body {
+    background-color: #F4F5F7;
+    color: #1E293B;
+    color-scheme: light;
+  }
+  /* Base - Carbon-Obsidian */
   .app-bg {
-    background: var(--gm-bg, #0B0B0C);
+    background: var(--gm-bg, #09090B);
     min-height: 100dvh;
   }
   
@@ -138,7 +150,7 @@
     overflow: hidden;
   }
 
-  /* SPLASH SCREEN STYLES (Modern & Neon) */
+  /* SPLASH SCREEN STYLES (Modern & Adaptive) */
   #gm-splash {
     position: fixed;
     inset: 0;
@@ -146,8 +158,28 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #0B0B0C;
+    background: #09090B;
     overflow: hidden;
+  }
+
+  html.light #gm-splash,
+  html[data-theme="light"] #gm-splash {
+    background: #F1F4F9;
+  }
+
+  html.light .gm-splash-title span.light,
+  html[data-theme="light"] .gm-splash-title span.light {
+    color: #0F172A;
+  }
+
+  html.light .gm-sub,
+  html[data-theme="light"] .gm-sub {
+    color: #475569;
+  }
+
+  html.light .gm-logo-border-wrapper::after,
+  html[data-theme="light"] .gm-logo-border-wrapper::after {
+    background: #FFFFFF;
   }
 
   /* Dotted Grid Background - AI Effect with Directional Opacity Mask */
@@ -360,10 +392,42 @@
       } catch (e) {}
     })();
   </script>
-<link rel="stylesheet" href="/index.css">
+  <script>
+    // Auto-cura imediata para caches antigos do Service Worker que possam bloquear módulos JS no carregamento
+    (function () {
+      try {
+        if ('caches' in window) {
+          caches.keys().then(function (keys) {
+            keys.forEach(function (k) {
+              if (k && k.indexOf('carddigital-gm-pwa') === 0 && k !== 'carddigital-gm-pwa-v11') {
+                caches.delete(k).catch(function () {});
+              }
+            });
+          }).catch(function () {});
+        }
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (r) {
+              if (r && r.update) r.update().catch(function () {});
+            });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
   <body class="bg-app text-muted transition-colors duration-200">
-    
+    <!-- Filtro SVG de refração líquida (iOS Liquid Glass) -->
+    <svg aria-hidden="true" style="position:fixed;width:0;height:0;left:-9999px;pointer-events:none;overflow:hidden">
+      <defs>
+        <filter id="liquid-refraction" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.012 0.014" numOctaves="2" seed="7" result="noise"/>
+          <feGaussianBlur in="noise" stdDeviation="1.6" result="softNoise"/>
+          <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="18" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+      </defs>
+    </svg>
+
     <div id="gm-splash">
       <script>
         (function() {
@@ -415,6 +479,54 @@
           <p class="gm-sub" id="gm-splash-sub">Carregando...</p>
         </div>
       </div>
+      <script>
+        (function () {
+          try {
+            var raw = localStorage.getItem('gm.official_branding.v1');
+            if (!raw) return;
+            var b = JSON.parse(raw);
+            if (!b || typeof b !== 'object') return;
+            var isSafeUrl = function (u) {
+              if (!u || typeof u !== 'string') return false;
+              var t = u.trim();
+              if (!t || t.split('?')[0].toLowerCase().endsWith('.eps')) return false;
+              return t.startsWith('https://') || t.startsWith('http://') || t.startsWith('/');
+            };
+            if (isSafeUrl(b.favicon_url)) {
+              var icons = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]');
+              icons.forEach(function (lnk) {
+                lnk.href = b.favicon_url;
+              });
+            }
+            if (isSafeUrl(b.intro_logo_url)) {
+              var img = document.getElementById('gm-splash-avatar');
+              var titleEl = document.getElementById('gm-splash-title');
+              if (img) {
+                img.onload = function () {
+                  try {
+                    if (img.naturalWidth > img.naturalHeight * 1.35) {
+                      var box = img.parentElement;
+                      if (box) {
+                        box.style.width = 'min(260px, 72vw)';
+                        box.style.height = 'auto';
+                        box.style.minHeight = '76px';
+                        box.style.padding = '12px 18px';
+                      }
+                      img.style.objectFit = 'contain';
+                      img.style.borderRadius = '8px';
+                      if (titleEl) titleEl.style.display = 'none';
+                    } else {
+                      img.style.objectFit = 'contain';
+                      img.style.padding = '6px';
+                    }
+                  } catch (e) {}
+                };
+                img.src = b.intro_logo_url;
+              }
+            }
+          } catch (e) {}
+        })();
+      </script>
     </div>
 
     <div id="root"></div>
@@ -551,59 +663,46 @@
         console.error("Dotted grid init failed", e);
       }
 
+      var isHiding = false;
       function attemptHide() {
+        if (isHiding) return;
         if (isReactReady && isAnimationFinished) {
+          isHiding = true;
           if (splashEl) {
+            splashEl.style.pointerEvents = 'none';
             splashEl.style.opacity = '0';
-            splashEl.style.transition = 'opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1)';
+            splashEl.style.transition = 'opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
             setTimeout(function () {
               if (splashEl && splashEl.parentNode) splashEl.parentNode.removeChild(splashEl);
-            }, 400);
+            }, 240);
           }
         }
       }
 
-      // Typewriter Effect
-      var textToType = "Sincronizando Informação...";
+      // Typewriter Effect leve (interrompido assim que o React estiver pronto)
+      var textToType = "Carregando workspace...";
       var currentText = "";
       var i = 0;
-      var typingSpeed = 65; // ms por letra (um pouco mais lento e elegante)
-      var erasingSpeed = 25; // ms por letra para apagar rápido
-      var holdDelay = 650; // pausa antes de apagar para poder ler
+      var typingSpeed = 40;
 
       function type() {
+        if (isHiding || isReactReady) return;
         if (i < textToType.length) {
           currentText += textToType.charAt(i);
-          if (subEl) subEl.innerHTML = currentText + '<span class="animate-pulse" style="color: var(--gm-primary); margin-left:1px; font-weight:bold;">|</span>';
+          if (subEl) subEl.textContent = currentText;
           i++;
           setTimeout(type, typingSpeed);
         } else {
-          // Terminou de digitar. Pausa e depois apaga.
-          setTimeout(function() {
-            erase();
-          }, holdDelay);
-        }
-      }
-
-      function erase() {
-        if (i > 0) {
-          currentText = currentText.slice(0, -1);
-          if (subEl) subEl.innerHTML = currentText + '<span class="animate-pulse" style="color: var(--gm-primary); margin-left:1px; font-weight:bold;">|</span>';
-          i--;
-          setTimeout(erase, erasingSpeed);
-        } else {
-          if (subEl) subEl.textContent = "";
           isAnimationFinished = true;
           attemptHide();
         }
       }
 
-      // Inicia a animação de digitação
       setTimeout(function() {
-        if (!isSiteRoute) {
+        if (!isSiteRoute && !isReactReady) {
           type();
         }
-      }, 300);
+      }, 120);
 
       window.__GM_APP_READY__ = function () {
         isReactReady = true;
@@ -612,7 +711,9 @@
       };
 
       window.__GM_SPLASH_STATUS__ = function (text) {
-        // Custom text overrides can be ignored to preserve typewriter experience
+        if (!isHiding && subEl && typeof text === "string" && text.trim()) {
+          subEl.textContent = text;
+        }
       };
 
       window.__GM_SPLASH_SET_USER__ = function (name, avatarUrl) {
@@ -622,12 +723,40 @@
         }
       };
 
-      // Fallback de contingência caso trave por qualquer motivo
+      // Fallback rápido de contingência: o splash NUNCA trava a tela
       setTimeout(function () {
         isReactReady = true;
         isAnimationFinished = true;
         attemptHide();
-      }, isSiteRoute ? 0 : 6500);
+      }, isSiteRoute ? 0 : 1800);
+
+      // Auto-recuperação caso um cache antigo de SW tenha impedido o React de montar no #root
+      setTimeout(function () {
+        try {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount === 0 && !sessionStorage.getItem('gm_sw_recover_v11')) {
+            sessionStorage.setItem('gm_sw_recover_v11', '1');
+            var cleanups = [];
+            if ('caches' in window) {
+              cleanups.push(
+                caches.keys().then(function (ks) {
+                  return Promise.all(ks.filter(function (k) { return k !== 'reminders-cache'; }).map(function (k) { return caches.delete(k); }));
+                })
+              );
+            }
+            if ('serviceWorker' in navigator) {
+              cleanups.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                })
+              );
+            }
+            Promise.all(cleanups).finally(function () {
+              window.location.reload();
+            });
+          }
+        } catch (e) {}
+      }, 2600);
     })();
   </script>
   </body>

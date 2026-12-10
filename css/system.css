@@ -1831,11 +1831,11 @@ a svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spi
   flex-shrink: 0;
 }
 
-button:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin),
-.forge-btn:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin),
-.tc-pill-btn:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin),
-.btn:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin),
-a:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin) {
+button:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin):not(.gm-gsb-ico),
+.forge-btn:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin):not(.gm-gsb-ico),
+.tc-pill-btn:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin):not(.gm-gsb-ico),
+.btn:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin):not(.gm-gsb-ico),
+a:hover svg:not(.gm-btn-plus-rotate):not(.rotate-90):not(.rotate-180):not(.animate-spin):not(.gm-gsb-ico) {
   transform: none !important;
 }
 

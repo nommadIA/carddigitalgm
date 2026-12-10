@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "start": "node server.ts",
     "lint": "tsc --noEmit",
     "preview": "vite preview"
   },
@@ -14,6 +15,7 @@
     "@google/genai": "^1.42.0",
     "@supabase/supabase-js": "^2.93.3",
     "@tanstack/react-virtual": "^3.14.9",
+    "@types/web-push": "^3.6.4",
     "browser-image-compression": "^2.0.2",
     "clsx": "^2.1.1",
     "firebase": "^12.9.0",
@@ -34,7 +36,8 @@
     "recharts": "^3.7.0",
     "rehype-raw": "^7.0.0",
     "tailwind-merge": "^3.7.0",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.2",

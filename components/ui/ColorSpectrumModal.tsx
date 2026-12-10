@@ -6,7 +6,7 @@ import {
   Check, 
   RotateCcw, 
   Copy, 
-  Sparkles,
+  Sun,
   Sliders,
   CheckCircle2,
   Hash
@@ -325,7 +325,7 @@ export const ColorSpectrumModal: React.FC<ColorSpectrumModalProps> = ({
               <div className="flex items-center justify-between text-[11px] font-bold text-[#8B8B92] uppercase tracking-wider">
                 <span>Comparativo de Cor</span>
                 <span className="text-emerald-400 flex items-center gap-1 font-bold text-[11px]">
-                  <Sparkles size={12} /> Em Tempo Real
+                  <CheckCircle2 size={12} /> Em Tempo Real
                 </span>
               </div>
 
@@ -531,7 +531,7 @@ export const ColorSpectrumModal: React.FC<ColorSpectrumModalProps> = ({
               <div className="p-3.5 sm:p-4 rounded-md bg-[#0B0B0C] border border-[#26262A] space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs sm:text-[13px] font-bold text-[#F2F2F3] flex items-center gap-2">
-                    <Sparkles size={14} className="text-[var(--gm-primary)]" />
+                    <Sun size={14} className="text-[var(--gm-primary)]" />
                     <span>3. Luminosidade</span>
                   </label>
                   <span className="text-xs font-mono font-bold text-[#F2F2F3] bg-[#1B1B1E] px-2.5 py-0.5 rounded-[4px] border border-[#26262A] tabular-nums">

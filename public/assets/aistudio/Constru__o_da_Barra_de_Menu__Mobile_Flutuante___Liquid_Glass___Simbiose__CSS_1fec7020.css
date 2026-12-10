@@ -1,0 +1,46 @@
+/* ===== CSS — BARRA DE MENU ===== */
+.app-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(calc(100vw - 24px), 420px);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 7px 6px;
+  border-radius: 32px;
+  z-index: 45;
+}
+
+.app-bar .bar-btn {
+  all: unset;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: 22px;
+  cursor: pointer;
+  color: #f2faf6;
+  font-size: 0.72rem;
+  font-weight: 700;
+  transition: transform 0.14s ease, color 0.18s ease;
+}
+
+.app-bar .bar-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--ic, currentColor);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-bar .bar-btn.on { color: var(--accent, #7ae82f); font-weight: 800; }
+.app-bar .bar-btn.on svg { stroke: var(--accent, #7ae82f); stroke-width: 2.35; }
+.app-bar .bar-btn:active { transform: scale(0.94); }

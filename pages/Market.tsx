@@ -1048,21 +1048,22 @@ const Market = () => {
   return (
     <Page 
         title="Mercado"
+        subtitle="Gerencie seu saldo disponível, lista de compras e histórico mensal"
         actions={
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center md:justify-end gap-2.5 w-full md:w-auto">
                 <button 
-                    className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2 group cursor-pointer" 
+                    className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 group cursor-pointer" 
                     onClick={() => setShowHistory(!showHistory)}
                 >
-                    <History size={19} className="w-5 h-5 shrink-0 stroke-[2]" />
+                    <History size={17} className="w-[17px] h-[17px] shrink-0 stroke-[2]" />
                     <span>{showHistory ? "Ver Lista" : "Histórico"}</span>
                 </button>
                 {!showHistory && cartItems.length > 0 && (
                     <button 
-                        className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2 group cursor-pointer" 
+                        className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 group cursor-pointer" 
                         onClick={handleShare}
                     >
-                        <Share2 size={19} className="w-5 h-5 shrink-0 stroke-[2.5]" />
+                        <Share2 size={17} className="w-[17px] h-[17px] shrink-0 stroke-[2.2]" />
                         <span>Compartilhar</span>
                     </button>
                 )}
@@ -1072,19 +1073,19 @@ const Market = () => {
        <div className="w-full min-w-0 space-y-6 pb-4">
        <SectionDivider label="Resumo Financeiro" />
        <Grid cols={1}>
-           <div className="relative w-full min-w-0 rounded-lg border border-[#26262A] bg-[#131315] p-0 overflow-hidden">
-              <div className="p-4 sm:p-6 flex flex-col md:flex-row justify-between items-center gap-4 sm:gap-5 relative z-10">
+           <div className="relative w-full min-w-0 rounded-[20px] border border-white/[0.08] gm-surface-accent p-0 overflow-hidden">
+              <div className="p-5 sm:p-6 flex flex-col md:flex-row justify-between items-center gap-4 sm:gap-5 relative z-10">
                  <div className="w-full md:w-auto text-center md:text-left">
-                    <p className="text-[11px] font-mono uppercase tracking-[0.14em] font-semibold mb-1.5 text-[#8B8B92]">Saldo Disponível</p>
+                    <p className="text-[12px] font-medium mb-1.5 text-[#E2E8F0]">Saldo disponível</p>
                     <div className="flex items-center justify-center md:justify-start gap-3.5">
-                        <div className="text-3xl sm:text-4xl font-black tracking-tight tabular-nums text-[var(--gm-primary)]">
+                        <div className="text-[clamp(1.75rem,3.2vw,2.25rem)] font-semibold tracking-[-0.03em] tabular-nums text-[var(--gm-primary,#FE540B)]">
                             <AnimatedNumber value={availableBalanceDisplay} currency decimals={2} replayKey={String(showHistory)} />
                         </div>
                         <div className="flex gap-2">
                             <button
                               type="button"
                               onClick={() => setTopUpModalOpen(true)}
-                              className="w-10 h-10 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] hover:border-[#3F3F46] text-[#F2F2F3] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                              className="w-10 h-10 rounded-[12px] bg-[#17171C] hover:bg-[#1D1D24] border border-white/[0.1] hover:border-[var(--gm-primary,#FE540B)]/40 text-[#F4F7FA] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                               title="Adicionar Saldo"
                               aria-label="Adicionar Saldo"
                             >
@@ -1094,7 +1095,7 @@ const Market = () => {
                                 <button
                                     type="button"
                                     onClick={() => setShowResetConfirm(true)}
-                                    className="h-10 w-10 rounded-[6px] bg-[#1B1B1E] hover:bg-red-500/15 text-[#F2F2F3] hover:text-red-400 transition-colors flex items-center justify-center shrink-0 border border-[#26262A] hover:border-red-500/40 cursor-pointer"
+                                    className="h-10 w-10 rounded-[12px] bg-[#17171C] hover:bg-red-500/15 text-[#E2E8F0] hover:text-red-400 transition-colors flex items-center justify-center shrink-0 border border-white/[0.1] hover:border-red-500/40 cursor-pointer"
                                     title="Zerar Saldo"
                                     aria-label="Zerar Saldo"
                                 >
@@ -1104,9 +1105,9 @@ const Market = () => {
                         </div>
                      </div>
                  </div>
-                 <div className="text-center md:text-right bg-[#0B0B0C] px-5 py-4 rounded-md border border-[#26262A] w-full md:w-auto md:min-w-[190px]">
-                     <p className="text-[11px] font-mono uppercase tracking-[0.14em] font-semibold mb-1 text-[#8B8B92]">Total da Lista</p>
-                     <div className="text-2xl font-bold tabular-nums text-[#F2F2F3]">
+                 <div className="text-center md:text-right bg-[#17171C] px-5 py-4 rounded-[16px] border border-white/[0.08] w-full md:w-auto md:min-w-[200px]">
+                     <p className="text-[12px] font-medium mb-1 text-[#9CA3AF]">Total da lista</p>
+                     <div className="text-[22px] font-semibold tabular-nums tracking-[-0.02em] text-[#F4F7FA]">
                          <AnimatedNumber value={totalListValue} currency decimals={2} replayKey={String(showHistory)} />
                      </div>
                  </div>
@@ -1118,42 +1119,42 @@ const Market = () => {
 
        {showHistory ? (
            <Grid cols={1}>
-               <div className="relative rounded-lg border border-[#26262A] bg-[#131315] p-5 sm:p-6 overflow-hidden">
-                   <div className="text-lg font-bold text-[#F2F2F3] mb-5">Histórico de Gastos Mensais</div>
+               <div className="gm-bg-glass-card relative rounded-[20px] border border-white/[0.08] bg-[#0F0F12] p-5 sm:p-6 overflow-hidden">
+                   <div className="text-[16px] font-semibold text-[#F4F7FA] tracking-[-0.02em] mb-5">Histórico de Gastos Mensais</div>
                    {historyLoading ? (
                        <div className="flex justify-center py-12">
-                           <Loader2 size={28} className="animate-spin text-[#8B8B92]" />
+                           <Loader2 size={28} className="animate-spin text-[#9CA3AF]" />
                        </div>
                    ) : history.length === 0 ? (
-                       <div className="text-center text-[#8B8B92] py-12 border border-dashed border-[#26262A] rounded-md bg-[#0B0B0C]">
-                           <History size={40} className="mb-3 opacity-60 mx-auto" />
-                           <p className="text-sm">Nenhum histórico de gastos encontrado.</p>
+                       <div className="text-center text-[#9CA3AF] py-12 border border-dashed border-white/[0.1] rounded-[16px] bg-[#17171C]/50">
+                           <History size={38} className="mb-3 opacity-60 mx-auto" />
+                           <p className="text-[13.5px]">Nenhum histórico de gastos encontrado.</p>
                        </div>
                    ) : (
                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                           {history.map(h => {
+                           {history.map((h, hIdx) => {
                                const [year, month] = h.month.split("-");
                                const monthName = new Date(Number(year), Number(month) - 1).toLocaleString('pt-BR', { month: 'long' });
                                return (
-                                   <div key={h.month} className="p-5 rounded-lg bg-[#0B0B0C] border border-[#26262A] hover:border-[#3F3F46] transition-colors flex flex-col relative">
+                                   <div key={h.month} className={`p-5 rounded-[16px] border border-white/[0.08] hover:border-white/[0.16] transition-colors flex flex-col relative ${hIdx % 2 === 1 ? "bg-[#17171C]" : "bg-[#121216]"}`}>
                                        <div className="flex justify-between items-start mb-2 pr-12">
-                                           <div className="flex items-center gap-2 text-[#8B8B92]">
+                                           <div className="flex items-center gap-2 text-[#9CA3AF]">
                                                <button
                                                    type="button"
                                                    onClick={(e) => {
                                                        e.stopPropagation();
                                                        toggleMonth(h.month);
                                                    }}
-                                                   className="w-8 h-8 flex items-center justify-center hover:bg-[#1B1B1E] rounded-[4px] transition-colors text-[var(--gm-primary)] cursor-pointer"
+                                                   className="w-8 h-8 flex items-center justify-center hover:bg-white/[0.06] rounded-[8px] transition-colors text-[var(--gm-primary,#FE540B)] cursor-pointer"
                                                >
                                                    <ChevronDown size={16} className={`transition-transform duration-150 ${expandedMonths.has(h.month) ? "rotate-180" : ""}`} />
                                                </button>
                                                <Calendar size={15} />
-                                               <span className="text-xs font-bold uppercase tracking-wider text-[#F2F2F3]">{monthName} {year}</span>
+                                               <span className="text-[13px] font-semibold capitalize text-[#F4F7FA]">{monthName} {year}</span>
                                            </div>
-                                           <div className="text-[11px] font-mono bg-[#1B1B1E] border border-[#26262A] px-2.5 py-1 rounded-[4px] font-semibold text-[#F2F2F3] whitespace-nowrap">{h.count} compras</div>
+                                           <div className="text-[11.5px] font-medium text-[#9CA3AF] tabular-nums whitespace-nowrap">{h.count} compras</div>
                                        </div>
-                                       <div className="text-2xl sm:text-3xl font-black tabular-nums text-[#F2F2F3] mb-4">
+                                       <div className="text-[24px] font-semibold tabular-nums tracking-[-0.025em] text-[#F4F7FA] mb-4">
                                            <AnimatedNumber value={h.total} currency decimals={2} />
                                        </div>
                                        
@@ -1232,7 +1233,7 @@ const Market = () => {
        ) : (
            <Grid cols={1} className="gap-6">
                 {/* Add Item Form */}
-                <div className="w-full min-w-0 p-4 sm:p-6 rounded-lg bg-[#131315] border border-[#26262A] !overflow-visible !contain-none relative z-30 shadow-none">
+                <div className="gm-bg-glass-card w-full min-w-0 p-4 sm:p-6 rounded-lg bg-[#131315] border border-[#26262A] !overflow-visible !contain-none relative z-30 shadow-none">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                         <div className="text-lg font-bold text-white flex items-center gap-2">
                             <span>Adicionar Item</span>
@@ -1574,7 +1575,7 @@ const Market = () => {
                     </div>
                 </div>
 
-                <div className="w-full min-w-0 bg-[#131315] rounded-lg border border-[#26262A] overflow-hidden mt-6 p-0">
+                <div className="gm-bg-glass-card w-full min-w-0 bg-[#131315] rounded-lg border border-[#26262A] overflow-hidden mt-6 p-0">
                     <div className="bg-[#131315] p-4 sm:p-5 border-b border-[#26262A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="text-lg font-bold text-[#F2F2F3]">Itens na Lista ({cartItems.length})</div>
                         {cartItems.length > 0 && (

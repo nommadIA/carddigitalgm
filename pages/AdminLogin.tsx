@@ -7,9 +7,16 @@ import { motion, AnimatePresence } from "framer-motion";
 import { AnimatedInputField } from "../components/forgeui/AnimatedInputField";
 import { isUserAdminEmail } from "../constants";
 import { supabase } from "../lib/supabase";
+import { useOfficialBranding } from "../store/OfficialBrandingContext";
+import { isRenderableLogoUrl } from "../lib/officialBranding";
+import OfficialFooterBar from "../components/ui/OfficialFooterBar";
 
 export default function AdminLogin() {
   const { user, checked, signInWithPassword } = useAuth();
+  const { branding, resolvedLogos } = useOfficialBranding();
+  const customAdminLogo =
+    resolvedLogos.loginTopLogo ||
+    (isRenderableLogoUrl(branding.favicon_url) ? branding.favicon_url : null);
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("gmedificacao@gmail.com");
@@ -97,9 +104,18 @@ export default function AdminLogin() {
         >
           {/* Header */}
           <div className="flex flex-col items-center text-center mb-6">
-            <div className="w-12 h-12 rounded-md bg-[#FE540B] flex items-center justify-center font-black text-white text-xl mb-3">
-              GM
-            </div>
+            {customAdminLogo ? (
+              <img
+                src={customAdminLogo}
+                alt="Logo Oficial do App"
+                referrerPolicy="no-referrer"
+                className="h-11 w-auto max-w-[200px] object-contain mb-3 block"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-md bg-[#FE540B] flex items-center justify-center font-black text-white text-xl mb-3">
+                GM
+              </div>
+            )}
             <h1 className="text-2xl font-black text-white tracking-tight">
               Acesso Exclusivo ADM
             </h1>
@@ -221,10 +237,11 @@ export default function AdminLogin() {
         </Card>
 
         {/* Informações de Segurança */}
-        <div className="mt-4 text-center text-[11px] text-[#8B8B92] font-mono">
-          CardDigital GM • Terminal Administrativo Seguro
+        <div className="mt-4 mb-12 text-center text-[11px] text-[#8B8B92] font-mono">
+          Terminal Administrativo Seguro
         </div>
       </motion.div>
+      <OfficialFooterBar variant="auth" />
     </div>
   );
 }

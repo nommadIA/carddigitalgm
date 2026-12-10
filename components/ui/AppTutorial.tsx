@@ -3,7 +3,7 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   X, ChevronRight, ChevronLeft, Plus, Users, Wallet, ShoppingCart, 
-  FileText, Sparkles, Check, Paintbrush, StickyNote, HelpCircle
+  FileText, Compass, Layers, Check, Paintbrush, StickyNote, HelpCircle
 } from "lucide-react";
 import { playNotificationSound } from "../../lib/audio";
 
@@ -71,7 +71,7 @@ export default function AppTutorial({ onClose }: AppTutorialProps) {
         initial={{ scale: 0.94, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.94, opacity: 0 }}
-        className="relative w-full max-w-lg bg-[#131315] border border-[#26262A] rounded-lg overflow-hidden shadow-[0_24px_56px_rgba(0,0,0,0.9)] flex flex-col min-h-[500px] animate-fade-in"
+        className="relative w-full max-w-lg bg-[#12141A] border border-white/10 rounded-[22px] overflow-hidden shadow-[0_24px_56px_rgba(0,0,0,0.85)] flex flex-col min-h-[480px] animate-fade-in"
       >
         {/* Progress Bar Header */}
         <div className="w-full h-1.5 bg-[#0B0B0C] flex">
@@ -89,7 +89,7 @@ export default function AppTutorial({ onClose }: AppTutorialProps) {
         <button 
           type="button"
           onClick={handleComplete}
-          className="absolute top-4 right-4 w-8 h-8 rounded-[4px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-[#8B8B92] hover:text-white flex items-center justify-center transition-colors z-20 cursor-pointer"
+          className="absolute top-4 right-4 w-8 h-8 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#94A3B8] hover:text-white flex items-center justify-center transition-colors z-20 cursor-pointer"
           title="Pular Tutorial"
         >
           <X size={16} />
@@ -108,27 +108,27 @@ export default function AppTutorial({ onClose }: AppTutorialProps) {
             >
               {step === 0 && (
                 <div className="text-center space-y-4">
-                  <div className="w-16 h-16 mx-auto rounded-lg bg-[var(--gm-primary)]/10 border border-[var(--gm-primary)]/30 flex items-center justify-center text-[var(--gm-primary)]">
-                    <Sparkles size={32} className="text-[var(--gm-primary)]" />
+                  <div className="w-15 h-15 mx-auto rounded-[18px] bg-[var(--gm-primary)]/12 border border-[var(--gm-primary)]/30 flex items-center justify-center text-[var(--gm-primary)]">
+                    <Compass size={30} strokeWidth={2} className="text-[var(--gm-primary)]" />
                   </div>
-                  <h3 className="text-2xl font-black text-white tracking-tight">
-                    Bem-vindo ao CardDigital <span className="text-[var(--gm-primary)]">GM</span>!
+                  <h3 className="text-2xl font-extrabold text-white tracking-tight [text-wrap:balance]">
+                    Bem-vindo ao CardDigital <span className="text-[var(--gm-primary)]">GM</span>
                   </h3>
-                  <p className="text-sm text-[#CBD5E1] leading-relaxed max-w-sm mx-auto">
-                    Parabéns pelo cadastro! Vamos fazer um tour interativo rápido para aprender a usar as principais funções. É prático e rápido!
+                  <p className="text-[13.5px] text-[#9AA3B5] leading-relaxed max-w-sm mx-auto">
+                    Conheça os principais recursos do seu painel em menos de um minuto.
                   </p>
-                  <div className="bg-[#0B0B0C] border border-[#26262A] rounded-md p-4 text-left space-y-3 max-w-sm mx-auto">
-                    <div className="flex items-center gap-3 text-xs text-[#CBD5E1]">
+                  <div className="bg-white/[0.03] border border-white/[0.07] rounded-[16px] p-4 text-left space-y-3 max-w-sm mx-auto">
+                    <div className="flex items-center gap-3 text-[12.5px] text-[#CBD5E1]">
                       <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                      <span><b>Orçamentos:</b> Calcule em segundos.</span>
+                      <span><b>Orçamentos:</b> gere e envie propostas em segundos.</span>
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-[#CBD5E1]">
+                    <div className="flex items-center gap-3 text-[12.5px] text-[#CBD5E1]">
                       <div className="w-2 h-2 rounded-full bg-[var(--gm-primary)] shrink-0" />
-                      <span><b>Clientes:</b> Lista de contatos e obras integradas.</span>
+                      <span><b>Clientes:</b> contatos e histórico organizados.</span>
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-[#CBD5E1]">
+                    <div className="flex items-center gap-3 text-[12.5px] text-[#CBD5E1]">
                       <div className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                      <span><b>Aparência:</b> Carregue sua logo e cores.</span>
+                      <span><b>Marca:</b> personalize cores e logotipos.</span>
                     </div>
                   </div>
                 </div>
@@ -137,16 +137,16 @@ export default function AppTutorial({ onClose }: AppTutorialProps) {
               {step === 1 && (
                 <div className="space-y-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[var(--gm-primary)]/10 border border-[var(--gm-primary)]/30 flex items-center justify-center text-[var(--gm-primary)] shrink-0">
-                      <Sparkles size={20} />
+                    <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary)]/12 border border-[var(--gm-primary)]/30 flex items-center justify-center text-[var(--gm-primary)] shrink-0">
+                      <Layers size={19} strokeWidth={2} />
                     </div>
                     <div>
-                      <h4 className="text-lg font-bold text-white leading-tight">Painel de Atalhos Rápidos</h4>
-                      <p className="text-xs text-zinc-400">Na versão Desktop, todos os 5 atalhos ficam em uma única linha!</p>
+                      <h4 className="text-[17px] font-bold text-white leading-tight">Atalhos Rápidos</h4>
+                      <p className="text-xs text-[#9AA3B5]">Acesso direto às funções mais usadas no dia a dia.</p>
                     </div>
                   </div>
-                  <p className="text-sm text-zinc-300 leading-relaxed">
-                    Facilidade de acesso! Toque em qualquer ícone abaixo para ver o que cada atalho oficial realiza:
+                  <p className="text-[13px] text-[#CBD5E1] leading-relaxed">
+                    Toque em um ícone abaixo para ver o que cada atalho faz:
                   </p>
 
                   <div className="grid grid-cols-5 gap-3 py-2">

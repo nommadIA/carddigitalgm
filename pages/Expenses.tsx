@@ -834,35 +834,36 @@ export default function Expenses() {
   return (
     <Page
       title="Despesas"
+      subtitle="Controle mensal de contas, recorrências e pagamentos"
       actions={
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-center md:justify-end gap-2.5 w-full md:w-auto flex-wrap">
           <button
-            className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-3"
+            className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-3"
             type="button"
             onClick={openNewExpenseWithCheck}
           >
-            <Plus size={20} className="stroke-[2.5] gm-btn-plus-black" />
+            <Plus size={18} className="stroke-[2.5] gm-btn-plus-black" />
             <span>Nova Despesa</span>
           </button>
 
           <button
             type="button"
-            className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-1"
+            className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-1"
             onClick={handleImportRecurring}
             title="Importar despesas recorrentes para este mês"
           >
-            <Repeat size={19} />
+            <Repeat size={17} />
             <span>Importar Recorrentes</span>
           </button>
 
           <button
             type="button"
-            className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-2"
+            className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-2"
             onClick={() => setShowShareModal(true)}
             title="Compartilhar Relatório de Despesas"
           >
-            <Share2 size={19} />
-            <span>Compartilhar Relatório</span>
+            <Share2 size={17} />
+            <span>Compartilhar</span>
           </button>
         </div>
       }
@@ -882,15 +883,15 @@ export default function Expenses() {
         )}
       </AnimatePresence>
 
-      {/* TOP CONTROL CONTAINER: MÊS DE REFERÊNCIA / STATUS / ATUALIZAR / ABAS */}
+      {/* TOP CONTROL CONTAINER */}
       <SectionDivider label="Filtros e Período" />
       <div 
         id="expenses-top-controls"
-        className="w-full relative rounded-lg border border-[#26262a] bg-[#131315] overflow-hidden mb-6 p-4 sm:p-5 flex flex-col gap-4 sm:gap-5"
+        className="w-full relative rounded-[20px] border border-white/[0.08] bg-[#0F0F12] overflow-hidden mb-6 p-5 flex flex-col gap-4 sm:gap-5"
         style={{ minHeight: "auto", height: "auto" }}
       >
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 relative z-10">
-          {/* Mês Selector com Navegação Limpa - Forge UI */}
+          {/* Seletor de Mês */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
             <button
               type="button"
@@ -899,31 +900,31 @@ export default function Expenses() {
                 setPickerYear(Number(yearStr) || new Date().getFullYear());
                 setShowMonthModal(true);
               }}
-              className="flex items-center justify-between gap-3 sm:gap-4 bg-[#1b1b1e] hover:bg-[#26262a] border border-[#26262a] hover:border-[#3F3F46] px-3.5 py-2 rounded-[6px] w-full sm:w-auto sm:min-w-[250px] min-h-[40px] h-10 transition-colors cursor-pointer group"
+              className="flex items-center justify-between gap-3 sm:gap-4 bg-[#17171C] hover:bg-[#1D1D24] border border-white/[0.08] hover:border-white/[0.16] px-3.5 py-2 rounded-[12px] w-full sm:w-auto sm:min-w-[250px] min-h-[44px] h-11 transition-colors cursor-pointer group"
               title="Clique para abrir o seletor de mês e ano"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-[4px] border border-[var(--gm-primary,#FE540B)]/30 bg-[var(--gm-primary,#FE540B)]/15 flex items-center justify-center text-[var(--gm-primary,#FE540B)] shrink-0">
-                  <Calendar size={14} />
+                <div className="w-8 h-8 rounded-[9px] border border-[var(--gm-primary,#FE540B)]/30 bg-[var(--gm-primary,#FE540B)]/14 flex items-center justify-center text-[var(--gm-primary,#FE540B)] shrink-0">
+                  <Calendar size={15} />
                 </div>
                 <div className="flex flex-col items-start text-left select-none leading-tight min-w-0">
-                  <span className="text-[11px] uppercase font-mono tracking-wider text-[#8b8b92] font-semibold leading-none mb-0.5">
-                    Mês de Referência
+                  <span className="text-[11px] font-medium text-[#9CA3AF] leading-none mb-0.5">
+                    Mês de referência
                   </span>
-                  <span className="text-xs sm:text-sm font-bold text-[#f2f2f3] capitalize font-mono leading-none truncate">
+                  <span className="text-[13px] sm:text-[14px] font-semibold text-[#F4F7FA] capitalize leading-none truncate">
                     {monthFormatted}
                   </span>
                 </div>
               </div>
-              <ChevronDown size={16} className="text-[#8b8b92] group-hover:text-[var(--gm-primary,#FE540B)] transition-colors shrink-0" />
+              <ChevronDown size={16} className="text-[#9CA3AF] group-hover:text-[var(--gm-primary,#FE540B)] transition-colors shrink-0" />
             </button>
 
-            {/* Setas de Navegação Anterior / Próximo (Smartphone e Desktop) */}
+            {/* Setas de Navegação Anterior / Próximo */}
             <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handlePrevMonth}
-                className="flex-1 sm:flex-none sm:w-10 h-10 rounded-[6px] border border-[#26262a] bg-[#1b1b1e] hover:bg-[#26262a] text-[#f2f2f3] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                className="flex-1 sm:flex-none sm:w-11 h-11 rounded-[12px] border border-white/[0.08] bg-[#17171C] hover:bg-[#1D1D24] text-[#E2E8F0] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
                 title="Mês anterior"
               >
                 <ChevronLeft size={18} />
@@ -932,7 +933,7 @@ export default function Expenses() {
               <button
                 type="button"
                 onClick={handleNextMonth}
-                className="flex-1 sm:flex-none sm:w-10 h-10 rounded-[6px] border border-[#26262a] bg-[#1b1b1e] hover:bg-[#26262a] text-[#f2f2f3] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                className="flex-1 sm:flex-none sm:w-11 h-11 rounded-[12px] border border-white/[0.08] bg-[#17171C] hover:bg-[#1D1D24] text-[#E2E8F0] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
                 title="Próximo mês"
               >
                 <ChevronRight size={18} />
@@ -948,7 +949,7 @@ export default function Expenses() {
                     setMonth(currentMonthKey);
                     showToast("Mês atual selecionado!");
                   }}
-                  className="h-10 px-3.5 rounded-[6px] border border-[#26262a] bg-[#1b1b1e] hover:bg-[#26262a] text-[#f2f2f3] hover:text-white text-xs font-mono font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95"
+                  className="h-11 px-4 rounded-[12px] border border-white/[0.08] bg-[#17171C] hover:bg-[#1D1D24] text-[#E2E8F0] hover:text-white text-[13px] font-semibold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95"
                   title="Ir para o mês atual"
                 >
                   Hoje
@@ -957,55 +958,55 @@ export default function Expenses() {
             </div>
           </div>
 
-          {/* Workflow Tabs: Todas do Mês / Recorrentes / Lixeira no padrão Forge */}
-          <div className="grid grid-cols-3 sm:flex items-center gap-1.5 p-1 rounded-[6px] border border-[#26262a] bg-[#1b1b1e] shadow-none w-full sm:w-auto min-h-[44px]">
+          {/* Workflow Tabs */}
+          <div className="grid grid-cols-3 sm:flex items-center gap-1.5 p-1 rounded-[12px] border border-white/[0.08] bg-[#17171C] shadow-none w-full sm:w-auto min-h-[44px]">
             <button
               type="button"
               aria-pressed={tab === "active"}
               data-selected={tab === "active"}
-              className={`h-9 px-3 sm:px-4 rounded-[4px] text-xs sm:text-[13px] font-mono font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              className={`h-9 px-3 sm:px-4 rounded-[9px] text-[12.5px] sm:text-[13px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 tab === "active"
-                  ? "bg-[var(--gm-primary,#FE540B)] text-white font-bold shadow-none"
-                  : "text-[#8b8b92] hover:text-[#f2f2f3] hover:bg-white/5"
+                  ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-none"
+                  : "text-[#9CA3AF] hover:text-[#F4F7FA] hover:bg-white/[0.05]"
               }`}
               onClick={() => setTab("active")}
             >
-              <ListFilter size={17} className={tab === "active" ? "text-white shrink-0" : "text-[var(--gm-primary,#FE540B)] shrink-0"} />
+              <ListFilter size={16} className={tab === "active" ? "text-white shrink-0" : "text-[var(--gm-primary,#FE540B)] shrink-0"} />
               <span className="truncate">Todas do Mês</span>
             </button>
             <button
               type="button"
               aria-pressed={tab === "recurring"}
               data-selected={tab === "recurring"}
-              className={`h-9 px-3 sm:px-4 rounded-[4px] text-xs sm:text-[13px] font-mono font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              className={`h-9 px-3 sm:px-4 rounded-[9px] text-[12.5px] sm:text-[13px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 tab === "recurring"
-                  ? "bg-[var(--gm-primary,#FE540B)] text-white font-bold shadow-none"
-                  : "text-[#8b8b92] hover:text-[#f2f2f3] hover:bg-white/5"
+                  ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-none"
+                  : "text-[#9CA3AF] hover:text-[#F4F7FA] hover:bg-white/[0.05]"
               }`}
               onClick={() => setTab("recurring")}
             >
-              <Repeat size={17} className={tab === "recurring" ? "text-white shrink-0" : "text-[var(--gm-primary,#FE540B)] shrink-0"} />
+              <Repeat size={16} className={tab === "recurring" ? "text-white shrink-0" : "text-[var(--gm-primary,#FE540B)] shrink-0"} />
               <span className="truncate">Recorrentes</span>
             </button>
             <button
               type="button"
               aria-pressed={tab === "trash"}
               data-selected={tab === "trash"}
-              className={`h-9 px-3 sm:px-4 rounded-[4px] text-xs sm:text-[13px] font-mono font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              className={`h-9 px-3 sm:px-4 rounded-[9px] text-[12.5px] sm:text-[13px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 tab === "trash"
-                  ? "bg-red-600 text-white font-bold shadow-none"
-                  : "text-[#8b8b92] hover:text-red-400 hover:bg-white/5"
+                  ? "bg-red-600 text-white shadow-none"
+                  : "text-[#9CA3AF] hover:text-red-400 hover:bg-white/[0.05]"
               }`}
               onClick={() => setTab("trash")}
             >
-              <Trash2 size={17} className={tab === "trash" ? "text-white shrink-0" : "shrink-0"} />
+              <Trash2 size={16} className={tab === "trash" ? "text-white shrink-0" : "shrink-0"} />
               <span className="truncate">Lixeira</span>
             </button>
           </div>
         </div>
 
-        {/* Status Containers (Pago / Pendente / Total / Atualizar) Forge Style */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between border-t border-[#26262a] pt-4">
+        {/* Status Containers */}
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between border-t border-white/[0.08] pt-4">
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 items-center">
             <div className="flex items-center gap-2 px-3 py-2 rounded-[4px] border border-[#26262a] bg-[#0B0B0C] text-emerald-400 font-mono text-xs justify-center sm:justify-start min-h-[38px]">
               <div className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
@@ -1045,7 +1046,7 @@ export default function Expenses() {
 
       {/* LISTA DE DESPESAS DIRETA COM EXPANSÃO INLINE ESTILO NOTION */}
       <SectionDivider label="Despesas Cadastradas" className="mt-8 mb-4" />
-      <div className="w-full relative rounded-lg border border-[#26262a] bg-[#131315] mb-12 flex flex-col overflow-hidden">
+      <div className="gm-bg-glass-card w-full relative rounded-lg border border-[#26262a] bg-[#131315] mb-12 flex flex-col overflow-hidden">
         <div className="hidden sm:grid grid-cols-[160px_1fr_160px_140px] items-center gap-4 px-6 py-3.5 border-b border-[#26262a] font-mono font-bold uppercase tracking-wider text-[11px] bg-[#0B0B0C] text-[#8b8b92]">
           <div>Vencimento</div>
           <div>Descrição da Despesa</div>

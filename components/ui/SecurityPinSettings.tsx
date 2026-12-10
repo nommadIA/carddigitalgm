@@ -5,7 +5,6 @@ import {
   KeyRound,
   Lock,
   CheckCircle2,
-  Sparkles,
   Laptop,
   Monitor,
   Smartphone,
@@ -346,7 +345,7 @@ export default function SecurityPinSettings() {
               onClick={handleLockNow}
               className="h-10 w-full px-4 rounded-[6px] text-xs font-bold uppercase tracking-wider transition-[background-color,border-color,color,transform] duration-150 flex items-center justify-center gap-2 cursor-pointer bg-[#1B1B1E] hover:bg-[#26262A] text-[#F2F2F3] hover:text-white border border-[#26262A] hover:border-[#3F3F46] active:scale-[0.96] whitespace-nowrap"
             >
-              <Sparkles size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <Lock size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
               <span>Testar Bloqueio</span>
             </button>
           </div>

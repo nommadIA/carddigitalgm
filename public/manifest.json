@@ -5,9 +5,10 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["fullscreen", "standalone"],
-  "background_color": "#0B0B0C",
-  "theme_color": "#0B0B0C",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
   "description": "Gestão profissional para designers e agências com IA e Orçamentos.",
   "gcm_sender_id": "594745417419",
   "icons": [

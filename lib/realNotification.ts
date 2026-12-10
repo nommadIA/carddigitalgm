@@ -528,3 +528,131 @@ export async function getNotificationDiagnostics() {
     soundMuted: muted,
   };
 }
+
+export interface SystemNotifPayload {
+  title: string;
+  body: string;
+  priority?: "normal" | "critical";
+  silent?: boolean;
+  tag?: string;
+  url?: string;
+  icon?: string;
+  badge?: string;
+  reminderId?: string;
+  reminderType?: string;
+  firedKey?: string;
+  actions?: Array<{ action: string; title: string }>;
+}
+
+const VIBRATE_CRITICAL_PATTERN = [500, 180, 500, 180, 500, 180, 500];
+const VIBRATE_INFO_PATTERN = [300, 120, 300, 120, 300];
+
+/**
+ * Compatibilidade universal (showNotifSafe): tenta opções completas e faz fallback
+ * automático para payload mínimo (body, icon, badge, tag, data) em navegadores restritos.
+ */
+export async function showNotifSafe(
+  reg: ServiceWorkerRegistration,
+  title: string,
+  payload: SystemNotifPayload
+): Promise<boolean> {
+  const isCritical = payload.priority === "critical";
+  const isSilent = Boolean(payload.silent) && !isCritical;
+  const icon = payload.icon || getUserRegisteredLogo() || OFFICIAL_APP_FAVICON;
+  const badge = payload.badge || OFFICIAL_APP_FAVICON;
+  const tag = payload.tag || `gm-sys-${Date.now()}`;
+  const data = {
+    url: payload.url || "/",
+    reminderId: payload.reminderId || "",
+    reminderType: payload.reminderType || "",
+    firedKey: payload.firedKey || "",
+    title,
+    body: payload.body,
+    priority: isCritical ? "critical" : "normal",
+  };
+
+  const fullOpts: NotificationOptions & Record<string, unknown> = {
+    body: payload.body,
+    icon,
+    badge,
+    tag,
+    data,
+    silent: isSilent,
+    renotify: isCritical,
+    requireInteraction: isCritical,
+  };
+
+  if (!isSilent) {
+    fullOpts.vibrate = isCritical ? VIBRATE_CRITICAL_PATTERN : VIBRATE_INFO_PATTERN;
+  }
+  if (Array.isArray(payload.actions) && payload.actions.length > 0) {
+    fullOpts.actions = payload.actions.slice(0, 2);
+  }
+
+  try {
+    await reg.showNotification(title, fullOpts);
+    return true;
+  } catch {
+    try {
+      await reg.showNotification(title, {
+        body: payload.body,
+        icon,
+        badge,
+        tag,
+        data,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/**
+ * Envia notificação do sistema operacional com proteção total contra ReferenceError
+ * quando Notification API não está disponível (ex: iOS Safari fora do modo PWA).
+ */
+export async function sendAppSystemNotif(payload: SystemNotifPayload): Promise<boolean> {
+  if (typeof window === "undefined" || typeof Notification === "undefined") {
+    return false;
+  }
+  if (Notification.permission !== "granted") {
+    return false;
+  }
+
+  // Prefere Service Worker (suporta actions, vibrate, requireInteraction e segundo plano)
+  if ("serviceWorker" in navigator) {
+    try {
+      const reg =
+        (await navigator.serviceWorker.getRegistration("/")) ||
+        (await navigator.serviceWorker.ready);
+      if (reg && typeof reg.showNotification === "function") {
+        const ok = await showNotifSafe(reg, payload.title, payload);
+        if (ok) return true;
+      }
+    } catch {}
+  }
+
+  // Fallback direto para new Notification()
+  try {
+    const isCritical = payload.priority === "critical";
+    const isSilent = Boolean(payload.silent) && !isCritical;
+    const notif = new Notification(payload.title, {
+      body: payload.body,
+      icon: payload.icon || getUserRegisteredLogo() || OFFICIAL_APP_FAVICON,
+      tag: payload.tag || `gm-sys-${Date.now()}`,
+      silent: isSilent,
+      requireInteraction: isCritical,
+    });
+    notif.onclick = () => {
+      try {
+        window.focus();
+        notif.close();
+      } catch {}
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}
+

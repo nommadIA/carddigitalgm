@@ -434,11 +434,21 @@ export function getTenantStorageKey(tenantId?: string | null): string {
 export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: string | null) {
   const root = document.documentElement;
 
-  // O app é 100% Dark Theme / Dark Glassmorphic (não existe tema claro)
-  root.setAttribute("data-theme", "dark");
-  root.classList.remove("gm-light", "light");
-  root.classList.add("gm-dark", "dark");
-  localStorage.setItem("theme", "dark");
+  // Respeita o modo Claro/Escuro escolhido pelo usuário (padrão: dark)
+  const savedTheme =
+    typeof localStorage !== "undefined" && localStorage.getItem("theme") === "light"
+      ? "light"
+      : "dark";
+  const isLight = savedTheme === "light";
+
+  root.setAttribute("data-theme", savedTheme);
+  if (isLight) {
+    root.classList.remove("gm-dark", "dark");
+    root.classList.add("gm-light", "light");
+  } else {
+    root.classList.remove("gm-light", "light");
+    root.classList.add("gm-dark", "dark");
+  }
 
   const tid = tenantId || s.tenant_id || (typeof localStorage !== "undefined" ? localStorage.getItem("tenant_id") : null);
   const tenantColors = s.bio_config?.theme_colors_dark;
@@ -447,17 +457,21 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
   const savedDark = tenantLocalColors || globalLocalColors || tenantColors;
 
   let primary = savedDark?.primary || s.brand_primary || "#FE540B";
+  if (primary === "#2dd4bf") primary = "#FE540B";
   let accent = savedDark?.accent || s.brand_accent || primary || "#FF7A38";
-  let bg = savedDark?.bg || s.brand_bg || "#0B0B0C";
-  let title = savedDark?.title || "#FFFFFF";
-  let subtitle = savedDark?.subtitle || "#CBD5E1";
+  if (accent === "#c4f5ec" || accent === "#2dd4bf") accent = "#FF7A38";
+  const rawBg = savedDark?.bg || s.brand_bg || "#09090B";
+  let bg = rawBg === "#070e0a" || rawBg === "#0B0B0C" || rawBg === "#0b0b0c" || rawBg === "#000000" ? "#09090B" : rawBg;
+  let title = savedDark?.title || "#F5F5F7";
+  let subtitle = savedDark?.subtitle || "#A1A1AA";
   let icon = savedDark?.icon || primary;
   let button = savedDark?.button || primary;
 
   let menu_primary = savedDark?.menu_primary || primary;
-  let menu_bg = savedDark?.menu_bg || "#131315";
+  const rawMenuBg = savedDark?.menu_bg || "#121318";
+  let menu_bg = rawMenuBg === "#12191d" || rawMenuBg === "#131315" || rawMenuBg === "#0B0B0C" ? "#121318" : rawMenuBg;
   let menu_title = savedDark?.menu_title || "#FFFFFF";
-  let menu_subtitle = savedDark?.menu_subtitle || "#CBD5E1";
+  let menu_subtitle = savedDark?.menu_subtitle || "#A1A1AA";
   let menu_icon = savedDark?.menu_icon || primary;
   let menu_button = savedDark?.menu_button || primary;
 
@@ -484,6 +498,16 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
     else if (s.brand_primary) menu_button = s.brand_primary;
   }
 
+  // Distribuição simétrica de cores para Modo Claro
+  if (isLight) {
+    bg = "#F1F4F9";
+    title = "#0F172A";
+    subtitle = "#64748B";
+    menu_bg = "#FFFFFF";
+    menu_title = "#0F172A";
+    menu_subtitle = "#64748B";
+  }
+
   if (primary) {
     root.style.setProperty("--gm-primary", primary);
     root.style.setProperty("--primary", primary);
@@ -495,7 +519,7 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
       root.style.setProperty("--color-ember-halo", `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.24)`);
     }
 
-    // Garante sincronia com Forge UI Spec e Botões
+    // Garante sincronia com botões e tokens de destaque
     root.style.setProperty("--color-accent", primary);
     root.style.setProperty("--color-ember", primary);
 
@@ -514,12 +538,10 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
     }
   }
 
-  const effectiveThemeBg = bg || "#0B0B0C";
-  if (bg) {
-    root.style.setProperty("--gm-bg", bg);
-    root.style.setProperty("--bg", bg);
-    root.style.setProperty("--brand-bg", bg);
-  }
+  const effectiveThemeBg = isLight ? "#F1F4F9" : (bg || "#09090B");
+  root.style.setProperty("--gm-bg", effectiveThemeBg);
+  root.style.setProperty("--bg", effectiveThemeBg);
+  root.style.setProperty("--brand-bg", effectiveThemeBg);
   root.style.backgroundColor = effectiveThemeBg;
   if (document.body) {
     document.body.style.backgroundColor = effectiveThemeBg;
@@ -649,6 +671,7 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
   const factor = clamp(op * 1.2, 0.25, 1);
   const effectiveBlur = Math.round(blur * factor);
   root.style.setProperty("--gm-app-bg-blur-effective", `${effectiveBlur}px`);
+  root.style.setProperty("--gm-app-bg-filter", effectiveBlur > 0 ? `blur(${effectiveBlur}px)` : "none");
 
   // Mobile backgrounds
   const mobileBgUrlResolved = isMobileBgActive ? (s.mobile_app_background_url || s.app_background_url) : null;
@@ -668,6 +691,7 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
   const mfactor = clamp(mop * 1.2, 0.25, 1);
   const meffectiveBlur = Math.round(mblur * mfactor);
   root.style.setProperty("--gm-mobile-bg-blur-effective", `${meffectiveBlur}px`);
+  root.style.setProperty("--gm-mobile-bg-filter", meffectiveBlur > 0 ? `blur(${meffectiveBlur}px)` : "none");
 
   // ✅ Escala Global do App (Zoom - Padronizado e proporcional)
   let scale = Number(s.app_scale ?? 1.0);

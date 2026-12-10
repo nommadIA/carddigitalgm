@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import BioRenderer from "../components/bio/BioRenderer";
-import { Sparkles, ArrowRight } from "lucide-react";
+import { Globe, ArrowRight } from "lucide-react";
 import { DEFAULT_GM_BIO_CONFIG } from "../lib/settings";
 
 // Helper function to sanitize name into a URL-friendly slug
@@ -286,9 +286,9 @@ export default function PublicBio() {
   if (!apiLoading && !data) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#0B0B0C] text-[#F2F2F3] p-6 relative overflow-y-auto animate-[gm-fade-in_0.5s_ease-out_forwards]">
-        <div className="max-w-md w-full bg-[#131315] border border-[#26262A] rounded-lg p-6 text-center space-y-6 shadow-2xl relative z-10">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-md bg-[#32BCAD]/10 border border-[#32BCAD]/25 text-[#32BCAD]">
-            <Sparkles className="w-7 h-7" />
+        <div className="max-w-md w-full bg-[#12141A] border border-white/10 rounded-[22px] p-7 text-center space-y-5 shadow-2xl relative z-10">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-[16px] bg-[#32BCAD]/12 border border-[#32BCAD]/25 text-[#32BCAD]">
+            <Globe className="w-7 h-7" strokeWidth={1.9} />
           </div>
 
           <div className="space-y-2">

@@ -26,6 +26,7 @@ import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
 import { pushToast } from "../store/toast";
+import { TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
 import {
   Plus,
   Search,
@@ -123,9 +124,9 @@ const STATUS_OPTIONS = [
 type TabKey = "AGUARDANDO" | "APROVADO" | "CONCLUIDOS" | "CANCELADOS" | "LIXEIRA";
 
 const BUDGET_TABS: Array<{ key: TabKey; label: string; dotColor: string }> = [
-  { key: "AGUARDANDO", label: "AGUARDANDO", dotColor: "bg-amber-500" },
-  { key: "APROVADO", label: "APROVADO", dotColor: "bg-blue-500" },
-  { key: "CONCLUIDOS", label: "CONCLUÍDOS", dotColor: "bg-emerald-500" },
+  { key: "AGUARDANDO", label: "AGUARDANDO", dotColor: "bg-slate-400" },
+  { key: "APROVADO", label: "APROVADO", dotColor: "bg-amber-500" },
+  { key: "CONCLUIDOS", label: "CONCLUÍDOS", dotColor: "bg-[var(--gm-primary,#FE540B)]" },
   { key: "CANCELADOS", label: "CANCELADOS", dotColor: "bg-rose-500" },
   { key: "LIXEIRA", label: "LIXEIRA", dotColor: "bg-zinc-400" },
 ];
@@ -146,21 +147,20 @@ function normalizeStatus(s?: string | null) {
   return v;
 }
 
-// ✅ cores de cápsula por status (sem azul)
+// ✅ cores semânticas de cápsula por status (adaptáveis ao Modo Claro e Escuro)
 function pillClass(status: string) {
   switch (status) {
     case "AGUARDANDO":
-      return "bg-[var(--gm-primary)]/10 text-[var(--gm-primary)] border-[var(--gm-primary)]/25 hover:bg-[var(--gm-primary)]/20";
+      return "gm-status-capsule--active-aguardando";
     case "APROVADO":
-      return "bg-[var(--gm-accent)]/10 text-[var(--gm-accent)] border-[var(--gm-accent)]/25 hover:bg-[var(--gm-accent)]/20";
     case "PRODUCAO":
-      return "bg-[var(--gm-primary)]/10 text-[var(--gm-primary)] border-[var(--gm-primary)]/25 hover:bg-[var(--gm-primary)]/20";
+      return "gm-status-capsule--active-aprovado";
     case "CONCLUIDO":
-      return "bg-emerald-500/10 text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20";
+      return "gm-status-capsule--active-concluido";
     case "CANCELADO":
-      return "bg-red-500/10 text-red-400 border-red-500/25 hover:bg-red-500/20";
+      return "gm-status-capsule--active-cancelado";
     default:
-      return "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10";
+      return "gm-status-capsule--inactive";
   }
 }
 
@@ -225,11 +225,10 @@ function VirtualizedBudgetList({
   handlePdf?: (id: string, tenant_id: string) => void;
 }) {
   const listBtnClass = (tone: "neutral" | "green" | "red" | "orange" = "orange") => {
-    const base = "gm-budget-action-btn w-8 h-8 !p-0 flex items-center justify-center shrink-0 rounded-[6px] transition-all duration-150 cursor-pointer border";
-    if (tone === "orange") return `${base} border-[#26262A] hover:border-[#b33a0e] text-[#f4ecd8] bg-[#1B1B1E] hover:bg-[#b33a0e] hover:text-[#f4ecd8] shadow-none`;
-    if (tone === "green") return `${base} border-[#26262A] hover:border-emerald-500 text-emerald-400 bg-[#1B1B1E] hover:bg-emerald-600 hover:text-white shadow-none`;
-    if (tone === "red") return `${base} border-[#26262A] hover:border-red-500 text-red-400 bg-[#1B1B1E] hover:bg-red-600 hover:text-white shadow-none`;
-    return `${base} border-[#26262A] hover:border-[#b33a0e] text-[#f4ecd8] bg-[#1B1B1E] hover:bg-[#b33a0e] hover:text-[#f4ecd8] shadow-none`;
+    const base = "gm-budget-action-btn gm-grid-action-btn w-8 h-8 !p-0 flex items-center justify-center shrink-0 rounded-[10px] transition-all duration-150 cursor-pointer border shadow-none";
+    if (tone === "green") return `${base} text-[var(--gm-primary,#FE540B)]`;
+    if (tone === "red") return `${base} gm-budget-action-btn--red text-rose-500`;
+    return `${base} text-[var(--gm-primary,#FE540B)]`;
   };
 
   if (!items || items.length === 0) {
@@ -363,7 +362,7 @@ function VirtualizedBudgetList({
                   {STATUS_OPTIONS.map((opt) => {
                     const isActive = currentStatus === opt.value;
                     const activeCls = pillClass(opt.value);
-                    const inactiveCls = "bg-[#0B0B0C] border border-[#26262A] text-zinc-400 hover:bg-[#1B1B1E] hover:text-zinc-200";
+                    const inactiveCls = "gm-status-capsule--inactive";
                     return (
                       <button
                         key={opt.value}
@@ -372,7 +371,7 @@ function VirtualizedBudgetList({
                           e.stopPropagation();
                           updateStatusInstant(r.id, opt.value);
                         }}
-                        className={`gm-status-capsule h-7 px-2.5 rounded-[4px] text-[11px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer shrink-0 text-center whitespace-nowrap ${
+                        className={`gm-status-capsule h-7 px-2.5 rounded-[8px] text-[11px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer shrink-0 text-center whitespace-nowrap ${
                           isActive ? activeCls : inactiveCls
                         }`}
                         title={`Alterar status para ${opt.label}`}
@@ -446,7 +445,7 @@ function VirtualizedBudgetList({
                             disabled={sharing === r.id}
                           >
                             {sharing === r.id ? (
-                              <div className="w-3.5 h-3.5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                              <div className="w-3.5 h-3.5 border-2 border-[var(--gm-primary,#FE540B)] border-t-transparent rounded-full animate-spin" />
                             ) : (
                               <WhatsAppIcon size={15} />
                             )}
@@ -480,7 +479,7 @@ function VirtualizedBudgetList({
                           </button>
 
                           <button
-                            className={listBtnClass("green")}
+                            className={listBtnClass("orange")}
                             title="Enviar via WhatsApp / Compartilhar"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -490,7 +489,7 @@ function VirtualizedBudgetList({
                             disabled={sharing === r.id}
                           >
                             {sharing === r.id ? (
-                              <div className="w-3.5 h-3.5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                              <div className="w-3.5 h-3.5 border-2 border-[var(--gm-primary,#FE540B)] border-t-transparent rounded-full animate-spin" />
                             ) : (
                               <WhatsAppIcon size={15} />
                             )}
@@ -642,30 +641,30 @@ function VirtualizedBudgetGrid({
 
         const folderHeaderClass =
           currentStatus === "CONCLUIDO"
-            ? "bg-gradient-to-r from-[#09291E]/95 via-[#0E261D]/85 to-[#131315] border-emerald-500/35"
+            ? "gm-budget-folder-head gm-budget-folder-head--concluido"
             : currentStatus === "APROVADO" || currentStatus === "PRODUCAO"
-            ? "bg-gradient-to-r from-[#3E1807]/95 via-[#25120A]/85 to-[#131315] border-[var(--gm-primary,#FE540B)]/40"
+            ? "gm-budget-folder-head gm-budget-folder-head--aprovado"
             : currentStatus === "CANCELADO"
-            ? "bg-gradient-to-r from-[#2D1014]/95 via-[#201014]/85 to-[#131315] border-red-500/35"
-            : "bg-gradient-to-r from-[#0C2538]/95 via-[#102130]/85 to-[#131315] border-sky-500/35";
+            ? "gm-budget-folder-head gm-budget-folder-head--cancelado"
+            : "gm-budget-folder-head gm-budget-folder-head--aguardando";
 
         const folderDotClass =
           currentStatus === "CONCLUIDO"
-            ? "bg-emerald-400"
+            ? "gm-budget-dot gm-budget-dot--concluido"
             : currentStatus === "APROVADO" || currentStatus === "PRODUCAO"
-            ? "bg-[var(--gm-primary,#FE540B)]"
+            ? "gm-budget-dot gm-budget-dot--aprovado"
             : currentStatus === "CANCELADO"
-            ? "bg-red-400"
-            : "bg-sky-400";
+            ? "gm-budget-dot gm-budget-dot--cancelado"
+            : "gm-budget-dot gm-budget-dot--aguardando";
 
         const folderBorderClass =
           currentStatus === "CONCLUIDO"
-            ? "!border-emerald-500/40 md:!border-[#26262A]"
+            ? "gm-budget-card--concluido"
             : currentStatus === "APROVADO" || currentStatus === "PRODUCAO"
-            ? "!border-[var(--gm-primary,#FE540B)]/45 md:!border-[#26262A]"
+            ? "gm-budget-card--aprovado"
             : currentStatus === "CANCELADO"
-            ? "!border-red-500/40 md:!border-[#26262A]"
-            : "!border-sky-500/40 md:!border-[#26262A]";
+            ? "gm-budget-card--cancelado"
+            : "gm-budget-card--aguardando";
 
         const stackStyle = {
           "--budget-stack-top": `calc(70px + env(safe-area-inset-top, 0px) + ${Math.min(idx, 3) * 42}px)`,
@@ -680,7 +679,7 @@ function VirtualizedBudgetGrid({
             onMouseEnter={() => stopSignal?.(r.id)}
             onTouchStart={() => stopSignal?.(r.id)}
             onClick={() => stopSignal?.(r.id)}
-            className={`forge-spec gm-budget-card gm-budget-grid-card bg-[#131315] border rounded-2xl md:rounded-lg flex flex-col justify-between !p-0 overflow-hidden transition-all duration-300 relative ${folderBorderClass} ${
+            className={`gm-card gm-budget-card gm-budget-grid-card border rounded-[20px] flex flex-col justify-between !p-0 overflow-hidden transition-all duration-300 relative ${folderBorderClass} ${
               isHighlighted ? "gm-signal-bottom-container" : ""
             }`}
           >
@@ -690,15 +689,15 @@ function VirtualizedBudgetGrid({
             />
 
             {/* ABA SUPERIOR DE PASTA (SEMPRE VISÍVEL AO EMPILHAR NO MODO GRADE MOBILE) */}
-            <div className={`min-h-[42px] px-3.5 sm:px-4 py-2 border-b flex items-center justify-between gap-2 ${folderHeaderClass}`}>
+            <div className={`min-h-[44px] px-3.5 sm:px-4 py-2.5 border-b flex items-center justify-between gap-2 ${folderHeaderClass}`}>
               <div className="flex items-center gap-2 min-w-0 flex-1">
-                <span className={`w-2 h-2 rounded-full shrink-0 ${folderDotClass}`} />
-                <span className="font-black truncate text-white text-xs sm:text-sm tracking-tight uppercase">
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${folderDotClass}`} />
+                <span className="gm-budget-client-name font-extrabold truncate text-xs sm:text-sm tracking-tight uppercase">
                   {(r.client_name || "CLIENTE").toUpperCase()}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-                <span className="font-black text-xs sm:text-sm text-[var(--gm-primary)] leading-none">
+                <span className="gm-budget-price font-black text-xs sm:text-sm leading-none">
                   {CURRENCY.format(Number(r.total_amount || 0))}
                 </span>
               </div>
@@ -708,16 +707,16 @@ function VirtualizedBudgetGrid({
               {/* SUBHEADER estruturado e equilibrado */}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs sm:text-sm truncate font-bold text-zinc-300">
+                  <div className="gm-budget-title text-xs sm:text-sm truncate font-bold">
                     {r.title || "Orçamento"}
                   </div>
 
                   <div className="flex items-center gap-1.5 sm:gap-2 mt-2 flex-wrap">
-                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-[4px] bg-[#0B0B0C] border border-[#26262A] text-zinc-200 text-[10.5px] sm:text-xs font-bold tabular-nums">
+                    <div className="gm-budget-meta-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[9px] text-[11px] sm:text-xs font-semibold tabular-nums">
                       <Calendar size={12} className="text-[var(--gm-primary)] shrink-0" />
                       <span>{created ? created.toLocaleDateString("pt-BR") : "-"}</span>
                     </div>
-                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-[4px] bg-[#0B0B0C] border border-[#26262A] text-zinc-200 text-[10.5px] sm:text-xs font-bold tabular-nums">
+                    <div className="gm-budget-meta-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[9px] text-[11px] sm:text-xs font-semibold tabular-nums">
                       <Clock size={12} className="text-[var(--gm-primary)] shrink-0" />
                       <span>{r.delivery_days ?? 5} dias úteis</span>
                     </div>
@@ -725,21 +724,20 @@ function VirtualizedBudgetGrid({
                 </div>
 
                 <div className="text-right shrink-0 pl-1">
-                  <div className="text-[10px] text-zinc-400 font-mono font-bold uppercase tracking-wider">
+                  <div className="gm-budget-index text-[10.5px] font-bold uppercase tracking-wider tabular-nums">
                     #{String(idx + 1).padStart(2, "0")} · Total
                   </div>
                 </div>
               </div>
 
               {/* FOOTER: cápsulas + 6 botões organizados */}
-              <div className="mt-3.5 pt-3 border-t border-[#26262A] flex flex-col gap-2">
+              <div className="gm-budget-footer mt-3.5 pt-3 border-t flex flex-col gap-2.5">
                 {/* Cápsulas de status uniformes sem cortar palavras no mobile */}
-                <div className="grid grid-cols-4 gap-1 sm:gap-1.5 w-full">
+                <div className="grid grid-cols-4 gap-1.5 w-full">
                   {sortedOptions.map((opt) => {
                     const isActive = currentStatus === opt.value;
                     const activeCls = pillClass(opt.value);
-                    const inactiveCls =
-                      "bg-[#0B0B0C] border border-[#26262A] text-zinc-300 hover:bg-[#1B1B1E] hover:text-white font-bold";
+                    const inactiveCls = "gm-status-capsule--inactive";
 
                     return (
                       <button
@@ -749,7 +747,7 @@ function VirtualizedBudgetGrid({
                           e.stopPropagation();
                           updateStatusInstant(r.id, opt.value);
                         }}
-                        className={`gm-status-capsule w-full h-9 sm:h-8 min-h-[36px] sm:min-h-[32px] px-0.5 sm:px-1 rounded-[4px] text-[9.5px] sm:text-[11px] font-black tracking-tighter sm:tracking-tight transition-all truncate flex items-center justify-center border cursor-pointer ${
+                        className={`gm-status-capsule w-full h-9 sm:h-8 min-h-[36px] sm:min-h-[34px] px-1 rounded-[10px] text-[9.5px] sm:text-[10.5px] font-extrabold tracking-tight transition-all truncate flex items-center justify-center border cursor-pointer ${
                           isActive ? activeCls : inactiveCls
                         }`}
                       >
@@ -883,7 +881,7 @@ function VirtualizedBudgetGrid({
                         e.stopPropagation();
                         restore(r.id);
                       }}
-                      className="h-10 rounded-[6px] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                      className="h-10 rounded-[12px] text-[12.5px] font-bold tracking-tight flex items-center justify-center gap-2 bg-[var(--gm-primary,#FE540B)]/12 hover:bg-[var(--gm-primary,#FE540B)]/20 text-[var(--gm-primary,#FE540B)] border border-[var(--gm-primary,#FE540B)]/35 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                       title="Restaurar orçamento"
                     >
                       <RotateCcw size={16} />
@@ -895,7 +893,7 @@ function VirtualizedBudgetGrid({
                         e.stopPropagation();
                         confirmHardDelete(r.id);
                       }}
-                      className="h-10 rounded-[6px] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                      className="h-10 rounded-[12px] text-[12.5px] font-bold tracking-tight flex items-center justify-center gap-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                       title="Excluir definitivamente"
                     >
                       <Trash2 size={16} />
@@ -1340,10 +1338,10 @@ export default function Budgets() {
     });
 
     const colorFor = (status: string) => {
-      if (status === "APROVADO") return "#34d399";
-      if (status === "CONCLUIDO") return "var(--gm-primary)";
-      if (status === "CANCELADO") return "#f87171";
-      return "#fbbf24"; // AGUARDANDO
+      if (status === "CONCLUIDO") return "var(--gm-primary, #FE540B)";
+      if (status === "APROVADO") return "#F59E0B";
+      if (status === "CANCELADO") return "#E11D48";
+      return "#64748B"; // AGUARDANDO
     };
 
     const labelFor = (status: string) => {
@@ -1399,7 +1397,7 @@ export default function Budgets() {
 
     const { error } = await supabase.from("budgets").update(updatePayload).eq("id", id);
     if (error) {
-      alert("Erro ao atualizar status.");
+      pushToast({ title: "Erro ao atualizar", message: "Não foi possível atualizar o status do orçamento.", type: "error" });
       load();
       return;
     }
@@ -1495,7 +1493,7 @@ export default function Budgets() {
         });
       }
     } catch (err: any) {
-      alert(err?.message || "Erro ao gerar PDF.");
+      pushToast({ title: "Erro ao gerar PDF", message: err?.message || "Não foi possível gerar o PDF.", type: "error" });
     }
   };
 
@@ -1547,7 +1545,7 @@ export default function Budgets() {
       setShareData({ budget: r, message: msg });
     } catch (e) {
       console.error(e);
-      alert("Erro ao preparar compartilhamento.");
+      pushToast({ title: "Erro ao compartilhar", message: "Não foi possível preparar o compartilhamento.", type: "error" });
     } finally {
       setSharing(null);
     }
@@ -1578,7 +1576,7 @@ export default function Budgets() {
       await softDeleteApi("budgets", id);
       load();
     } catch (e: any) {
-      alert(e?.message || "Erro ao excluir.");
+      pushToast({ title: "Erro ao excluir", message: e?.message || "Não foi possível mover para a lixeira.", type: "error" });
     }
   };
 
@@ -1595,7 +1593,7 @@ export default function Budgets() {
       await restoreApi("budgets", id);
       load();
     } catch (e: any) {
-      alert(e?.message || "Erro ao restaurar.");
+      pushToast({ title: "Erro ao restaurar", message: e?.message || "Não foi possível restaurar o orçamento.", type: "error" });
     }
   };
 
@@ -1628,77 +1626,62 @@ export default function Budgets() {
       setDeleteConfirmId(null);
       load();
     } catch (e: any) {
-      alert(e?.message || "Erro ao excluir definitivamente.");
+      pushToast({ title: "Erro ao excluir", message: e?.message || "Erro ao excluir definitivamente.", type: "error" });
     }
   };
 
   // botões compactos
   const iconBtn = (tone: "neutral" | "green" | "red" | "orange" = "neutral") => {
     const base = "gm-btn gm-budget-action-btn flex-1 h-10 flex items-center justify-center gap-2";
-    if (tone === "orange") return `${base} gm-btn-soft text-[var(--gm-primary)]`;
-    if (tone === "green") return `${base} gm-btn-soft text-emerald-500`;
-    if (tone === "red") return `${base} gm-btn-soft text-red-500`;
+    if (tone === "orange" || tone === "green") return `${base} gm-btn-soft text-[var(--gm-primary)]`;
+    if (tone === "red") return `${base} gm-btn-soft text-rose-500`;
     return `${base} gm-btn-soft`;
   };
 
   return (
-    <Page
-      title="Orçamentos"
-      actions={
-        <div className="flex flex-col md:flex-row items-center gap-2.5 md:gap-3 w-full md:w-auto justify-center md:justify-end">
-          {/* BOTÃO PRIMÁRIO: FORGE BUTTON (CENTRALIZADO ABAIXO DO TÍTULO NO MOBILE) */}
-          <button 
-            className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,box-shadow] duration-150 cursor-pointer md:order-2" 
-            type="button" 
-            onClick={openNewBudgetWithCheck}
-            title="Criar Novo Orçamento"
-          >
-            {isExpired || !budgetQuota.allowed ? (
-              <Lock size={17} className="shrink-0 text-[#0b0b0c]" />
-            ) : (
-              <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
-                <Plus size={20} strokeWidth={2.6} className="w-5 h-5 shrink-0 gm-btn-plus-black text-[#0b0b0c]" />
+    <Page>
+      {/* HERO BANNER PADRONIZADO (MESMO TAMANHO DO DASHBOARD NO MOBILE) */}
+      <section
+        aria-label="Cabeçalho de Orçamentos"
+        className="gm-enf-hero gm-page-hero relative overflow-hidden mb-4 sm:mb-6"
+      >
+        <TopBannerBackground slotId="hero_budgets" />
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 w-full">
+          <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+            <div className="gm-hero-icon-box w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0">
+              <FileText size={24} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+            </div>
+            <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
+              <h1 className="truncate max-w-full">
+                Orçamentos
+              </h1>
+              <span className="gm-hero-kicker leading-tight mt-0.5">
+                Gestão Comercial
               </span>
-            )}
-            <span className="text-sm font-bold uppercase tracking-wider">Novo Orçamento</span>
-          </button>
-
-          {/* SELETOR DE MODO NO CABEÇALHO DO TOPO (FORGE UI SYSTEM) */}
-          <div className="flex items-center justify-center gap-1 p-1 bg-[#131315] border border-[#26262a] rounded-[6px] h-11 w-full md:w-auto md:order-1">
-            <button
-              type="button"
-              onClick={() => handleSetViewMode("grid")}
-              aria-pressed={viewMode === "grid"}
-              data-selected={viewMode === "grid"}
-              className={`flex-1 md:flex-initial h-9 px-3.5 rounded-[4px] text-[13px] font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.96] flex items-center justify-center gap-2 cursor-pointer uppercase tracking-wider ${
-                viewMode === "grid"
-                  ? "gm-viewmode-btn-active !h-9 !px-3.5 font-bold text-white"
-                  : "gm-viewmode-btn-inactive !h-9 !px-3.5"
-              }`}
-              title="Visualização em Grade de Cards"
-            >
-              <LayoutGrid size={17} className={viewMode === "grid" ? "shrink-0 text-white" : "shrink-0"} />
-              <span>Grade</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetViewMode("list")}
-              aria-pressed={viewMode === "list"}
-              data-selected={viewMode === "list"}
-              className={`flex-1 md:flex-initial h-9 px-3.5 rounded-[4px] text-[13px] font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.96] flex items-center justify-center gap-2 cursor-pointer uppercase tracking-wider ${
-                viewMode === "list"
-                  ? "gm-viewmode-btn-active !h-9 !px-3.5 font-bold text-white"
-                  : "gm-viewmode-btn-inactive !h-9 !px-3.5"
-              }`}
-              title="Visualização em Listas com Linhas e Setas de Expansão"
-            >
-              <List size={17} className={viewMode === "list" ? "shrink-0 text-white" : "shrink-0"} />
-              <span>Listas</span>
-            </button>
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2">
+                <span className="gm-hero-badge-dark inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-extrabold tabular-nums leading-snug">
+                  {statusSummary.totalBudgetsCount} cadastrados
+                </span>
+                <span className="gm-hero-badge-glass inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold tabular-nums leading-snug">
+                  {statusSummary.countAtivo} em aberto
+                </span>
+                {budgetQuota.limit !== null && (
+                  <span
+                    className={`hidden sm:inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold tabular-nums leading-snug ${
+                      budgetQuota.allowed
+                        ? "gm-hero-badge-glass"
+                        : "bg-[#111216] border border-white/25 text-rose-300"
+                    }`}
+                  >
+                    Cota do mês: {monthlyBudgetsCount}/{budgetQuota.limit}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
-      }
-    >
+      </section>
+
       {isExpired && (
         <div className="mb-6">
           <PlanLockedNotice
@@ -1711,76 +1694,83 @@ export default function Budgets() {
           />
         </div>
       )}
-      {/* ✅ Resumo geral (dado real, calculado a partir de todos os orçamentos ativos) */}
-      <div className="mb-6 space-y-4">
-        <SectionDivider label="Resumo" />
 
-        <div className="gm-metrics-stack lg:grid lg:grid-cols-3 lg:gap-4 items-stretch">
+      {/* ✅ Resumo geral */}
+      <div className="mb-6 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+          <h2 className="text-[16px] font-bold text-white tracking-[-0.02em]">Resumo Financeiro</h2>
+        </div>
+
+        <div className="gm-metrics-stack gm-metrics-grid lg:grid lg:grid-cols-3 lg:gap-5 items-stretch">
           <ForgeSpecCard
             id="01"
-            title="EM ABERTO"
-            status="FILA"
+            title="Em Aberto"
+            status="Fila ativa"
             statusLive={true}
-            eyebrow="AGUARDANDO + APROVADO"
+            eyebrow="Aguardando + Aprovado"
             figure={CURRENCY.format(statusSummary.totalAtivo)}
             headerSummary={CURRENCY.format(statusSummary.totalAtivo)}
-            barClassName="bg-gradient-to-r from-[#3E1807]/90 via-[#25120A]/80 to-[#131315] lg:bg-none"
             animationKey={tab}
-            className="gm-metric-folder-card gm-metric-folder-card--1 h-full !border-[var(--gm-primary,#FE540B)]/45 lg:!border-[#26262A] hover:!border-[var(--gm-primary,#FE540B)]/75"
+            className="gm-metric-folder-card gm-metric-folder-card--1 h-full !rounded-[22px]"
             tags={[
-              { label: <><AnimatedNumber value={statusSummary.countAtivo} replayKey={tab} /> ORÇAMENTO(S)</>, accent: true }
+              { label: <><AnimatedNumber value={statusSummary.countAtivo} replayKey={tab} /> orçamento(s)</>, accent: true }
             ]}
             onClick={() => setTab("AGUARDANDO")}
           />
 
           <ForgeSpecCard
             id="02"
-            title="CONCLUÍDOS"
-            status="PAGO"
-            statusLive={true}
-            eyebrow="FINALIZADOS COM SUCESSO"
+            title="Concluídos"
+            status="Pago"
+            statusLive={false}
+            eyebrow="Finalizados com sucesso"
             figure={CURRENCY.format(statusSummary.totalConcluido)}
             headerSummary={CURRENCY.format(statusSummary.totalConcluido)}
-            barClassName="bg-gradient-to-r from-[#09291E]/90 via-[#0D211A]/80 to-[#131315] lg:bg-none"
             animationKey={tab}
-            className="gm-metric-folder-card gm-metric-folder-card--2 h-full !border-emerald-500/45 lg:!border-[#26262A] hover:!border-emerald-400/75"
+            className="gm-metric-folder-card gm-metric-folder-card--2 h-full gm-surface-alt !rounded-[22px]"
             tags={[
-              { label: <><AnimatedNumber value={statusSummary.countConcluido} replayKey={tab} /> ORÇAMENTO(S)</>, accent: true }
+              { label: <><AnimatedNumber value={statusSummary.countConcluido} replayKey={tab} /> orçamento(s)</>, accent: false }
             ]}
             onClick={() => { setTab("CONCLUIDOS"); setSelectedMonth("TODOS"); }}
           />
 
-          <div className="forge-spec gm-metric-folder-card gm-metric-folder-card--3 h-full md:col-span-2 lg:col-span-1 !border-sky-500/45 lg:!border-[#26262A]">
-            <div className="forge-spec__bar bg-gradient-to-r from-[#0C2538]/90 via-[#102434]/80 to-[#131315] lg:bg-none">
+          <div className="forge-spec gm-metric-folder-card gm-metric-folder-card--3 h-full md:col-span-2 lg:col-span-1 !rounded-[22px]">
+            <div className="forge-spec__bar">
               <span className="forge-spec__id">03</span>
-              <span className="forge-spec__title">VALOR POR STATUS</span>
+              <span className="forge-spec__title">Valor por Status</span>
               <span className="forge-spec__status forge-spec__status--live tabular-nums">
-                <AnimatedNumber value={statusSummary.totalBudgetsCount} replayKey={tab} /> TOTAL
+                <AnimatedNumber value={statusSummary.totalBudgetsCount} replayKey={tab} /> total
               </span>
             </div>
-            <div className="forge-spec__body flex-1 flex flex-col justify-center !py-2.5 !px-3.5">
-              <div className="h-[132px] relative w-full">
-                <SafeResponsive height={132}>
+            <div className="forge-spec__body flex-1 flex flex-col justify-center !py-3 !px-3.5">
+              <div className="h-[152px] relative w-full">
+                <SafeResponsive height={152}>
                   <BarChart
                     data={statusSummary.chartData}
-                    barSize={26}
-                    margin={{ top: 22, right: 8, left: 8, bottom: 2 }}
+                    barSize={30}
+                    margin={{ top: 28, right: 10, left: 10, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.06)" />
+                    <CartesianGrid
+                      strokeDasharray="3 4"
+                      vertical={false}
+                      stroke="var(--color-border-default, rgba(148,163,184,0.22))"
+                      strokeOpacity={0.65}
+                    />
                     <XAxis
                       dataKey="name"
                       interval={0}
-                      height={24}
+                      height={26}
                       tickLine={false}
-                      axisLine={{ stroke: "#26262A" }}
-                      tick={{ fill: "#CBD5E1", fontSize: 11, fontWeight: 600 }}
+                      axisLine={{ stroke: "var(--color-border-default, rgba(148,163,184,0.25))" }}
+                      tick={{ fill: "var(--gm-subtitle, #94A3B8)", fontSize: 12, fontWeight: 600 }}
                     />
                     <YAxis
                       hide
-                      domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.32) : 100)]}
+                      domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.38) : 100)]}
                     />
                     <Tooltip
-                      cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                      cursor={{ fill: "rgba(254,84,11,0.08)", radius: 8 }}
                       labelFormatter={(_label: any, payload: any) =>
                         payload?.[0]?.payload?.fullName || _label
                       }
@@ -1792,38 +1782,53 @@ export default function Budgets() {
                         ];
                       }}
                       contentStyle={{
-                        backgroundColor: "#131315",
-                        border: "1px solid #26262A",
-                        borderRadius: "6px",
-                        color: "#F2F2F3",
-                        fontSize: 12,
-                        padding: "8px 10px",
-                        boxShadow: "0 8px 20px rgba(0,0,0,0.45)",
+                        backgroundColor: "var(--gm-surface, #111216)",
+                        border: "1px solid var(--color-border-default, #26262A)",
+                        borderRadius: "14px",
+                        color: "var(--gm-title, #f4f4f6)",
+                        fontSize: 12.5,
+                        padding: "10px 14px",
+                        boxShadow: "none",
                       }}
-                      itemStyle={{ color: "#F2F2F3", fontWeight: 700 }}
-                      labelStyle={{ color: "var(--gm-primary, #FE540B)", fontWeight: 700, marginBottom: 2 }}
+                      itemStyle={{ color: "var(--gm-title, #f4f4f6)", fontWeight: 700 }}
+                      labelStyle={{ color: "var(--gm-primary, #FE540B)", fontWeight: 700, marginBottom: 3 }}
                     />
-                    <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={30}>
+                    <Bar
+                      dataKey="value"
+                      radius={[8, 8, 0, 0]}
+                      maxBarSize={34}
+                      minPointSize={8}
+                      isAnimationActive={true}
+                      animationDuration={420}
+                      animationEasing="ease-out"
+                    >
                       {statusSummary.chartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
+                        <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
                       ))}
                       <LabelList
                         dataKey="value"
-                        position="top"
-                        offset={6}
-                        formatter={(val: any) => {
-                          const n = Number(val || 0);
-                          if (n <= 0) return "";
-                          if (n >= 1000) {
-                            return `R$ ${(n / 1000).toFixed(1).replace(".", ",")}k`;
-                          }
-                          return `R$ ${Math.round(n)}`;
-                        }}
-                        style={{
-                          fill: "#F2F2F3",
-                          fontSize: 11,
-                          fontWeight: 700,
-                          fontFamily: "var(--font-mono, monospace)",
+                        content={(props: any) => {
+                          const { x = 0, y = 0, width = 0, value } = props || {};
+                          const n = Number(value || 0);
+                          if (!n || n <= 0) return null;
+                          const label =
+                            n >= 1000
+                              ? `R$${(n / 1000).toFixed(1).replace(".", ",")}k`
+                              : `R$${Math.round(n)}`;
+                          return (
+                            <text
+                              x={Number(x) + Number(width) / 2}
+                              y={Math.max(13, Number(y) - 9)}
+                              textAnchor="middle"
+                              fill="var(--gm-title, #F4F4F6)"
+                              stroke="none"
+                              fontSize={11.5}
+                              fontWeight={700}
+                              style={{ pointerEvents: "none" }}
+                            >
+                              {label}
+                            </text>
+                          );
                         }}
                       />
                     </Bar>
@@ -1837,8 +1842,12 @@ export default function Budgets() {
 
       {/* ✅ Tabs + Busca + Divisor Mensal */}
       <div className="mb-6 space-y-4">
-        <SectionDivider label="Filtros" />
-        {/* ✅ Tabs de Status - Forge Tabs UI (From Uiverse.io by uiverse-astronaut) */}
+        <div className="flex items-center gap-2.5">
+          <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+          <h2 className="text-[16px] font-bold text-white tracking-[-0.02em]">Filtros e Período</h2>
+        </div>
+
+        {/* ✅ Tabs de Status */}
         <div className="forge-tabs w-full overflow-x-auto no-scrollbar">
           {BUDGET_TABS.map((item, index) => {
             const isActive = tab === item.key;
@@ -1849,17 +1858,9 @@ export default function Budgets() {
                 type="button"
                 onClick={() => setTab(item.key)}
                 className={cn(
-                  "forge-tabs__tab shrink-0 select-none !bg-transparent !shadow-none !border-0 !rounded-none !outline-none !transform-none",
-                  isActive && "is-active !text-white"
+                  "forge-tabs__tab shrink-0 select-none",
+                  isActive && "is-active"
                 )}
-                style={{
-                  background: "transparent",
-                  backgroundColor: "transparent",
-                  boxShadow: "none",
-                  border: 0,
-                  outline: "none",
-                  transform: "none",
-                }}
               >
                 <span className="forge-tabs__num">{num}</span>
                 <span>{item.label}</span>
@@ -1868,31 +1869,31 @@ export default function Budgets() {
           })}
         </div>
 
-        {/* ✅ Divisor Mensal de Busca (JAN a DEZ) em Container Forge UI */}
-        <div
-          className="space-y-2.5 p-3.5 rounded-lg bg-[#131315] border border-[#26262A] w-full relative overflow-hidden"
-        >
-          <div className="flex items-center justify-between text-xs font-bold text-zinc-300 px-1">
-            <span className="flex items-center gap-1.5 text-zinc-100 font-extrabold text-xs sm:text-sm">
-              <Calendar size={15} className="text-[var(--gm-primary)]" />
+        {/* ✅ Divisor Mensal de Busca (JAN a DEZ) padronizado com o Dashboard */}
+        <div className="forge-spec !rounded-[20px] sm:!rounded-[22px] p-3.5 sm:p-5 space-y-3 sm:space-y-3.5 w-full relative overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs font-bold text-zinc-300 px-0.5">
+            <span className="flex items-center gap-2 text-white font-bold text-[13.5px] sm:text-[14px] tracking-[-0.01em]">
+              <span className="w-8 h-8 rounded-[10px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/35 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                <Calendar size={15} />
+              </span>
               Filtrar por Mês
             </span>
             {selectedMonth !== "TODOS" ? (
-              <span className="text-[var(--gm-primary)] font-extrabold flex items-center gap-1 text-xs">
-                {MONTHS.find((m) => m.key === selectedMonth)?.full}{" "}
+              <span className="text-[var(--gm-accent,#FF7A38)] font-bold flex items-center gap-1.5 text-[12px] sm:text-[12.5px]">
+                {MONTHS.find((m) => m.key === selectedMonth)?.full}
                 {selectedMonth === currentCalMonth && (
-                  <span className="text-[11px] uppercase px-1.5 py-0.5 rounded-[4px] bg-[var(--gm-primary)]/20 text-[var(--gm-primary)] border border-[var(--gm-primary)]/30 font-bold ml-1">
+                  <span className="text-[10.5px] sm:text-[11px] uppercase px-2 py-0.5 rounded-full bg-[var(--gm-primary,#FE540B)]/20 text-[var(--gm-accent,#FF7A38)] border border-[var(--gm-primary,#FE540B)]/35 font-bold whitespace-nowrap">
                     Mês Atual
                   </span>
                 )}
               </span>
             ) : (
-              <span className="text-zinc-400 font-semibold text-[11px]">
+              <span className="text-[var(--color-text-secondary,#a1a1aa)] font-medium text-[11.5px] sm:text-[12px]">
                 Exibindo todos os meses
               </span>
             )}
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-7 xl:grid-cols-13 gap-1.5 w-full">
+          <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-7 xl:grid-cols-13 gap-1.5 sm:gap-2 w-full">
             {MONTHS.map((m) => {
               const isSelected = selectedMonth === m.key;
               const isCurrent = currentCalMonth === m.key;
@@ -1903,19 +1904,19 @@ export default function Budgets() {
                   type="button"
                   onClick={() => setSelectedMonth(m.key)}
                   className={cn(
-                    "relative w-full h-9 rounded-[6px] text-[11px] sm:text-xs tracking-tight flex items-center justify-center gap-1 cursor-pointer select-none transition-colors duration-200 border",
+                    "gm-month-pill-btn relative w-full h-9.5 sm:h-10 rounded-full text-[12px] sm:text-[12.5px] tracking-tight flex items-center justify-center gap-1 cursor-pointer select-none transition-colors duration-150 border",
                     isSelected
-                      ? "border-transparent bg-transparent text-white font-black"
+                      ? "is-selected border-transparent bg-transparent text-white font-extrabold"
                       : isCurrent
-                      ? "bg-[var(--gm-primary,#FE540B)]/10 border-[var(--gm-primary,#FE540B)]/45 text-orange-400 font-bold hover:bg-[var(--gm-primary,#FE540B)]/15"
-                      : "bg-[#0B0B0C] border-[#26262A] text-zinc-300 font-bold hover:border-[#3F3F46] hover:text-white hover:bg-[#1B1B1E]"
+                      ? "is-current bg-[var(--gm-primary,#FE540B)]/12 border-[var(--gm-primary,#FE540B)]/45 text-[var(--gm-accent,#FF7A38)] font-bold hover:bg-[var(--gm-primary,#FE540B)]/18"
+                      : "bg-[#0d0e12] border-white/[0.08] text-zinc-300 font-semibold hover:border-white/[0.2] hover:text-white hover:bg-[#181922]"
                   )}
                   title={`${m.full}${isCurrent ? " (Mês Atual no Calendário)" : ""}`}
                 >
                   {isSelected && (
                     <motion.div
                       layoutId="active-month-capsule"
-                      className="absolute inset-0 rounded-[6px] border-2 border-[var(--gm-primary,#FE540B)] bg-[var(--gm-primary,#FE540B)]/15 pointer-events-none"
+                      className="gm-month-pill-capsule absolute inset-0 rounded-full bg-[var(--gm-primary,#FE540B)] pointer-events-none"
                       initial={false}
                       transition={ELASTIC_SPRING}
                     />
@@ -1925,7 +1926,7 @@ export default function Budgets() {
                     {isCurrent && (
                       <span
                         className={cn(
-                          "w-1.5 h-1.5 rounded-full shrink-0 transition-all duration-200",
+                          "w-1.5 h-1.5 rounded-full shrink-0 transition-all duration-150",
                           isSelected
                             ? "bg-white"
                             : "bg-[var(--gm-primary,#FE540B)]"
@@ -1942,16 +1943,16 @@ export default function Budgets() {
               type="button"
               onClick={() => setSelectedMonth("TODOS")}
               className={cn(
-                "relative col-span-4 sm:col-span-6 lg:col-span-2 xl:col-span-1 w-full h-9 rounded-[6px] text-[11px] sm:text-xs tracking-tight flex items-center justify-center cursor-pointer select-none transition-colors duration-200 border",
+                "gm-month-pill-btn relative col-span-4 sm:col-span-6 lg:col-span-2 xl:col-span-1 w-full h-10 rounded-full text-[12.5px] tracking-tight flex items-center justify-center cursor-pointer select-none transition-colors duration-150 border",
                 selectedMonth === "TODOS"
-                  ? "border-transparent bg-transparent text-white font-black"
-                  : "bg-[#0B0B0C] border-[#26262A] text-zinc-300 font-bold hover:border-[#3F3F46] hover:text-white hover:bg-[#1B1B1E]"
+                  ? "is-selected border-transparent bg-transparent text-white font-extrabold"
+                  : "bg-[#0d0e12] border-white/[0.08] text-zinc-300 font-semibold hover:border-white/[0.2] hover:text-white hover:bg-[#181922]"
               )}
             >
               {selectedMonth === "TODOS" && (
                 <motion.div
                   layoutId="active-month-capsule"
-                  className="absolute inset-0 rounded-[6px] border-2 border-[var(--gm-primary,#FE540B)] bg-[var(--gm-primary,#FE540B)]/15 pointer-events-none"
+                  className="gm-month-pill-capsule absolute inset-0 rounded-full bg-[var(--gm-primary,#FE540B)] pointer-events-none"
                   initial={false}
                   transition={ELASTIC_SPRING}
                 />
@@ -1961,8 +1962,8 @@ export default function Budgets() {
           </div>
         </div>
 
-        {/* ✅ Busca com Visual Padrão Glass Desfocado Apple */}
-        <div className="gm-search-apple-glass">
+        {/* ✅ Busca com Visual Padrão Glass Desfocado */}
+        <div className="gm-search-apple-glass !rounded-[16px]">
           <Search className="gm-search-icon" size={18} />
           <input
             type="text"
@@ -1988,93 +1989,76 @@ export default function Budgets() {
       </div>
 
       {/* ✅ Divisor de Seção dos Orçamentos */}
-      <SectionDivider label="Orçamentos Cadastrados" />
-
-      {/* ✅ 3 CÁPSULAS VERTICAIS - FORGE UI SYSTEM */}
-      <div className="mb-4 flex flex-col gap-2 w-full text-xs text-slate-400">
-        {/* CÁPSULA 1: ORÇAMENTOS (X) */}
-        <div className="w-full px-4 py-3 min-h-[44px] rounded-[6px] bg-[#131315] border border-[#26262a] text-[#f2f2f3] font-semibold flex items-center justify-between gap-2 flex-wrap select-none shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
-          <div className="flex items-center gap-2.5">
-            <span className="w-2 h-2 rounded-[1px] bg-[var(--gm-primary,#FE540B)]" />
-            <FileText size={16} className="text-[var(--gm-primary,#FE540B)]" />
-            <span className="text-xs font-semibold text-[#f2f2f3] tracking-wider uppercase font-mono">Orçamentos</span>
-          </div>
-          <div className="flex items-center gap-2">
-            {budgetQuota.limit !== null && (
-              <span
-                className={`px-2.5 py-0.5 rounded-[4px] border font-mono font-bold text-[11px] tabular-nums ${
-                  budgetQuota.allowed
-                    ? "bg-[#0B0B0C] border-[#26262A] text-[#CBD5E1]"
-                    : "bg-red-500/15 border-red-500/35 text-red-400"
-                }`}
-              >
-                Mês: {monthlyBudgetsCount}/{budgetQuota.limit}
-              </span>
-            )}
-            <span className="px-2.5 py-0.5 rounded-[4px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] font-mono font-bold text-xs tabular-nums">
-              {filtered.length}
-            </span>
-          </div>
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+          <h2 className="text-[16px] font-bold text-white tracking-[-0.02em]">Orçamentos Cadastrados</h2>
         </div>
+        <span className="px-3 py-1 rounded-full bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/35 text-[var(--gm-accent,#FF7A38)] text-[12px] font-bold tabular-nums">
+          {filtered.length} {filtered.length === 1 ? "resultado" : "resultados"}
+        </span>
+      </div>
 
-        {/* CÁPSULA 2: MÊS SET */}
+      {/* ✅ Barra de Status & Modo Compacto Padronizada */}
+      <div className="mb-5 grid grid-cols-1 md:grid-cols-2 gap-3 w-full text-xs text-slate-400">
+        {/* CÁPSULA 1: MÊS SELECIONADO */}
         <div
           onClick={() => {
             if (selectedMonth !== "TODOS") {
               setSelectedMonth("TODOS");
             }
           }}
-          className={`w-full px-4 py-3 min-h-[44px] rounded-[6px] bg-[#131315] border border-[#26262a] flex items-center justify-between select-none shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
+          className={`gm-bg-glass-card w-full px-4 py-3 min-h-[48px] rounded-[16px] bg-[var(--color-surface-raised,#111216)] border border-[var(--color-border-default)] flex items-center justify-between select-none ${
             selectedMonth !== "TODOS"
-              ? "cursor-pointer hover:border-[#38383f] hover:bg-[#18181b] transition-colors"
+              ? "cursor-pointer hover:border-[var(--gm-primary,#FE540B)]/55 hover:bg-[#171820] transition-colors"
               : ""
           }`}
           title={selectedMonth !== "TODOS" ? "Clique para exibir todos os orçamentos" : "Filtrado por mês"}
         >
           <div className="flex items-center gap-2.5">
             <Calendar size={16} className="text-[var(--gm-primary,#FE540B)]" />
-            <span className="text-xs font-semibold text-[#8b8b92] uppercase font-mono tracking-wider">
-              Mês:{" "}
-              <strong className="text-[#f2f2f3] font-bold">
-                {selectedMonth === "TODOS" ? "TODOS" : (MONTHS.find((m) => m.key === selectedMonth)?.label || "SET")}
+            <span className="text-[12.5px] font-semibold text-[var(--color-text-secondary,#a1a1aa)]">
+              Período:{" "}
+              <strong className="text-white font-bold">
+                {selectedMonth === "TODOS" ? "Todos os meses" : (MONTHS.find((m) => m.key === selectedMonth)?.full || "Atual")}
               </strong>
             </span>
           </div>
 
           {selectedMonth !== "TODOS" ? (
-            <span className="text-xs font-mono font-bold text-[var(--gm-primary,#FE540B)] px-2.5 py-0.5 rounded-[4px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/30 hover:bg-[var(--gm-primary,#FE540B)]/25 transition-colors tabular-nums">
-              VER TODOS ({totalInCurrentTab})
+            <span className="text-[11.5px] font-bold text-[var(--gm-accent,#FF7A38)] px-3 py-1 rounded-full bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/35 hover:bg-[var(--gm-primary,#FE540B)]/25 transition-colors tabular-nums">
+              Ver todos ({totalInCurrentTab})
             </span>
           ) : (
-            <span className="text-xs font-mono font-semibold text-[#8b8b92] px-2.5 py-0.5 rounded-[4px] bg-white/[0.04] border border-white/[0.08] tabular-nums">
-              {totalInCurrentTab} orçamentos
+            <span className="text-[11.5px] font-semibold text-[var(--color-text-secondary,#a1a1aa)] px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] tabular-nums">
+              {totalInCurrentTab} na aba
             </span>
           )}
         </div>
 
-        {/* CÁPSULA 3: GRADE E LISTA - FORGE BUTTON STYLE */}
-        <div className="w-full grid grid-cols-2 gap-3 sm:gap-4">
+        {/* CÁPSULA 2: GRADE E LISTA */}
+        <div className="w-full grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => handleSetViewMode("grid")}
             aria-pressed={viewMode === "grid"}
             data-selected={viewMode === "grid"}
-            className={`w-full !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer select-none ${
+            className={`w-full !h-12 !min-h-[48px] !px-5 !rounded-[16px] text-[13.5px] font-bold tracking-[-0.01em] inline-flex items-center justify-center gap-2.5 active:scale-[0.97] transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer select-none ${
               viewMode === "grid"
                 ? "gm-viewmode-btn-active text-white"
                 : "gm-viewmode-btn-inactive"
             }`}
             title="Visualização em Grade de Cards"
           >
-            <LayoutGrid size={20} className={viewMode === "grid" ? "w-5 h-5 shrink-0 text-white" : "w-5 h-5 shrink-0"} />
-            <span className="text-sm font-bold">Grade</span>
+            <LayoutGrid size={18} className={viewMode === "grid" ? "shrink-0 text-white" : "shrink-0"} />
+            <span>Grade</span>
           </button>
           <button
             type="button"
             onClick={() => handleSetViewMode("list")}
             aria-pressed={viewMode === "list"}
             data-selected={viewMode === "list"}
-            className={`w-full !h-11 !min-h-[44px] !px-5 !rounded-[6px] text-sm font-bold uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2.5 active:scale-[0.96] transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer select-none ${
+            className={`w-full !h-12 !min-h-[48px] !px-5 !rounded-[16px] text-[13.5px] font-bold tracking-[-0.01em] inline-flex items-center justify-center gap-2.5 active:scale-[0.97] transition-[transform,background-color,border-color,box-shadow] duration-150 cursor-pointer select-none ${
               viewMode === "list"
                 ? "gm-viewmode-btn-active text-white"
                 : "gm-viewmode-btn-inactive"
@@ -2097,8 +2081,8 @@ export default function Budgets() {
           ))}
         </Grid>
       ) : filtered.length === 0 ? (
-        <div className="w-full rounded-lg border border-[#26262A] p-10 sm:p-14 md:p-16 min-h-[240px] sm:min-h-[280px] flex flex-col items-center justify-center text-center gap-4 bg-[#131315] shadow-none select-none">
-          <div className="w-12 h-12 rounded-md bg-[#0B0B0C] border border-[#26262A] flex items-center justify-center text-[var(--gm-primary)] shadow-none">
+        <div className="gm-bg-glass-card w-full rounded-[22px] border border-[#26262A] p-10 sm:p-14 md:p-16 min-h-[240px] sm:min-h-[280px] flex flex-col items-center justify-center text-center gap-4 bg-[#131315] shadow-none select-none">
+          <div className="w-12 h-12 rounded-[14px] bg-[#0B0B0C] border border-[#26262A] flex items-center justify-center text-[var(--gm-primary)] shadow-none">
             <Calendar size={22} />
           </div>
           <p className="text-sm sm:text-base text-slate-200 font-semibold leading-relaxed max-w-lg px-4">
@@ -2108,7 +2092,7 @@ export default function Budgets() {
             <button
               type="button"
               onClick={() => setSelectedMonth("TODOS")}
-              className="forge-btn forge-btn--primary h-10 px-5 rounded-[6px] text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all active:scale-95 cursor-pointer mt-1 whitespace-nowrap"
+              className="forge-btn forge-btn--primary h-10 px-5 rounded-full text-[13px] font-bold tracking-tight flex items-center gap-2 transition-all active:scale-95 cursor-pointer mt-1 whitespace-nowrap"
             >
               <Calendar size={15} />
               <span>Ver todos os meses ({totalInCurrentTab} no total)</span>
@@ -2193,13 +2177,13 @@ export default function Budgets() {
       {/* Share Options Modal */}
       {shareData && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onClick={() => setShareData(null)}>
-          <div className="w-full max-w-md rounded-lg overflow-hidden bg-[#131315] border border-[#26262A] shadow-2xl text-white" onClick={e => e.stopPropagation()}>
+          <div className="w-full max-w-md rounded-[22px] overflow-hidden bg-[#131315] border border-[#26262A] text-white" onClick={e => e.stopPropagation()}>
             <div className="px-6 py-4 border-b border-[#26262A] flex justify-between items-center bg-[#131315]">
               <h3 className="text-lg font-bold text-white">Compartilhar Orçamento</h3>
               <button
                 type="button"
                 onClick={() => setShareData(null)}
-                className="w-9 h-9 rounded-[4px] bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-zinc-400 hover:text-white transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-full bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] text-zinc-400 hover:text-white transition-colors flex items-center justify-center cursor-pointer shrink-0"
                 title="Fechar"
               >
                 <X size={18} />
@@ -2213,14 +2197,14 @@ export default function Budgets() {
                   openWhatsapp("", shareData.message);
                   setShareData(null);
                 }}
-                className="w-full rounded-[6px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46] flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
+                className="w-full rounded-[14px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
               >
-                <div className="shrink-0 w-10 h-10 rounded-[6px] bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-                  <WhatsAppIcon size={20} className="text-emerald-400" />
+                <div className="shrink-0 w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/30 flex items-center justify-center">
+                  <WhatsAppIcon size={20} className="text-[var(--gm-primary,#FE540B)]" />
                 </div>
                 <div className="text-left">
-                  <p className="font-bold text-white leading-tight">WhatsApp</p>
-                  <p className="text-[11px] text-zinc-400 leading-tight mt-0.5">Enviar diretamente para um contato</p>
+                  <p className="font-bold text-white leading-tight text-[14px]">WhatsApp</p>
+                  <p className="text-[12px] text-zinc-400 leading-tight mt-0.5">Enviar diretamente para um contato</p>
                 </div>
               </button>
 
@@ -2230,14 +2214,14 @@ export default function Budgets() {
                   window.open(`mailto:?subject=Orçamento - ${shareData.budget.client_name}&body=${encodeURIComponent(shareData.message)}`, "_blank");
                   setShareData(null);
                 }}
-                className="w-full rounded-[6px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46] flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
+                className="w-full rounded-[14px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
               >
-                <div className="shrink-0 w-10 h-10 rounded-[6px] bg-[var(--gm-primary)]/15 border border-[var(--gm-primary)]/30 flex items-center justify-center">
+                <div className="shrink-0 w-10 h-10 rounded-[12px] bg-[var(--gm-primary)]/15 border border-[var(--gm-primary)]/30 flex items-center justify-center">
                   <Mail size={20} className="text-[var(--gm-primary)]" />
                 </div>
                 <div className="text-left">
-                  <p className="font-bold text-white leading-tight">E-mail</p>
-                  <p className="text-[11px] text-zinc-400 leading-tight mt-0.5">Enviar por correio eletrônico</p>
+                  <p className="font-bold text-white leading-tight text-[14px]">E-mail</p>
+                  <p className="text-[12px] text-zinc-400 leading-tight mt-0.5">Enviar por correio eletrônico</p>
                 </div>
               </button>
 
@@ -2246,20 +2230,20 @@ export default function Budgets() {
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(shareData.message);
-                    alert("Texto copiado para a área de transferência!");
+                    pushToast({ title: "Texto copiado", message: "Orçamento copiado para a área de transferência.", type: "success" });
                     setShareData(null);
                   } catch (err) {
-                    alert("Erro ao copiar texto.");
+                    pushToast({ title: "Erro ao copiar", message: "Não foi possível copiar o texto.", type: "error" });
                   }
                 }}
-                className="w-full rounded-[6px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46] flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
+                className="w-full rounded-[14px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
               >
-                <div className="shrink-0 w-10 h-10 rounded-[6px] bg-blue-500/15 border border-blue-500/30 flex items-center justify-center">
-                  <Copy size={20} className="text-blue-400" />
+                <div className="shrink-0 w-10 h-10 rounded-[12px] bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+                  <Copy size={20} className="text-amber-500" />
                 </div>
                 <div className="text-left">
-                  <p className="font-bold text-white leading-tight">Copiar Texto</p>
-                  <p className="text-[11px] text-zinc-400 leading-tight mt-0.5">Copiar para colar em outro lugar</p>
+                  <p className="font-bold text-white leading-tight text-[14px]">Copiar Texto</p>
+                  <p className="text-[12px] text-zinc-400 leading-tight mt-0.5">Copiar para colar em outro lugar</p>
                 </div>
               </button>
 
@@ -2275,18 +2259,18 @@ export default function Budgets() {
                       setShareData(null);
                     } catch (err) {
                       if ((err as Error).name !== 'AbortError') {
-                        alert("Erro ao compartilhar.");
+                        pushToast({ title: "Erro ao compartilhar", message: "Não foi possível abrir o compartilhamento.", type: "error" });
                       }
                     }
                   }}
-                  className="w-full rounded-[6px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46] flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
+                  className="w-full rounded-[14px] bg-[#0B0B0C] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center gap-3.5 p-3.5 transition-all cursor-pointer text-left"
                 >
-                  <div className="shrink-0 w-10 h-10 rounded-[6px] bg-purple-500/15 border border-purple-500/30 flex items-center justify-center">
-                    <Share2 size={20} className="text-purple-400" />
+                  <div className="shrink-0 w-10 h-10 rounded-[12px] bg-slate-500/15 border border-slate-500/30 flex items-center justify-center">
+                    <Share2 size={20} className="text-slate-400" />
                   </div>
                   <div className="text-left">
-                    <p className="font-bold text-white leading-tight">Mais Opções</p>
-                    <p className="text-[11px] text-zinc-400 leading-tight mt-0.5">Menu de compartilhamento do sistema</p>
+                    <p className="font-bold text-white leading-tight text-[14px]">Mais Opções</p>
+                    <p className="text-[12px] text-zinc-400 leading-tight mt-0.5">Menu de compartilhamento do sistema</p>
                   </div>
                 </button>
               )}
@@ -2298,30 +2282,30 @@ export default function Budgets() {
       {/* Hard Delete Confirmation Modal */}
       {deleteConfirmId && (
         <div className="fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4 backdrop-blur-sm animate-fade-in" onClick={() => setDeleteConfirmId(null)}>
-          <div className="w-full max-w-sm rounded-lg overflow-hidden bg-[#131315] border border-[#26262A] shadow-2xl relative z-10 text-white" onClick={e => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-[22px] overflow-hidden bg-[#131315] border border-[#26262A] relative z-10 text-white" onClick={e => e.stopPropagation()}>
             <div className="p-6 text-center">
-              <div className="w-12 h-12 bg-red-500/10 rounded-md flex items-center justify-center mx-auto mb-4 border border-red-500/20">
-                <Trash2 size={22} className="text-red-500" />
+              <div className="w-12 h-12 bg-rose-500/10 rounded-[14px] flex items-center justify-center mx-auto mb-4 border border-rose-500/20">
+                <Trash2 size={22} className="text-rose-500" />
               </div>
               <h3 className="text-lg font-extrabold text-white mb-2">Excluir Definitivamente?</h3>
-              <p className="text-zinc-400 text-xs mb-6 leading-relaxed font-mono">
+              <p className="text-zinc-400 text-[13px] mb-6 leading-relaxed">
                 Esta ação não pode ser desfeita. O orçamento será removido permanentemente do sistema.
               </p>
               <div className="flex gap-2.5">
                 <button
                   type="button"
                   onClick={() => setDeleteConfirmId(null)}
-                  className="forge-btn forge-btn--secondary flex-1 h-10 rounded-[6px] text-xs uppercase tracking-wider font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className="forge-btn forge-btn--secondary flex-1 h-11 rounded-[12px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <X size={14} />
+                  <X size={15} />
                   <span>Cancelar</span>
                 </button>
                 <button
                   type="button"
                   onClick={hardDelete}
-                  className="forge-btn bg-red-600 hover:bg-red-500 border border-red-600 text-white flex-1 h-10 rounded-[6px] text-xs uppercase tracking-wider font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className="forge-btn bg-rose-600 hover:bg-rose-500 border border-rose-600 text-white flex-1 h-11 rounded-[12px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={15} />
                   <span>Excluir</span>
                 </button>
               </div>
