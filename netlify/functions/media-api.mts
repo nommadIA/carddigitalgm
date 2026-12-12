@@ -5,7 +5,7 @@
  * Usa Web Request/Response nativo com streaming direto (evita limite de buffer de 6MB)
  * e extratores 100% JavaScript/HTTP (sem depender de processos persistentes em disco).
  */
-import { Ytdl } from "@distube/ytdl-core";
+import { Ytdl, Client } from "@distube/ytdl-core";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -197,7 +197,11 @@ async function extractYouTube(cleanUrl: string): Promise<ExtractedResponse | nul
   const watchUrl = `https://www.youtube.com/watch?v=${ytId}`;
 
   try {
-    const ytdl = new Ytdl();
+    const ytdl = new Ytdl({
+      cookie: (process.env.YT_COOKIES || "").trim() || undefined,
+      clients: [Client.Tv, Client.Mweb, Client.WebEmbedded, Client.VisionOS],
+      timeoutMs: 10000,
+    });
     const info: any = await ytdl.getInfo(watchUrl);
     const details = info?.videoDetails || {};
     const allFormats: any[] = Array.isArray(info?.formats) ? info.formats : [];
@@ -991,6 +995,93 @@ async function runExtract(rawUrl: string): Promise<ExtractedResponse> {
   return result;
 }
 
+/* ==================== FALLBACK YOUTUBE CNVMP3 SERVERLESS ==================== */
+
+async function resolveYouTubeViaCnvmp3(
+  ytId: string,
+  watchUrl: string,
+  type: string,
+  quality: string
+): Promise<{ streamUrl: string; contentType?: string } | null> {
+  const cnvUa = "Mozilla/5.0";
+  const isAudio = type === "audio";
+  const formatValue = isAudio ? 1 : 0;
+  const qCandidates = isAudio
+    ? quality.includes("128")
+      ? [4, 1, 0]
+      : quality.includes("256")
+      ? [1, 0, 4]
+      : [0, 1, 4]
+    : quality.includes("480")
+    ? [480, 720, 360]
+    : quality.includes("720")
+    ? [720, 1080, 480, 360]
+    : [1080, 720, 480, 360];
+
+  try {
+    const baseHeaders: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": cnvUa,
+      Origin: "https://cnvmp3.com",
+      Referer: "https://cnvmp3.com/v55",
+    };
+
+    for (const qVal of qCandidates) {
+      let downloadLink = "";
+      try {
+        const dbRes = await fetchWithTimeout(
+          "https://cnvmp3.com/check_database.php",
+          {
+            method: "POST",
+            headers: baseHeaders,
+            body: JSON.stringify({ youtube_id: ytId, quality: qVal, formatValue }),
+          },
+          6000
+        );
+        const dbJson: any = await dbRes.json().catch(() => null);
+        if (dbJson?.success && dbJson?.data?.server_path) {
+          downloadLink = String(dbJson.data.server_path);
+        }
+      } catch {}
+
+      if (!downloadLink) {
+        try {
+          const dlRes = await fetchWithTimeout(
+            "https://cnvmp3.com/download_video_ucep.php",
+            {
+              method: "POST",
+              headers: baseHeaders,
+              body: JSON.stringify({
+                url: watchUrl,
+                quality: qVal,
+                title: `YouTube_${ytId}`,
+                formatValue,
+              }),
+            },
+            18000
+          );
+          const dlJson: any = await dlRes.json().catch(() => null);
+          if (dlJson?.success && dlJson?.download_link) {
+            downloadLink = String(dlJson.download_link);
+          }
+        } catch {}
+      }
+
+      if (downloadLink) {
+        const normalized = downloadLink.replace(/ /g, "%20");
+        if (isSafeExternalUrl(normalized)) {
+          return {
+            streamUrl: normalized,
+            contentType: isAudio ? "audio/mpeg" : "video/mp4",
+          };
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
 /* ==================== STREAM DOWNLOAD RESOLVER ==================== */
 
 async function resolveStreamUrl(
@@ -998,41 +1089,98 @@ async function resolveStreamUrl(
   pageUrl: string,
   type: string,
   quality: string
-): Promise<{ streamUrl: string; contentType?: string }> {
+): Promise<{ streamUrl: string; contentType?: string; extraHeaders?: Record<string, string> }> {
   const candidate = rawUrl || pageUrl;
 
-  // If the URL is still a YouTube watch page (from fallback), resolve fresh stream URL now
+  // 1. YouTube watch/shorts/youtu.be page -> resolve fresh video/audio/thumbnail stream
   if (/youtube\.com|youtu\.be/i.test(candidate) && !candidate.includes("googlevideo.com")) {
     const ytId = extractYouTubeId(candidate);
     if (ytId) {
-      const ytdl = new Ytdl();
-      const info: any = await ytdl.getInfo(`https://www.youtube.com/watch?v=${ytId}`);
-      const allFormats: any[] = Array.isArray(info?.formats) ? info.formats : [];
-      if (type === "audio") {
-        const audio = allFormats
-          .filter((f) => f?.url && !f.hasVideo && f.hasAudio)
-          .sort((a, b) => (Number(b.audioBitrate) || 0) - (Number(a.audioBitrate) || 0))[0];
-        if (audio?.url) {
-          return {
-            streamUrl: audio.url,
-            contentType: audio.mimeType?.split(";")[0] || "audio/mp4",
-          };
+      if (type === "image") {
+        const maxRes = `https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg`;
+        try {
+          const head = await fetchWithTimeout(maxRes, { method: "HEAD" }, 3000);
+          if (head.ok) return { streamUrl: maxRes, contentType: "image/jpeg" };
+        } catch {}
+        return { streamUrl: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`, contentType: "image/jpeg" };
+      }
+
+      const watchUrl = `https://www.youtube.com/watch?v=${ytId}`;
+      try {
+        const ytdl = new Ytdl({
+          cookie: (process.env.YT_COOKIES || "").trim() || undefined,
+          clients: [Client.Tv, Client.Mweb, Client.WebEmbedded, Client.VisionOS],
+          timeoutMs: 10000,
+        });
+        const info: any = await ytdl.getInfo(watchUrl);
+        const allFormats: any[] = Array.isArray(info?.formats) ? info.formats : [];
+        if (type === "audio") {
+          const audio = allFormats
+            .filter((f) => f?.url && !f.hasVideo && f.hasAudio)
+            .sort((a, b) => (Number(b.audioBitrate) || 0) - (Number(a.audioBitrate) || 0))[0];
+          if (audio?.url) {
+            return {
+              streamUrl: audio.url,
+              contentType: audio.mimeType?.split(";")[0] || "audio/mp4",
+            };
+          }
+        } else {
+          const targetH = parseInt(quality, 10) || 1080;
+          const prog = allFormats
+            .filter((f) => f?.url && f.hasVideo && f.hasAudio)
+            .sort((a, b) => {
+              const diffA = Math.abs((Number(a.height) || 720) - targetH);
+              const diffB = Math.abs((Number(b.height) || 720) - targetH);
+              return diffA - diffB;
+            })[0];
+          if (prog?.url) {
+            return {
+              streamUrl: prog.url,
+              contentType: prog.mimeType?.split(";")[0] || "video/mp4",
+            };
+          }
         }
-      } else {
-        const targetH = parseInt(quality, 10) || 720;
-        const prog = allFormats
-          .filter((f) => f?.url && f.hasVideo && f.hasAudio)
-          .sort((a, b) => {
-            const diffA = Math.abs((Number(a.height) || 720) - targetH);
-            const diffB = Math.abs((Number(b.height) || 720) - targetH);
-            return diffA - diffB;
-          })[0];
-        if (prog?.url) {
-          return {
-            streamUrl: prog.url,
-            contentType: prog.mimeType?.split(";")[0] || "video/mp4",
-          };
-        }
+      } catch {}
+
+      // Fallback automático via cnvmp3 (MP4/MP3)
+      const cnv = await resolveYouTubeViaCnvmp3(ytId, watchUrl, type, quality);
+      if (cnv) {
+        return {
+          ...cnv,
+          extraHeaders: { "User-Agent": "Mozilla/5.0", Referer: "https://cnvmp3.com/" },
+        };
+      }
+    }
+  }
+
+  // 2. Se o cliente enviou uma página web (ex.: clique rápido em Baixar antes da prévia), extrai o stream direto agora!
+  const looksDirectMedia =
+    /\.(mp4|webm|mov|m4v|mp3|m4a|ogg|wav|jpg|jpeg|png|webp|gif|avif)(\?|$)/i.test(candidate) ||
+    candidate.includes("googlevideo.com") ||
+    candidate.includes("tikwm.com") ||
+    candidate.includes("tiktokcdn") ||
+    candidate.includes("video.twimg.com") ||
+    candidate.includes("pbs.twimg.com") ||
+    candidate.includes("i.pinimg.com") ||
+    candidate.includes("v1.pinimg.com") ||
+    candidate.includes("scontent") ||
+    candidate.includes("fbcdn.net") ||
+    candidate.includes("cdninstagram.com") ||
+    candidate.includes("vimeocdn.com");
+
+  if (!looksDirectMedia) {
+    const extracted = await runExtract(pageUrl || candidate);
+    if (extracted.success && extracted.formats.length > 0) {
+      const targetFormat =
+        extracted.formats.find((f) => f.type === type && f.directUrl && f.directUrl !== pageUrl) ||
+        (type === "audio"
+          ? extracted.formats.find((f) => f.type === "video" && f.directUrl && f.directUrl !== pageUrl)
+          : undefined) ||
+        (type === "image" && extracted.thumbnail ? { directUrl: extracted.thumbnail } : undefined) ||
+        extracted.formats.find((f) => f.directUrl && f.directUrl !== pageUrl);
+
+      if (targetFormat?.directUrl) {
+        return { streamUrl: targetFormat.directUrl };
       }
     }
   }
@@ -1155,7 +1303,12 @@ export default async function handler(req: Request): Promise<Response> {
         return jsonResponse({ success: false, error: "URL inválida para download." }, 400);
       }
 
-      const { streamUrl, contentType: resolvedCt } = await resolveStreamUrl(rawUrl, pageUrl, type, quality);
+      const { streamUrl, contentType: resolvedCt, extraHeaders } = await resolveStreamUrl(
+        rawUrl,
+        pageUrl,
+        type,
+        quality
+      );
       if (!isSafeExternalUrl(streamUrl)) {
         return jsonResponse({ success: false, error: "Stream de mídia indisponível." }, 400);
       }
@@ -1165,19 +1318,41 @@ export default async function handler(req: Request): Promise<Response> {
       };
       const referer = buildRefererForUrl(streamUrl);
       if (referer) headers.Referer = referer;
+      if (extraHeaders) Object.assign(headers, extraHeaders);
       const rangeHeader = req.headers.get("range");
       if (rangeHeader) headers.Range = rangeHeader;
 
-      const upstream = await fetch(streamUrl, {
+      let upstream = await fetch(streamUrl, {
         method: req.method === "HEAD" ? "HEAD" : "GET",
         headers,
         redirect: "follow",
       });
 
+      if ((upstream.status === 403 || upstream.status === 401) && headers.Referer) {
+        const noRef = { ...headers };
+        delete noRef.Referer;
+        upstream = await fetch(streamUrl, {
+          method: req.method === "HEAD" ? "HEAD" : "GET",
+          headers: noRef,
+          redirect: "follow",
+        });
+      }
+
       if (!upstream.ok && upstream.status !== 206) {
         return jsonResponse(
           { success: false, error: `Falha ao baixar stream original (${upstream.status}).` },
           502
+        );
+      }
+
+      const upstreamCt = (upstream.headers.get("content-type") || "").toLowerCase();
+      if (upstreamCt.includes("text/html") || upstreamCt.includes("application/json")) {
+        return jsonResponse(
+          {
+            success: false,
+            error: "O link informado retornou uma página web em vez de mídia direta (conteúdo privado ou protegido).",
+          },
+          422
         );
       }
 

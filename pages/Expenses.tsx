@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { Page } from "../components/ui/Page";
 import { supabase } from "../lib/supabase";
 import { softDelete as softDeleteApi, restore as restoreApi } from "../lib/trash";
@@ -20,25 +20,27 @@ import {
   Repeat,
   Bell,
   ChevronDown,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
   ListFilter,
-  MessageSquare,
-  AlertTriangle,
-  ArrowRight
+  Receipt,
+  Search,
+  AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 import { GlassDatePicker } from "../components/ui/GlassDatePicker";
 import { GlassTimePicker } from "../components/ui/GlassTimePicker";
+import { WhatsAppIcon } from "../components/ui/WhatsAppIcon";
 import { addAlarmsForBudget, removeAlarmsForBudget } from "../lib/alarmSystem";
 import { useAuth } from "../store/AuthContext";
 import { broadcastAppNotification } from "../lib/syncHub";
 import { motion, AnimatePresence } from "motion/react";
-import { SectionDivider } from "../components/ui/SectionDivider";
 import { AnimatedNumber } from "../components/ui/AnimatedNumber";
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
+import { TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
+import { pushToast } from "../store/toast";
 
 const CURRENCY_FORMATTER = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -59,6 +61,27 @@ const MONTHS_LIST = [
   { value: "11", name: "Novembro", short: "Nov" },
   { value: "12", name: "Dezembro", short: "Dez" },
 ];
+
+const cardBase =
+  "gm-bg-glass-card relative rounded-[24px] border border-white/[0.08] bg-[#131419] text-[#F5F5F7] shadow-[0_12px_30px_rgba(0,0,0,0.28)] overflow-hidden transition-all";
+
+const listBtnClass = (tone: "neutral" | "green" | "red" | "orange" = "neutral") => {
+  const base =
+    "w-10 h-10 flex items-center justify-center shrink-0 rounded-[12px] transition-all duration-150 border border-white/[0.08] bg-[#16171E] hover:bg-[#1E2029] cursor-pointer active:scale-95";
+  if (tone === "orange") {
+    return `${base} text-[var(--gm-primary,#FE540B)] hover:border-[var(--gm-primary,#FE540B)]/55 hover:text-[var(--gm-accent,#FF7A38)]`;
+  }
+  if (tone === "green") {
+    return `${base} text-emerald-400 border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 hover:border-emerald-400/60 hover:text-emerald-300`;
+  }
+  if (tone === "red") {
+    return `${base} text-rose-400 hover:border-rose-500/55 hover:bg-rose-500/15 hover:text-rose-300`;
+  }
+  return `${base} text-[#A1A1AA] hover:border-white/25 hover:text-white`;
+};
+
+const fieldInputClass =
+  "w-full h-11 rounded-[14px] bg-[#0E0F14] border border-white/[0.10] focus:border-[var(--gm-primary,#FE540B)] px-4 text-[14px] text-white font-medium outline-none transition-colors placeholder:text-white/35";
 
 type ExpenseRow = {
   id: string;
@@ -86,11 +109,16 @@ type ExpenseUI = {
   reminderDate?: string;
 };
 
-// Detecção universal de erro de coluna inexistente ou cache de schema do PostgREST
 function isMissingColumnError(error: any): boolean {
   if (!error) return false;
   const code = String(error.code || "").toUpperCase();
-  const msg = (String(error.message || "") + " " + String(error.details || "") + " " + String(error.hint || "")).toLowerCase();
+  const msg = (
+    String(error.message || "") +
+    " " +
+    String(error.details || "") +
+    " " +
+    String(error.hint || "")
+  ).toLowerCase();
   return (
     code === "42703" ||
     code === "PGRST204" ||
@@ -105,7 +133,10 @@ function isMissingColumnError(error: any): boolean {
 
 const EXPENSE_LOCAL_META_KEY = "gm_expenses_local_meta_v1";
 
-function getExpenseLocalMeta(): Record<string, { isRecurring?: boolean; reminderTime?: string; reminderDate?: string }> {
+function getExpenseLocalMeta(): Record<
+  string,
+  { isRecurring?: boolean; reminderTime?: string; reminderDate?: string }
+> {
   try {
     const raw = localStorage.getItem(EXPENSE_LOCAL_META_KEY);
     return raw ? JSON.parse(raw) : {};
@@ -114,7 +145,10 @@ function getExpenseLocalMeta(): Record<string, { isRecurring?: boolean; reminder
   }
 }
 
-function saveExpenseLocalMeta(id: string, meta: { isRecurring?: boolean; reminderTime?: string; reminderDate?: string }) {
+function saveExpenseLocalMeta(
+  id: string,
+  meta: { isRecurring?: boolean; reminderTime?: string; reminderDate?: string }
+) {
   try {
     const current = getExpenseLocalMeta();
     current[id] = { ...current[id], ...meta };
@@ -125,7 +159,7 @@ function saveExpenseLocalMeta(id: string, meta: { isRecurring?: boolean; reminde
 function monthRange(monthYYYYMM: string) {
   const [yStr, mStr] = monthYYYYMM.split("-");
   const y = Number(yStr);
-  const m = Number(mStr); // 1..12
+  const m = Number(mStr);
 
   const start = new Date(y, m - 1, 1);
   const next = new Date(y, m, 1);
@@ -138,6 +172,13 @@ function monthRange(monthYYYYMM: string) {
   };
 
   return { startISO: toISO(start), nextISO: toISO(next) };
+}
+
+function formatDueDateBR(isoDate?: string) {
+  if (!isoDate) return "Sem data";
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 export default function Expenses() {
@@ -154,30 +195,24 @@ export default function Expenses() {
   } | null>(null);
 
   const location = useLocation();
-  const navigate = useNavigate();
 
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   });
 
-  // Modal Seletor de Mês de Referência
   const [showMonthModal, setShowMonthModal] = useState(false);
-  const [pickerYear, setPickerYear] = useState(() => {
-    const d = new Date();
-    return d.getFullYear();
-  });
+  const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
 
   const [tab, setTab] = useState<"active" | "recurring" | "trash">("active");
+  const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "pending">("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
-  // Inline Notion-style expanded row ID
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
 
-  // Modal for editing expense (opened directly via pencil icon)
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
 
-  // Edit State for expanded row or new item
   const [editDesc, setEditDesc] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [editDueDate, setEditDueDate] = useState("");
@@ -188,7 +223,6 @@ export default function Expenses() {
   const [editReminderTime, setEditReminderTime] = useState("");
   const [isSavingInline, setIsSavingInline] = useState(false);
 
-  // Modal for creating new expense
   const [showNewModal, setShowNewModal] = useState(false);
   const [newDesc, setNewDesc] = useState("");
   const [newAmount, setNewAmount] = useState("");
@@ -198,24 +232,24 @@ export default function Expenses() {
   const [newReminderEnabled, setNewReminderEnabled] = useState(false);
   const [newReminderDate, setNewReminderDate] = useState("");
   const [newReminderTime, setNewReminderTime] = useState("09:00");
+  const [isCreating, setIsCreating] = useState(false);
 
-  // Share report modal
   const [showShareModal, setShowShareModal] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
 
-  // Delete confirmation
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
-  // Toast feedback
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+  const notify = (
+    message: string,
+    type: "success" | "info" | "error" = "success",
+    title = "Despesas"
+  ) => {
+    pushToast({ type, title, message, ttl: 2800 });
   };
 
   useEffect(() => {
-    const anyModal = showEditModal || showNewModal || showShareModal || !!deleteConfirmId || showMonthModal;
+    const anyModal =
+      showEditModal || showNewModal || showShareModal || !!deleteConfirmId || showMonthModal;
     if (!anyModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -230,9 +264,10 @@ export default function Expenses() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showEditModal, showNewModal, showShareModal, deleteConfirmId, showMonthModal]);
 
-  // Auto-align month based on deep-linked expense query
   useEffect(() => {
-    const hashQuery = window.location.hash.includes("?") ? window.location.hash.split("?")[1] : "";
+    const hashQuery = window.location.hash.includes("?")
+      ? window.location.hash.split("?")[1]
+      : "";
     const params = new URLSearchParams(location.search || window.location.search || hashQuery);
     const id = params.get("id");
     if (id) {
@@ -243,11 +278,7 @@ export default function Expenses() {
         .maybeSingle()
         .then(({ data }) => {
           if (data) {
-            if (data.deleted_at) {
-              setTab("trash");
-            } else {
-              setTab("active");
-            }
+            setTab(data.deleted_at ? "trash" : "active");
             if (data.due_date) {
               const parts = data.due_date.split("-");
               if (parts.length >= 2) {
@@ -265,10 +296,7 @@ export default function Expenses() {
     try {
       const { startISO, nextISO } = monthRange(month);
 
-      let q = supabase
-        .from("expenses")
-        .select("*")
-        .order("due_date", { ascending: false });
+      let q = supabase.from("expenses").select("*").order("due_date", { ascending: false });
 
       if (tab === "active") {
         q = q.is("deleted_at", null).gte("due_date", startISO).lt("due_date", nextISO);
@@ -285,22 +313,29 @@ export default function Expenses() {
         data = res.data;
       } catch (err: any) {
         if (isMissingColumnError(err)) {
-          // Se a coluna is_recurring ou outra não existe, faz query sem o filtro de coluna
-          console.warn("[Expenses] Column missing in loadExpenses, applying fallback query:", err.message);
+          console.warn(
+            "[Expenses] Column missing in loadExpenses, applying fallback query:",
+            err.message
+          );
           let fallbackQ = supabase
             .from("expenses")
             .select("*")
             .order("due_date", { ascending: false });
           if (tab === "active") {
-            fallbackQ = fallbackQ.is("deleted_at", null).gte("due_date", startISO).lt("due_date", nextISO);
+            fallbackQ = fallbackQ
+              .is("deleted_at", null)
+              .gte("due_date", startISO)
+              .lt("due_date", nextISO);
           } else if (tab === "trash") {
-            fallbackQ = fallbackQ.not("deleted_at", "is", null).gte("due_date", startISO).lt("due_date", nextISO);
+            fallbackQ = fallbackQ
+              .not("deleted_at", "is", null)
+              .gte("due_date", startISO)
+              .lt("due_date", nextISO);
           } else if (tab === "recurring") {
             fallbackQ = fallbackQ.is("deleted_at", null);
           }
           const fbRes = await fallbackQ;
           if (fbRes.error) {
-            // Último recurso: busca tudo sem filtros restritivos
             const plainRes = await supabase.from("expenses").select("*");
             data = plainRes.data;
           } else {
@@ -327,9 +362,10 @@ export default function Expenses() {
         }
 
         const meta = localMeta[r.id];
-        const isRec = r.is_recurring !== undefined && r.is_recurring !== null 
-          ? !!r.is_recurring 
-          : (meta?.isRecurring ?? false);
+        const isRec =
+          r.is_recurring !== undefined && r.is_recurring !== null
+            ? !!r.is_recurring
+            : meta?.isRecurring ?? false;
 
         return {
           id: r.id,
@@ -361,20 +397,39 @@ export default function Expenses() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [month, tab]);
 
+  const paidItems = useMemo(() => expenses.filter((e) => e.paid), [expenses]);
+  const pendingItems = useMemo(() => expenses.filter((e) => !e.paid), [expenses]);
+  const recurringCount = useMemo(() => expenses.filter((e) => e.isRecurring).length, [expenses]);
+
   const totalPago = useMemo(
-    () => expenses.filter((e) => e.paid).reduce((a, b) => a + (Number(b.amount) || 0), 0),
-    [expenses]
+    () => paidItems.reduce((a, b) => a + (Number(b.amount) || 0), 0),
+    [paidItems]
   );
 
   const totalPendente = useMemo(
-    () => expenses.filter((e) => !e.paid).reduce((a, b) => a + (Number(b.amount) || 0), 0),
-    [expenses]
+    () => pendingItems.reduce((a, b) => a + (Number(b.amount) || 0), 0),
+    [pendingItems]
   );
 
   const totalGeral = useMemo(
     () => expenses.reduce((a, b) => a + (Number(b.amount) || 0), 0),
     [expenses]
   );
+
+  const paidPercent = useMemo(() => {
+    if (totalGeral <= 0) return 0;
+    return Math.round((totalPago / totalGeral) * 100);
+  }, [totalPago, totalGeral]);
+
+  const visibleExpenses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return expenses.filter((item) => {
+      if (statusFilter === "paid" && !item.paid) return false;
+      if (statusFilter === "pending" && item.paid) return false;
+      if (q && !item.description.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [expenses, statusFilter, searchQuery]);
 
   const monthFormatted = useMemo(() => {
     try {
@@ -385,6 +440,20 @@ export default function Expenses() {
       return month;
     }
   }, [month]);
+
+  const openMonthPicker = () => {
+    const [yearStr] = month.split("-");
+    setPickerYear(Number(yearStr) || new Date().getFullYear());
+    setShowMonthModal(true);
+  };
+
+  const handleSelectTodayMonth = () => {
+    const d = new Date();
+    const currentMonthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    setPickerYear(d.getFullYear());
+    setMonth(currentMonthKey);
+    notify("Mês atual selecionado.", "info");
+  };
 
   const handlePrevMonth = () => {
     try {
@@ -412,7 +481,6 @@ export default function Expenses() {
     } catch {}
   };
 
-  // Open dedicated modal to edit expense (triggered by pencil icon)
   const handleOpenEditModal = (ex: ExpenseUI, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setEditingExpenseId(ex.id);
@@ -427,7 +495,6 @@ export default function Expenses() {
     setShowEditModal(true);
   };
 
-  // Open inline Notion-style editor
   const handleToggleExpand = (ex: ExpenseUI) => {
     if (expandedRowId === ex.id) {
       setExpandedRowId(null);
@@ -444,25 +511,28 @@ export default function Expenses() {
     }
   };
 
-  // Quick toggle paid status
   const handleTogglePaid = async (ex: ExpenseUI, e: React.MouseEvent) => {
     e.stopPropagation();
     const nextPaid = !ex.paid;
-    setExpenses((prev) => prev.map((item) => (item.id === ex.id ? { ...item, paid: nextPaid } : item)));
+    setExpenses((prev) =>
+      prev.map((item) => (item.id === ex.id ? { ...item, paid: nextPaid } : item))
+    );
 
     try {
       await supabase.from("expenses").update({ paid: nextPaid }).eq("id", ex.id);
-      showToast(nextPaid ? "Despesa marcada como PAGA!" : "Despesa marcada como PENDENTE!");
+      notify(
+        nextPaid ? "Despesa marcada como paga." : "Despesa marcada como pendente.",
+        nextPaid ? "success" : "info"
+      );
     } catch (err) {
       console.error(err);
       loadExpenses();
     }
   };
 
-  // Save edits (both inline and dedicated modal)
   const handleSaveInline = async (id: string) => {
     if (!editDesc.trim() || !editDueDate) {
-      alert("Por favor, preencha a descrição e o vencimento.");
+      notify("Preencha a descrição e a data de vencimento.", "error");
       return;
     }
 
@@ -486,8 +556,10 @@ export default function Expenses() {
     try {
       let { error } = await supabase.from("expenses").update(payload).eq("id", id);
       if (error && isMissingColumnError(error)) {
-        console.warn("[Expenses] Missing column on update, retrying with fallbackPayload:", error.message);
-        // Fallback without new columns if table not migrated yet
+        console.warn(
+          "[Expenses] Missing column on update, retrying with fallbackPayload:",
+          error.message
+        );
         const { is_recurring, reminder_time, ...fallbackPayload } = payload;
         const res = await supabase.from("expenses").update(fallbackPayload).eq("id", id);
         if (res.error) throw res.error;
@@ -495,16 +567,21 @@ export default function Expenses() {
         throw error;
       }
 
-      // Guardar metadados de recorrência e lembrete localmente como garantia
       saveExpenseLocalMeta(id, {
         isRecurring: editIsRecurring,
-        reminderDate: editReminderDate,
-        reminderTime: editReminderTime,
+        reminderDate: editReminderEnabled ? editReminderDate : "",
+        reminderTime: editReminderEnabled ? editReminderTime : "",
       });
 
-      // Schedule or remove alarm
       if (editReminderEnabled && editReminderTime) {
-        addAlarmsForBudget(id, editDesc.trim(), [editReminderTime], "EXPENSE", undefined, editReminderDate || editDueDate);
+        addAlarmsForBudget(
+          id,
+          editDesc.trim(),
+          [editReminderTime],
+          "EXPENSE",
+          undefined,
+          editReminderDate || editDueDate
+        );
       } else {
         removeAlarmsForBudget(id);
       }
@@ -519,8 +596,8 @@ export default function Expenses() {
                 dueDate: editDueDate,
                 paid: editPaid,
                 isRecurring: editIsRecurring,
-                reminderDate: editReminderDate,
-                reminderTime: editReminderTime,
+                reminderDate: editReminderEnabled ? editReminderDate : "",
+                reminderTime: editReminderEnabled ? editReminderTime : "",
               }
             : item
         )
@@ -529,9 +606,9 @@ export default function Expenses() {
       setExpandedRowId(null);
       setShowEditModal(false);
       setEditingExpenseId(null);
-      showToast("Despesa atualizada com sucesso!");
+      notify("Despesa atualizada com sucesso.");
     } catch (err: any) {
-      alert("Erro ao salvar: " + (err?.message || "Ocorreu um erro."));
+      notify(err?.message || "Erro ao salvar alterações.", "error");
     } finally {
       setIsSavingInline(false);
     }
@@ -539,14 +616,14 @@ export default function Expenses() {
 
   const handleSaveExpense = handleSaveInline;
 
-  // Create new expense
   const handleCreateNew = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDesc.trim() || !newDueDate) {
-      alert("Por favor, preencha a descrição e o vencimento.");
+      notify("Preencha a descrição e a data de vencimento.", "error");
       return;
     }
 
+    setIsCreating(true);
     const numAmount = Number(String(newAmount).replace(",", ".") || 0);
     let reminderStr: string | null = null;
     if (newReminderEnabled && newReminderTime) {
@@ -568,13 +645,15 @@ export default function Expenses() {
     try {
       let createdRow: any = null;
       let { data, error } = await supabase.from("expenses").insert(payload).select().single();
-      
+
       if (error && isMissingColumnError(error)) {
-        console.warn("[Expenses] Missing column on insert, retrying with fallbackPayload:", error.message);
+        console.warn(
+          "[Expenses] Missing column on insert, retrying with fallbackPayload:",
+          error.message
+        );
         const { is_recurring, reminder_time, ...fallbackPayload } = payload;
         const res = await supabase.from("expenses").insert(fallbackPayload).select().single();
         if (res.error) {
-          // Se select() falhar por RLS, tenta insert direto
           const plainRes = await supabase.from("expenses").insert(fallbackPayload);
           if (plainRes.error) throw plainRes.error;
           createdRow = { id: "exp_" + Date.now(), ...fallbackPayload };
@@ -587,29 +666,34 @@ export default function Expenses() {
         createdRow = data;
       }
 
-      const createdId = createdRow?.id || ("exp_" + Date.now());
+      const createdId = createdRow?.id || "exp_" + Date.now();
 
-      // Persistir preferência localmente para não perder status de recorrência/lembrete
       saveExpenseLocalMeta(createdId, {
         isRecurring: newIsRecurring,
-        reminderDate: newReminderDate,
-        reminderTime: newReminderTime,
+        reminderDate: newReminderEnabled ? newReminderDate : "",
+        reminderTime: newReminderEnabled ? newReminderTime : "",
       });
 
       if (createdId && newReminderEnabled && newReminderTime) {
-        addAlarmsForBudget(createdId, newDesc.trim(), [newReminderTime], "EXPENSE", undefined, newReminderDate || newDueDate);
+        addAlarmsForBudget(
+          createdId,
+          newDesc.trim(),
+          [newReminderTime],
+          "EXPENSE",
+          undefined,
+          newReminderDate || newDueDate
+        );
       }
 
-      // Notificação simultânea para Smartphone & Desktop
       try {
         broadcastAppNotification(tenantId, {
-          title: "💸 Nova Despesa Cadastrada",
-          message: `${newDesc.trim()} • R$ ${numAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+          title: "Nova Despesa Cadastrada",
+          message: `${newDesc.trim()} · ${CURRENCY_FORMATTER.format(numAmount)}`,
           type: "expense",
           amount: numAmount,
           url: "/expenses",
         });
-      } catch (e) {}
+      } catch {}
 
       setShowNewModal(false);
       setNewDesc("");
@@ -617,10 +701,12 @@ export default function Expenses() {
       setNewPaid(false);
       setNewIsRecurring(false);
       setNewReminderEnabled(false);
-      showToast("Despesa criada com sucesso!");
+      notify("Despesa cadastrada com sucesso.");
       loadExpenses();
     } catch (err: any) {
-      alert("Erro ao criar: " + (err?.message || "Ocorreu um erro."));
+      notify(err?.message || "Erro ao cadastrar despesa.", "error");
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -639,7 +725,6 @@ export default function Expenses() {
     setShowNewModal(true);
   };
 
-  // Import recurring expenses to the current selected month
   const handleImportRecurring = async () => {
     if (!recurringAccess.allowed) {
       setLockModal({
@@ -659,7 +744,6 @@ export default function Expenses() {
         .eq("is_recurring", true);
 
       if (error && isMissingColumnError(error)) {
-        console.warn("[Expenses] is_recurring missing in schema cache, using local metadata");
         const fallbackRes = await supabase.from("expenses").select("*").is("deleted_at", null);
         const localMeta = getExpenseLocalMeta();
         recurringData = (fallbackRes.data || []).filter((e: any) => localMeta[e.id]?.isRecurring);
@@ -670,16 +754,14 @@ export default function Expenses() {
       }
 
       if (!recurringData || recurringData.length === 0) {
-        alert("Nenhuma despesa marcada como recorrente foi encontrada.");
+        notify("Nenhuma despesa recorrente foi encontrada.", "info");
         return;
       }
 
-      const { startISO } = monthRange(month);
       const [currYear, currMonth] = month.split("-");
 
       let addedCount = 0;
       for (const rec of recurringData) {
-        // Calculate new due date for this month
         let day = "10";
         if (rec.due_date) {
           const parts = rec.due_date.split("-");
@@ -687,9 +769,10 @@ export default function Expenses() {
         }
         const targetDueDate = `${currYear}-${currMonth}-${day.padStart(2, "0")}`;
 
-        // Check if already exists in this month
         const exists = expenses.some(
-          (e) => e.description.toLowerCase() === rec.description.toLowerCase() && e.dueDate === targetDueDate
+          (e) =>
+            e.description.toLowerCase() === rec.description.toLowerCase() &&
+            e.dueDate === targetDueDate
         );
 
         if (!exists) {
@@ -703,12 +786,16 @@ export default function Expenses() {
           };
           if (tenantId) insertPayload.tenant_id = tenantId;
 
-          let insRes = await supabase.from("expenses").insert(insertPayload).select().single();
+          const insRes = await supabase.from("expenses").insert(insertPayload).select().single();
           let newId = insRes.data?.id;
 
           if (insRes.error && isMissingColumnError(insRes.error)) {
             const { is_recurring, reminder_time, ...fallbackPayload } = insertPayload;
-            const plainRes = await supabase.from("expenses").insert(fallbackPayload).select().single();
+            const plainRes = await supabase
+              .from("expenses")
+              .insert(fallbackPayload)
+              .select()
+              .single();
             if (plainRes.error) {
               await supabase.from("expenses").insert(fallbackPayload);
             } else {
@@ -726,45 +813,48 @@ export default function Expenses() {
         }
       }
 
-      showToast(`${addedCount} despesa(s) recorrente(s) importada(s) para ${monthFormatted}!`);
+      if (addedCount > 0) {
+        notify(`${addedCount} despesa(s) recorrente(s) importada(s) para ${monthFormatted}.`);
+      } else {
+        notify(`Todas as despesas recorrentes já estão lançadas em ${monthFormatted}.`, "info");
+      }
       loadExpenses();
     } catch (err: any) {
-      alert("Erro ao importar: " + (err?.message || "Ocorreu um erro"));
+      notify(err?.message || "Erro ao importar despesas recorrentes.", "error");
     } finally {
       setLoading(false);
     }
   };
 
-  // Generate WhatsApp report text
   const generateReportText = () => {
     const lines = [
-      `📊 *RELATÓRIO DE DESPESAS - GM EDIFICAÇÃO*`,
-      `📅 *Mês de Referência:* ${monthFormatted.toUpperCase()}`,
+      `RELATÓRIO DE DESPESAS`,
+      `Mês de Referência: ${monthFormatted.toUpperCase()}`,
       `-----------------------------------------`,
-      `✅ *Total Pago:* ${CURRENCY_FORMATTER.format(totalPago)}`,
-      `⏳ *Total Pendente:* ${CURRENCY_FORMATTER.format(totalPendente)}`,
-      `💰 *Total Geral:* ${CURRENCY_FORMATTER.format(totalGeral)}`,
-      `📌 *Quantidade:* ${expenses.length} despesa(s)`,
+      `Total Pago: ${CURRENCY_FORMATTER.format(totalPago)}`,
+      `Total Pendente: ${CURRENCY_FORMATTER.format(totalPendente)}`,
+      `Total Geral: ${CURRENCY_FORMATTER.format(totalGeral)}`,
+      `Quantidade: ${expenses.length} despesa(s)`,
       `-----------------------------------------`,
-      `*DETALHAMENTO:*`,
+      `DETALHAMENTO:`,
     ];
 
     if (expenses.length === 0) {
-      lines.push(`_Nenhuma despesa registrada neste período._`);
+      lines.push(`Nenhuma despesa registrada neste período.`);
     } else {
       expenses.forEach((e, idx) => {
-        const dateStr = e.dueDate ? e.dueDate.split("-").reverse().join("/") : "Sem data";
-        const statusStr = e.paid ? "✅ PAGO" : "⏳ PENDENTE";
-        lines.push(`${idx + 1}. *${e.description}*`);
-        lines.push(`   📅 Vencimento: ${dateStr}`);
-        lines.push(`   💵 Valor: ${CURRENCY_FORMATTER.format(e.amount)} [${statusStr}]`);
-        if (e.isRecurring) lines.push(`   🔁 Recorrente`);
+        const dateStr = formatDueDateBR(e.dueDate);
+        const statusStr = e.paid ? "PAGO" : "PENDENTE";
+        lines.push(`${idx + 1}. ${e.description}`);
+        lines.push(`   Vencimento: ${dateStr}`);
+        lines.push(`   Valor: ${CURRENCY_FORMATTER.format(e.amount)} [${statusStr}]`);
+        if (e.isRecurring) lines.push(`   Recorrente`);
         lines.push(``);
       });
     }
 
     lines.push(`-----------------------------------------`);
-    lines.push(`Gerado automaticamente pelo Sistema GM Edificação.`);
+    lines.push(`Gerado pelo CardDigital GM.`);
     return lines.join("\n");
   };
 
@@ -772,33 +862,34 @@ export default function Expenses() {
     const text = generateReportText();
     navigator.clipboard.writeText(text);
     setCopiedReport(true);
+    notify("Relatório copiado para a área de transferência.");
     setTimeout(() => setCopiedReport(false), 2500);
   };
 
-  const handleSendWhatsApp = () => {
-    const text = generateReportText();
-    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank");
-  };
+  const whatsappShareHref = useMemo(() => {
+    return `https://wa.me/?text=${encodeURIComponent(generateReportText())}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expenses, monthFormatted, totalPago, totalPendente, totalGeral]);
 
   async function softDeleteExpense(id: string) {
     try {
       await softDeleteApi("expenses", id);
       removeAlarmsForBudget(id);
-      showToast("Despesa movida para a lixeira.");
+      if (expandedRowId === id) setExpandedRowId(null);
+      notify("Despesa movida para a lixeira.", "info");
       await loadExpenses();
     } catch (e: any) {
-      alert(e?.message || "Erro ao excluir.");
+      notify(e?.message || "Erro ao mover para a lixeira.", "error");
     }
   }
 
   async function restoreExpense(id: string) {
     try {
       await restoreApi("expenses", id);
-      showToast("Despesa restaurada.");
+      notify("Despesa restaurada com sucesso.");
       await loadExpenses();
     } catch (e: any) {
-      alert(e?.message || "Erro ao restaurar.");
+      notify(e?.message || "Erro ao restaurar despesa.", "error");
     }
   }
 
@@ -809,10 +900,10 @@ export default function Expenses() {
       if (error) throw error;
       removeAlarmsForBudget(deleteConfirmId);
       setDeleteConfirmId(null);
-      showToast("Despesa excluída definitivamente.");
+      notify("Despesa excluída definitivamente.", "info");
       await loadExpenses();
     } catch (e: any) {
-      alert(e?.message || "Erro ao excluir definitivamente.");
+      notify(e?.message || "Erro ao excluir definitivamente.", "error");
     }
   }
 
@@ -832,1251 +923,1637 @@ export default function Expenses() {
   }
 
   return (
-    <Page
-      title="Despesas"
-      subtitle="Controle mensal de contas, recorrências e pagamentos"
-      actions={
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-center md:justify-end gap-2.5 w-full md:w-auto flex-wrap">
-          <button
-            className="forge-btn forge-btn--primary w-full md:w-auto !h-11 !min-h-[44px] !px-5 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-3"
-            type="button"
-            onClick={openNewExpenseWithCheck}
-          >
-            <Plus size={18} className="stroke-[2.5] gm-btn-plus-black" />
-            <span>Nova Despesa</span>
-          </button>
-
-          <button
-            type="button"
-            className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-1"
-            onClick={handleImportRecurring}
-            title="Importar despesas recorrentes para este mês"
-          >
-            <Repeat size={17} />
-            <span>Importar Recorrentes</span>
-          </button>
-
-          <button
-            type="button"
-            className="forge-btn forge-btn--secondary w-full md:w-auto !h-11 !min-h-[44px] !px-4 !rounded-[12px] text-[13.5px] font-semibold tracking-[-0.01em] inline-flex items-center justify-center gap-2 cursor-pointer md:order-2"
-            onClick={() => setShowShareModal(true)}
-            title="Compartilhar Relatório de Despesas"
-          >
-            <Share2 size={17} />
-            <span>Compartilhar</span>
-          </button>
-        </div>
-      }
-    >
-      {/* Toast Notification */}
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed top-6 right-6 z-[10000] bg-[#131315] border border-[var(--gm-primary,#FE540B)]/50 text-[#f2f2f3] px-5 py-3 rounded-md shadow-2xl flex items-center gap-3 text-sm font-bold font-mono"
-          >
-            <CheckCircle2 size={18} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-            <span>{toastMessage}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* TOP CONTROL CONTAINER */}
-      <SectionDivider label="Filtros e Período" />
-      <div 
-        id="expenses-top-controls"
-        className="w-full relative rounded-[20px] border border-white/[0.08] bg-[#0F0F12] overflow-hidden mb-6 p-5 flex flex-col gap-4 sm:gap-5"
-        style={{ minHeight: "auto", height: "auto" }}
-      >
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 relative z-10">
-          {/* Seletor de Mês */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => {
-                const [yearStr] = month.split("-");
-                setPickerYear(Number(yearStr) || new Date().getFullYear());
-                setShowMonthModal(true);
-              }}
-              className="flex items-center justify-between gap-3 sm:gap-4 bg-[#17171C] hover:bg-[#1D1D24] border border-white/[0.08] hover:border-white/[0.16] px-3.5 py-2 rounded-[12px] w-full sm:w-auto sm:min-w-[250px] min-h-[44px] h-11 transition-colors cursor-pointer group"
-              title="Clique para abrir o seletor de mês e ano"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-[9px] border border-[var(--gm-primary,#FE540B)]/30 bg-[var(--gm-primary,#FE540B)]/14 flex items-center justify-center text-[var(--gm-primary,#FE540B)] shrink-0">
-                  <Calendar size={15} />
-                </div>
-                <div className="flex flex-col items-start text-left select-none leading-tight min-w-0">
-                  <span className="text-[11px] font-medium text-[#9CA3AF] leading-none mb-0.5">
-                    Mês de referência
-                  </span>
-                  <span className="text-[13px] sm:text-[14px] font-semibold text-[#F4F7FA] capitalize leading-none truncate">
+    <Page>
+      <div className="w-full space-y-6 pb-8 sm:pb-12">
+        {/* HERO BANNER DESPESAS — PADRONIZADO COM FINANCEIRO / ORÇAMENTOS / CLIENTES */}
+        <section className="gm-enf-hero gm-page-hero relative overflow-hidden">
+          <TopBannerBackground slotId="hero_expenses" />
+          <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-5 w-full">
+            <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+              <div className="gm-hero-icon-box w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0">
+                <Receipt size={24} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+              </div>
+              <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
+                <h1 className="truncate max-w-full">Despesas</h1>
+                <span className="gm-hero-kicker leading-tight mt-0.5">
+                  Controle Mensal
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2">
+                  <span className="gm-hero-badge-dark inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-extrabold capitalize leading-snug">
                     {monthFormatted}
+                  </span>
+                  <span className="gm-hero-badge-glass inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold tabular-nums leading-snug">
+                    {expenses.length} {expenses.length === 1 ? "lançamento" : "lançamentos"}
                   </span>
                 </div>
               </div>
-              <ChevronDown size={16} className="text-[#9CA3AF] group-hover:text-[var(--gm-primary,#FE540B)] transition-colors shrink-0" />
-            </button>
+            </div>
 
-            {/* Setas de Navegação Anterior / Próximo */}
-            <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                className="flex-1 sm:flex-none sm:w-11 h-11 rounded-[12px] border border-white/[0.08] bg-[#17171C] hover:bg-[#1D1D24] text-[#E2E8F0] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
-                title="Mês anterior"
-              >
-                <ChevronLeft size={18} />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                className="flex-1 sm:flex-none sm:w-11 h-11 rounded-[12px] border border-white/[0.08] bg-[#17171C] hover:bg-[#1D1D24] text-[#E2E8F0] hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
-                title="Próximo mês"
-              >
-                <ChevronRight size={18} />
-              </button>
-
-              {/* Desktop: Botão Hoje */}
-              <div className="hidden sm:block">
+            {/* DESKTOP: Seletor de Mês + Ações Principais integrados ao Banner */}
+            <div className="hidden md:flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 xl:justify-end">
+              <div className="gm-hero-toolbar flex items-center rounded-full p-1 h-11 justify-between sm:justify-start">
                 <button
                   type="button"
-                  onClick={() => {
-                    const d = new Date();
-                    const currentMonthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-                    setMonth(currentMonthKey);
-                    showToast("Mês atual selecionado!");
-                  }}
-                  className="h-11 px-4 rounded-[12px] border border-white/[0.08] bg-[#17171C] hover:bg-[#1D1D24] text-[#E2E8F0] hover:text-white text-[13px] font-semibold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95"
-                  title="Ir para o mês atual"
+                  onClick={handlePrevMonth}
+                  className="w-9 h-9 rounded-full hover:bg-white/15 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                  title="Mês anterior"
+                  aria-label="Mês anterior"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={openMonthPicker}
+                  className="px-3 h-9 rounded-full hover:bg-white/10 transition-colors flex items-center gap-2 font-bold text-[13px] min-w-[162px] justify-center cursor-pointer"
+                  title="Selecionar mês e ano"
+                >
+                  <Calendar size={14} className="shrink-0" />
+                  <span className="capitalize truncate">{monthFormatted}</span>
+                  <ChevronDown size={13} className="opacity-70 shrink-0" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="w-9 h-9 rounded-full hover:bg-white/15 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                  title="Próximo mês"
+                  aria-label="Próximo mês"
+                >
+                  <ChevronRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSelectTodayMonth}
+                  className="gm-hero-today-btn ml-1 px-3.5 h-9 rounded-full text-[12px] font-bold transition-all flex items-center justify-center cursor-pointer shrink-0"
                 >
                   Hoje
                 </button>
               </div>
-            </div>
-          </div>
 
-          {/* Workflow Tabs */}
-          <div className="grid grid-cols-3 sm:flex items-center gap-1.5 p-1 rounded-[12px] border border-white/[0.08] bg-[#17171C] shadow-none w-full sm:w-auto min-h-[44px]">
-            <button
-              type="button"
-              aria-pressed={tab === "active"}
-              data-selected={tab === "active"}
-              className={`h-9 px-3 sm:px-4 rounded-[9px] text-[12.5px] sm:text-[13px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                tab === "active"
-                  ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-none"
-                  : "text-[#9CA3AF] hover:text-[#F4F7FA] hover:bg-white/[0.05]"
-              }`}
-              onClick={() => setTab("active")}
-            >
-              <ListFilter size={16} className={tab === "active" ? "text-white shrink-0" : "text-[var(--gm-primary,#FE540B)] shrink-0"} />
-              <span className="truncate">Todas do Mês</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={tab === "recurring"}
-              data-selected={tab === "recurring"}
-              className={`h-9 px-3 sm:px-4 rounded-[9px] text-[12.5px] sm:text-[13px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                tab === "recurring"
-                  ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-none"
-                  : "text-[#9CA3AF] hover:text-[#F4F7FA] hover:bg-white/[0.05]"
-              }`}
-              onClick={() => setTab("recurring")}
-            >
-              <Repeat size={16} className={tab === "recurring" ? "text-white shrink-0" : "text-[var(--gm-primary,#FE540B)] shrink-0"} />
-              <span className="truncate">Recorrentes</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={tab === "trash"}
-              data-selected={tab === "trash"}
-              className={`h-9 px-3 sm:px-4 rounded-[9px] text-[12.5px] sm:text-[13px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                tab === "trash"
-                  ? "bg-red-600 text-white shadow-none"
-                  : "text-[#9CA3AF] hover:text-red-400 hover:bg-white/[0.05]"
-              }`}
-              onClick={() => setTab("trash")}
-            >
-              <Trash2 size={16} className={tab === "trash" ? "text-white shrink-0" : "shrink-0"} />
-              <span className="truncate">Lixeira</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Status Containers */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between border-t border-white/[0.08] pt-4">
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 items-center">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-[4px] border border-[#26262a] bg-[#0B0B0C] text-emerald-400 font-mono text-xs justify-center sm:justify-start min-h-[38px]">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-              <span className="text-[11px] uppercase tracking-wider text-[#8b8b92] font-semibold">PAGO:</span>
-              <span className="font-bold tabular-nums text-[#f2f2f3]">
-                <AnimatedNumber value={totalPago} currency decimals={2} replayKey={`${tab}-${month}`} />
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 px-3 py-2 rounded-[4px] border border-[#26262a] bg-[#0B0B0C] text-red-400 font-mono text-xs justify-center sm:justify-start min-h-[38px]">
-              <div className="w-2 h-2 rounded-full bg-red-400 shrink-0" />
-              <span className="text-[11px] uppercase tracking-wider text-[#8b8b92] font-semibold">PENDENTE:</span>
-              <span className="font-bold tabular-nums text-[#f2f2f3]">
-                <AnimatedNumber value={totalPendente} currency decimals={2} replayKey={`${tab}-${month}`} />
-              </span>
-            </div>
-
-            <div className="col-span-2 sm:col-span-1 flex items-center gap-2 px-3 py-2 rounded-[4px] border border-[#26262a] bg-[#0B0B0C] text-[#f2f2f3] font-mono text-xs justify-center sm:justify-start min-h-[38px]">
-              <span className="text-[11px] uppercase tracking-wider text-[#8b8b92] font-semibold">TOTAL:</span>
-              <span className="font-bold tabular-nums text-[#f2f2f3]">
-                <AnimatedNumber value={totalGeral} currency decimals={2} replayKey={`${tab}-${month}`} />
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="forge-btn forge-btn--secondary rounded-[6px] h-9 px-4 text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
-            onClick={() => loadExpenses()}
-            title="Recarregar despesas"
-          >
-            <RotateCcw size={14} className="text-[var(--gm-primary,#FE540B)]" />
-            <span>Atualizar</span>
-          </button>
-        </div>
-      </div>
-
-      {/* LISTA DE DESPESAS DIRETA COM EXPANSÃO INLINE ESTILO NOTION */}
-      <SectionDivider label="Despesas Cadastradas" className="mt-8 mb-4" />
-      <div className="gm-bg-glass-card w-full relative rounded-lg border border-[#26262a] bg-[#131315] mb-12 flex flex-col overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[160px_1fr_160px_140px] items-center gap-4 px-6 py-3.5 border-b border-[#26262a] font-mono font-bold uppercase tracking-wider text-[11px] bg-[#0B0B0C] text-[#8b8b92]">
-          <div>Vencimento</div>
-          <div>Descrição da Despesa</div>
-          <div className="text-right">Valor (R$)</div>
-          <div className="text-right pr-2">Ações & Status</div>
-        </div>
-
-        <div className="w-full">
-          {loading ? (
-            <div className="p-16 flex flex-col items-center justify-center gap-3 opacity-70">
-              <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-[var(--gm-primary,#FE540B)]" />
-              <span className="text-sm font-semibold text-[#8b8b92]">Carregando despesas...</span>
-            </div>
-          ) : expenses.length === 0 ? (
-            <div className="p-16 text-center">
-              <div className="text-lg font-bold text-[#F2F2F3] mb-1">Nenhuma despesa encontrada</div>
-              <div className="text-sm text-[#8b8b92]">
-                {tab === "trash"
-                  ? "A lixeira deste mês está vazia."
-                  : tab === "recurring"
-                  ? "Nenhuma despesa recorrente cadastrada."
-                  : `Nenhuma despesa para ${monthFormatted}.`}
-              </div>
-            </div>
-          ) : (
-            <div className="divide-y divide-[#26262a]">
-              {expenses.map((e) => {
-                const isExpanded = expandedRowId === e.id;
-                return (
-                  <div
-                    key={e.id}
-                    className={`transition-colors ${
-                      isExpanded
-                        ? "bg-[#1B1B1E] border-l-[3px] border-[var(--gm-primary,#FE540B)]"
-                        : "hover:bg-[#1B1B1E]/60"
-                    }`}
-                  >
-                    <div
-                      className="p-4 sm:px-6 sm:py-4 flex flex-col sm:grid sm:grid-cols-[160px_1fr_160px_140px] sm:items-center gap-3 cursor-pointer select-none"
-                      onClick={() => handleToggleExpand(e)}
-                    >
-                      <div className="flex items-center justify-between sm:justify-start gap-2">
-                        <div className="text-xs font-mono font-bold tabular-nums text-[#F2F2F3] flex items-center gap-1.5">
-                          <Calendar size={14} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-                          {e.dueDate ? e.dueDate.split("-").reverse().join("/") : "-"}
-                        </div>
-                        {e.paid ? (
-                          <span className="px-2 py-0.5 rounded-[4px] font-mono text-[11px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 tracking-wider">
-                            PAGO
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-[4px] font-mono text-[11px] font-bold uppercase bg-red-500/15 text-red-400 border border-red-500/30 tracking-wider">
-                            PENDENTE
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 min-w-0 flex-wrap sm:flex-nowrap">
-                        <span className="font-bold text-[#F2F2F3] text-sm sm:text-base truncate">
-                          {e.description}
-                        </span>
-                        {e.isRecurring && (
-                          <span className="px-2 py-0.5 rounded-[4px] font-mono text-[11px] font-semibold uppercase bg-[var(--gm-primary,#FE540B)]/15 text-[var(--gm-primary,#FE540B)] border border-[var(--gm-primary,#FE540B)]/30 shrink-0 flex items-center gap-1" title="Despesa Recorrente">
-                            <Repeat size={11} />
-                            Recorrente
-                          </span>
-                        )}
-                        {(e.reminderTime || e.reminderDate) && (
-                          <span className="px-2 py-0.5 rounded-[4px] font-mono text-[11px] font-semibold uppercase bg-yellow-500/15 text-yellow-300 border border-yellow-500/30 shrink-0 flex items-center gap-1" title={`Lembrete: ${e.reminderDate ? e.reminderDate + ' ' : ''}${e.reminderTime}`}>
-                            <Bell size={11} />
-                            {e.reminderTime}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between sm:contents pt-2 sm:pt-0 border-t border-[#26262a] sm:border-0">
-                        <div
-                          className={`text-base sm:text-base font-bold tabular-nums sm:text-right font-mono ${
-                            e.paid ? "text-emerald-400" : "text-red-400"
-                          }`}
-                        >
-                          {CURRENCY_FORMATTER.format(e.amount)}
-                        </div>
-
-                        {/* Botões de Ação Padronizados Forge UI */}
-                        <div className="flex items-center justify-end gap-1.5 shrink-0" onClick={(ev) => ev.stopPropagation()}>
-                          {/* Toggle Pago Rápido */}
-                          <button
-                            type="button"
-                            onClick={(ev) => handleTogglePaid(e, ev)}
-                            data-icon-btn="true"
-                            className={`w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] rounded-[4px] flex items-center justify-center shrink-0 transition-all border cursor-pointer active:scale-95 ${
-                              e.paid
-                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/25 shadow-none"
-                                : "bg-[#1b1b1e] border-[#26262a] text-[#8b8b92] hover:text-[#f2f2f3] hover:border-[#38383f]"
-                            }`}
-                            title={e.paid ? "Marcar como Pendente" : "Marcar como Pago"}
-                          >
-                            <Check size={16} />
-                          </button>
-
-                          {/* Editar Despesa */}
-                          <button
-                            type="button"
-                            onClick={(ev) => handleOpenEditModal(e, ev)}
-                            data-icon-btn="true"
-                            className="w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] rounded-[4px] flex items-center justify-center shrink-0 transition-all border cursor-pointer active:scale-95 bg-[#1b1b1e] border-[#26262a] text-[var(--gm-primary,#FE540B)] hover:bg-[#26262a] hover:border-[#38383f] shadow-none"
-                            title="Editar despesa"
-                          >
-                            <Pencil size={14} />
-                          </button>
-
-                          {/* Excluir / Restaurar */}
-                          {tab === "active" || tab === "recurring" ? (
-                            <button
-                              data-icon-btn="true"
-                              className="w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] rounded-[4px] bg-[#1b1b1e] text-red-400 hover:bg-red-500/20 hover:border-red-500/40 transition-all flex items-center justify-center shrink-0 border border-[#26262a] cursor-pointer active:scale-95"
-                              onClick={() => softDeleteExpense(e.id)}
-                              title="Mover para lixeira"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          ) : (
-                            <>
-                              <button
-                                data-icon-btn="true"
-                                className="w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] rounded-[4px] bg-[#1b1b1e] text-[#f2f2f3] hover:bg-[#26262a] transition-all flex items-center justify-center shrink-0 border border-[#26262a] cursor-pointer active:scale-95"
-                                onClick={() => restoreExpense(e.id)}
-                                title="Restaurar"
-                              >
-                                <RotateCcw size={14} />
-                              </button>
-                              <button
-                                data-icon-btn="true"
-                                className="w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] rounded-[4px] bg-red-600 text-white hover:bg-red-500 transition-all flex items-center justify-center shrink-0 cursor-pointer active:scale-95 shadow-none"
-                                onClick={() => setDeleteConfirmId(e.id)}
-                                title="Excluir definitivo"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* EXPANSÃO NOTION-STYLE INLINE */}
-                    <AnimatePresence>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: "auto" }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.25, ease: "easeInOut" }}
-                          className="overflow-hidden bg-[#0B0B0C] border-t border-b border-orange-500/30 px-6 py-5"
-                        >
-                          <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#26262A] flex-wrap gap-2">
-                            <div className="flex items-center gap-2">
-                              <div className="w-2 h-2 rounded-[2px] bg-orange-400" />
-                              <span className="text-xs font-black uppercase tracking-widest text-orange-400 font-mono">
-                                Propriedades da Despesa
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={(ev) => handleOpenEditModal(e, ev)}
-                                className="h-8 px-3 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] text-white/80 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 border border-[#26262A] cursor-pointer whitespace-nowrap shrink-0"
-                                title="Abrir em modal completo"
-                              >
-                                <Pencil size={12} className="text-orange-400" />
-                                <span>Abrir Modal</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isSavingInline}
-                                onClick={() => handleSaveInline(e.id)}
-                                className="h-8 px-4 rounded-[6px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                                title="Salvar Alterações"
-                              >
-                                {isSavingInline ? (
-                                  <span>Salvando...</span>
-                                ) : (
-                                  <>
-                                    <Save size={13} />
-                                    <span>Salvar Alterações</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {/* Descrição */}
-                            <div className="flex flex-col gap-1.5 md:col-span-2">
-                              <label className="text-[11px] uppercase font-bold tracking-wider text-zinc-400">
-                                Descrição da Despesa
-                              </label>
-                              <input
-                                type="text"
-                                className="bg-[#131315] border border-[#26262A] rounded-[4px] px-3.5 py-2.5 text-sm text-white font-semibold outline-none focus:border-orange-500 transition-colors"
-                                value={editDesc}
-                                onChange={(ev) => setEditDesc(ev.target.value)}
-                                placeholder="Nome da conta, fornecedor..."
-                              />
-                            </div>
-
-                            {/* Valor */}
-                            <div className="flex flex-col gap-1.5">
-                              <label className="text-[11px] uppercase font-bold tracking-wider text-zinc-400">
-                                Valor (R$)
-                              </label>
-                              <input
-                                type="text"
-                                className="bg-[#131315] border border-[#26262A] rounded-[4px] px-3.5 py-2.5 text-sm text-emerald-400 font-mono tabular-nums font-extrabold outline-none focus:border-emerald-500 transition-colors"
-                                value={editAmount}
-                                onChange={(ev) => setEditAmount(ev.target.value)}
-                                placeholder="0,00"
-                              />
-                            </div>
-
-                            {/* Vencimento */}
-                            <div className="flex flex-col gap-1.5">
-                              <label className="text-[11px] uppercase font-bold tracking-wider text-zinc-400">
-                                Data de Vencimento
-                              </label>
-                              <GlassDatePicker
-                                className="w-full bg-[#131315] border border-[#26262A] rounded-[4px] px-3.5 py-2.5 text-sm text-white font-semibold outline-none focus:border-orange-500 transition-colors flex items-center min-h-[42px]"
-                                value={editDueDate}
-                                onChange={setEditDueDate}
-                                title="Vencimento"
-                              />
-                            </div>
-
-                            {/* Lembrete / Alerta por Data e Hora */}
-                            <div className="flex flex-col gap-1.5 md:col-span-2 bg-[#131315] border border-[#26262A] p-3.5 rounded-md">
-                              <div className="flex items-center justify-between">
-                                <label className="text-[11px] uppercase font-bold tracking-wider text-yellow-300 flex items-center gap-1.5">
-                                  <Bell size={13} className="text-yellow-400" />
-                                  Notificação / Lembrete por Data e Hora
-                                </label>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={editReminderEnabled}
-                                    onChange={(ev) => setEditReminderEnabled(ev.target.checked)}
-                                    className="sr-only peer"
-                                  />
-                                  <div className="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-yellow-500"></div>
-                                </label>
-                              </div>
-
-                              {editReminderEnabled && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
-                                  <div>
-                                    <span className="text-[11px] text-zinc-400 block mb-1">Data do Alerta</span>
-                                    <GlassDatePicker
-                                      className="w-full bg-[#0B0B0C] border border-[#26262A] rounded-[4px] px-3 py-1.5 text-xs text-white font-semibold"
-                                      value={editReminderDate}
-                                      onChange={setEditReminderDate}
-                                      title="Data do Alerta"
-                                    />
-                                  </div>
-                                  <div>
-                                    <span className="text-[11px] text-zinc-400 block mb-1">Horário do Alerta</span>
-                                    <GlassTimePicker
-                                      value={editReminderTime}
-                                      onChange={setEditReminderTime}
-                                      className="w-full bg-[#0B0B0C] border border-[#26262A] rounded-[4px] px-3 py-1.5 text-xs text-white font-semibold"
-                                      title="Horário do Alerta"
-                                    />
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Despesa Recorrente & Status Pago */}
-                            <div className="flex flex-col sm:flex-row gap-3 md:col-span-3 pt-2">
-                              {/* Toggle Recorrente */}
-                              <div
-                                onClick={() => setEditIsRecurring(!editIsRecurring)}
-                                className={`flex-1 flex items-center justify-between p-3 rounded-md border cursor-pointer transition-all ${
-                                  editIsRecurring
-                                    ? "bg-orange-500/15 border-orange-500/40 text-orange-300"
-                                    : "bg-[#131315] border-[#26262A] text-zinc-400 hover:text-white hover:border-[#3F3F46]"
-                                }`}
-                              >
-                                <div className="flex items-center gap-2">
-                                  <Repeat size={16} className={editIsRecurring ? "text-orange-400" : "text-zinc-500"} />
-                                  <div className="flex flex-col text-left">
-                                    <span className="text-xs font-bold">Despesa Recorrente</span>
-                                    <span className="text-[11px] opacity-75">Repetir automaticamente todo mês</span>
-                                  </div>
-                                </div>
-                                <input
-                                  type="checkbox"
-                                  checked={editIsRecurring}
-                                  onChange={() => {}}
-                                  className="w-4 h-4 accent-orange-500 cursor-pointer"
-                                />
-                              </div>
-
-                              {/* Toggle Status Pago */}
-                              <div
-                                onClick={() => setEditPaid(!editPaid)}
-                                className={`flex-1 flex items-center justify-between p-3 rounded-md border cursor-pointer transition-all ${
-                                  editPaid
-                                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                                    : "bg-[#131315] border-[#26262A] text-zinc-400 hover:text-white hover:border-[#3F3F46]"
-                                }`}
-                              >
-                                <div className="flex items-center gap-2">
-                                  <Check size={16} className={editPaid ? "text-emerald-400" : "text-zinc-500"} />
-                                  <div className="flex flex-col text-left">
-                                    <span className="text-xs font-bold">Status do Pagamento</span>
-                                    <span className="text-[11px] opacity-75">
-                                      {editPaid ? "Conta quitada (Pago)" : "Aguardando pagamento (Pendente)"}
-                                    </span>
-                                  </div>
-                                </div>
-                                <input
-                                  type="checkbox"
-                                  checked={editPaid}
-                                  onChange={() => {}}
-                                  className="w-4 h-4 accent-emerald-500 cursor-pointer"
-                                />
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Botões de Ação da Linha Expandida */}
-                          <div className="flex items-center justify-end gap-3 mt-5 pt-4 border-t border-[#26262A]">
-                            <button
-                              type="button"
-                              onClick={() => setExpandedRowId(null)}
-                              className="h-9 px-4 rounded-[6px] text-xs font-bold text-zinc-300 hover:text-white bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] transition-all cursor-pointer whitespace-nowrap shrink-0"
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isSavingInline}
-                              onClick={() => handleSaveInline(e.id)}
-                              className="h-9 px-5 rounded-[6px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all flex items-center gap-2 active:scale-95 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                            >
-                              {isSavingInline ? (
-                                <span>Salvando...</span>
-                              ) : (
-                                <>
-                                  <Save size={14} />
-                                  <span>Salvar Alterações</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* MODAL EDITAR DESPESA COM BOTÃO SALVAR ALTERAÇÕES EM DESTAQUE */}
-      <AnimatePresence>
-        {showEditModal && (
-          <div
-            className="fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4 sm:p-6 md:p-8 backdrop-blur-sm overflow-y-auto"
-            onClick={() => setShowEditModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="w-full max-w-2xl lg:max-w-3xl max-h-[92vh] flex flex-col rounded-lg border border-[#26262A] overflow-hidden shadow-2xl relative z-10 p-0 my-auto bg-[#131315] text-white"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Header do Modal (Pinned) */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-[#26262A] bg-[#131315] shrink-0">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-[6px] border border-[color:var(--gm-primary)]/40 bg-[color:var(--gm-primary)]/15 flex items-center justify-center text-[color:var(--gm-primary)]">
-                    <Pencil size={18} className="stroke-[2.5]" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-black text-white leading-tight">
-                      Editar Despesa
-                    </h3>
-                    <p className="text-xs text-zinc-400 font-medium mt-0.5">
-                      Atualize os dados e confirme no botão Salvar Alterações
-                    </p>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleImportRecurring}
+                  className="gm-hero-secondary-btn h-11 px-4 rounded-full text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.97] whitespace-nowrap shrink-0"
+                  title="Importar despesas recorrentes para este mês"
+                >
+                  <Repeat size={15} className="shrink-0" />
+                  <span className="hidden xl:inline">Importar</span>
+                </button>
 
                 <button
                   type="button"
-                  onClick={() => setShowEditModal(false)}
-                  className="w-9 h-9 rounded-[4px] flex items-center justify-center text-zinc-400 hover:text-white bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] transition-colors cursor-pointer shrink-0"
-                  title="Fechar"
+                  onClick={() => setShowShareModal(true)}
+                  className="gm-hero-secondary-btn h-11 px-4 rounded-full text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.97] whitespace-nowrap shrink-0"
+                  title="Compartilhar Relatório de Despesas"
                 >
-                  <X size={18} />
+                  <Share2 size={15} className="shrink-0" />
+                  <span className="hidden 2xl:inline">Compartilhar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openNewExpenseWithCheck}
+                  className="gm-primary-solid-btn h-11 px-5 rounded-full font-bold text-[12.5px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.97]"
+                >
+                  <Plus size={16} strokeWidth={2.5} className="shrink-0" />
+                  <span>Nova Despesa</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </section>
 
-              {/* Formulário com Grade Espaçosa & Pinned Action Bar */}
-              <form
-                onSubmit={(ev) => {
-                  ev.preventDefault();
-                  if (editingExpenseId) handleSaveExpense(editingExpenseId);
-                }}
-                className="flex flex-col flex-1 min-h-0 overflow-hidden"
+        {/* MOBILE: Seletor de Mês + Botões de Ação logo abaixo do Banner */}
+        <div className="flex flex-col gap-2.5 md:hidden">
+          <div className="gm-bg-glass-card flex items-center justify-between gap-1.5 rounded-[16px] bg-[#111216] border border-[var(--color-border-default)] p-1.5">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              title="Mês anterior"
+              aria-label="Mês anterior"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={openMonthPicker}
+              className="px-2 h-9 flex items-center gap-1.5 font-bold text-[13px] text-white min-w-0 justify-center cursor-pointer"
+            >
+              <Calendar size={14} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <span className="capitalize truncate">{monthFormatted}</span>
+              <ChevronDown size={13} className="text-white/55 shrink-0" />
+            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                title="Próximo mês"
+                aria-label="Próximo mês"
               >
-                {/* Scrollable Form Body */}
-                <div className="overflow-y-auto flex-1 p-5 sm:p-6 space-y-5">
-                  {/* Descrição da Despesa */}
-                  <div>
-                    <label className="text-xs uppercase font-bold tracking-wider text-zinc-300 block mb-2">
-                      Descrição da Despesa *
-                    </label>
-                    <input
-                      className="w-full h-11 bg-[#0B0B0C] border border-[#26262A] focus:border-orange-500 rounded-[4px] px-4 text-sm text-white font-semibold outline-none transition-all placeholder:text-zinc-600"
-                      value={editDesc}
-                      onChange={(e) => setEditDesc(e.target.value)}
-                      placeholder="Ex: Conta de Luz, Aluguel, Fornecedor..."
-                      required
-                      autoFocus
+                <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={handleSelectTodayMonth}
+                className="h-9 px-3 rounded-[11px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/35 text-[var(--gm-primary,#FE540B)] text-[11.5px] font-bold flex items-center justify-center cursor-pointer shrink-0"
+              >
+                Hoje
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={handleImportRecurring}
+              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11.5px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              title="Importar despesas recorrentes"
+            >
+              <Repeat size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <span className="leading-none whitespace-nowrap">Recorrentes</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowShareModal(true)}
+              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11.5px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              title="Compartilhar Relatório"
+            >
+              <Share2 size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <span className="leading-none whitespace-nowrap">Relatório</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openNewExpenseWithCheck}
+              className="gm-grid-action-btn gm-fin-mobile-btn gm-fin-mobile-btn--primary h-[52px] rounded-[14px] bg-[var(--gm-primary,#FE540B)] text-white text-[11.5px] font-bold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              title="Cadastrar Nova Despesa"
+            >
+              <Plus size={16} strokeWidth={2.5} className="text-white shrink-0" />
+              <span className="leading-none whitespace-nowrap">Nova</span>
+            </button>
+          </div>
+        </div>
+
+        {/* SEÇÃO 1: RESUMO DO MÊS (KPI CARDS PADRONIZADOS) */}
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]"
+                aria-hidden="true"
+              />
+              <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
+                Resumo do mês
+              </h2>
+            </div>
+            <span className="text-[12px] font-semibold text-white/55 capitalize">
+              {monthFormatted}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* KPI 1: Pago */}
+            <div
+              className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-emerald-500/40`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[12.5px] font-semibold text-white/65 block">
+                    Total pago
+                  </span>
+                  <div className="text-[clamp(1.55rem,2.3vw,1.95rem)] font-extrabold text-emerald-500 dark:text-emerald-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
+                    <AnimatedNumber
+                      value={totalPago}
+                      currency
+                      decimals={2}
+                      replayKey={`${tab}-${month}-paid`}
                     />
                   </div>
-
-                  {/* Valor e Vencimento em 2 Colunas */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-                    <div>
-                      <label className="text-xs uppercase font-bold tracking-wider text-zinc-300 block mb-2">
-                        Valor da Conta (R$) *
-                      </label>
-                      <div className="relative flex items-center">
-                        <span className="absolute left-3.5 text-xs font-bold text-zinc-500 font-mono">
-                          R$
-                        </span>
-                        <input
-                          className="w-full h-11 bg-[#0B0B0C] border border-[#26262A] focus:border-emerald-500 rounded-[4px] pl-10 pr-4 text-base text-emerald-400 font-mono tabular-nums font-extrabold outline-none transition-all placeholder:text-emerald-400/30"
-                          value={editAmount}
-                          onChange={(e) => setEditAmount(e.target.value)}
-                          placeholder="0,00"
-                          inputMode="decimal"
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-xs uppercase font-bold tracking-wider text-zinc-300 block mb-2">
-                        Data de Vencimento *
-                      </label>
-                      <GlassDatePicker
-                        className="w-full h-11 bg-[#0B0B0C] border border-[#26262A] focus:border-orange-500 rounded-[4px] px-4 text-sm text-white font-semibold outline-none transition-all flex items-center"
-                        value={editDueDate}
-                        onChange={setEditDueDate}
-                        title="Vencimento"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Bloco de Lembrete / Notificação */}
-                  <div className="bg-[#0B0B0C] border border-[#26262A] rounded-md p-4 space-y-3.5 transition-all">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-[6px] bg-yellow-500/15 border border-yellow-500/30 flex items-center justify-center text-yellow-400 shrink-0">
-                          <Bell size={16} />
-                        </div>
-                        <div>
-                          <span className="text-xs sm:text-sm font-bold text-white block">
-                            Notificação / Lembrete de Pagamento
-                          </span>
-                          <span className="text-[11px] text-zinc-400 block">
-                            Receba aviso sonoro e visual no horário programado
-                          </span>
-                        </div>
-                      </div>
-
-                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={editReminderEnabled}
-                          onChange={(e) => setEditReminderEnabled(e.target.checked)}
-                          className="sr-only peer"
-                        />
-                        <div className="w-11 h-6 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-yellow-500"></div>
-                      </label>
-                    </div>
-
-                    {editReminderEnabled && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#26262A]">
-                        <div>
-                          <label className="text-[11px] font-bold text-zinc-400 block mb-1.5">
-                            Data do Alerta
-                          </label>
-                          <GlassDatePicker
-                            className="w-full h-10 bg-[#131315] border border-[#26262A] focus:border-yellow-500 rounded-[4px] px-3.5 text-sm text-white font-semibold"
-                            value={editReminderDate}
-                            onChange={setEditReminderDate}
-                            title="Data do Alerta"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="text-[11px] font-bold text-zinc-400 block mb-1.5">
-                            Horário do Alerta
-                          </label>
-                          <GlassTimePicker
-                            value={editReminderTime}
-                            onChange={setEditReminderTime}
-                            className="w-full h-10 bg-[#131315] border border-[#26262A] focus:border-yellow-500 rounded-[4px] px-3.5 text-sm text-white font-semibold"
-                            title="Horário do Alerta"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Recorrência e Status Pago em Cards Interativos */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Despesa Recorrente */}
-                    <div
-                      onClick={() => setEditIsRecurring(!editIsRecurring)}
-                      className={`p-4 rounded-md border cursor-pointer transition-all flex items-center justify-between ${
-                        editIsRecurring
-                          ? "bg-orange-500/15 border-orange-500/40 text-orange-300"
-                          : "bg-[#0B0B0C] border-[#26262A] text-zinc-400 hover:text-white hover:border-[#3F3F46]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Repeat size={18} className={editIsRecurring ? "text-orange-400" : "text-zinc-500"} />
-                        <div>
-                          <span className="text-xs sm:text-sm font-bold block">Despesa Recorrente</span>
-                          <span className="text-[11px] opacity-75 block">
-                            Repete automaticamente todo mês
-                          </span>
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={editIsRecurring}
-                        onChange={() => {}}
-                        className="w-4 h-4 accent-orange-500 cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Status Pago */}
-                    <div
-                      onClick={() => setEditPaid(!editPaid)}
-                      className={`p-4 rounded-md border cursor-pointer transition-all flex items-center justify-between ${
-                        editPaid
-                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                          : "bg-[#0B0B0C] border-[#26262A] text-zinc-400 hover:text-white hover:border-[#3F3F46]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Check size={18} className={editPaid ? "text-emerald-400" : "text-zinc-500"} />
-                        <div>
-                          <span className="text-xs sm:text-sm font-bold block">Status do Pagamento</span>
-                          <span className="text-[11px] opacity-75 block">
-                            {editPaid ? "Conta quitada (Pago)" : "Aguardando pagamento (Pendente)"}
-                          </span>
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={editPaid}
-                        onChange={() => {}}
-                        className="w-4 h-4 accent-emerald-500 cursor-pointer"
-                      />
-                    </div>
-                  </div>
                 </div>
-
-                {/* Ações do Modal Pinned com BOTÃO DE SALVAR ALTERAÇÕES EM DESTAQUE */}
-                <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-[#26262A] bg-[#131315] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowEditModal(false)}
-                    className="forge-btn forge-btn--secondary rounded-[6px] h-10 px-5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingInline}
-                    className="forge-btn forge-btn--primary rounded-[6px] h-10 px-6 text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                  >
-                    {isSavingInline ? (
-                      <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                        <span>Salvando alterações...</span>
-                      </div>
-                    ) : (
-                      <>
-                        <Save size={15} />
-                        <span>Salvar Alterações</span>
-                      </>
-                    )}
-                  </button>
+                <div className="w-11 h-11 rounded-[14px] bg-emerald-500/12 border border-emerald-500/28 text-emerald-500 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={20} />
                 </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
+                <span className="text-white/55 font-medium">
+                  {paidPercent}% quitado no período
+                </span>
+                <span className="font-bold text-emerald-500 dark:text-emerald-400 tabular-nums">
+                  {paidItems.length} {paidItems.length === 1 ? "paga" : "pagas"}
+                </span>
+              </div>
+            </div>
 
-      {/* MODAL CRIAR NOVA DESPESA - PROPORCIONAL, ESPAÇOSO E ORGANIZADO */}
-      <AnimatePresence>
-        {showNewModal && (
-          <div
-            className="fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4 sm:p-6 md:p-8 backdrop-blur-sm overflow-y-auto"
-            onClick={() => setShowNewModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="w-full max-w-2xl lg:max-w-3xl max-h-[92vh] flex flex-col rounded-lg border border-[#26262A] overflow-hidden shadow-2xl relative z-10 p-0 my-auto bg-[#131315] text-white"
-              onClick={(e) => e.stopPropagation()}
+            {/* KPI 2: Pendente */}
+            <div
+              className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-rose-500/40`}
             >
-              {/* Header do Modal (Pinned) */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-[#26262A] bg-[#131315] shrink-0">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-[6px] border border-[color:var(--gm-primary)]/40 bg-[color:var(--gm-primary)]/15 flex items-center justify-center text-[color:var(--gm-primary)]">
-                    <Plus size={20} className="stroke-[2.5]" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-black text-white leading-tight">
-                      Cadastrar Nova Despesa
-                    </h3>
-                    <p className="text-xs text-zinc-400 font-medium mt-0.5">
-                      Preencha os detalhes da conta para acompanhamento financeiro
-                    </p>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[12.5px] font-semibold text-white/65 block">
+                    Total pendente
+                  </span>
+                  <div className="text-[clamp(1.55rem,2.3vw,1.95rem)] font-extrabold text-rose-500 dark:text-rose-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
+                    <AnimatedNumber
+                      value={totalPendente}
+                      currency
+                      decimals={2}
+                      replayKey={`${tab}-${month}-pending`}
+                    />
                   </div>
                 </div>
+                <div className="w-11 h-11 rounded-[14px] bg-rose-500/12 border border-rose-500/28 text-rose-500 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <Clock size={20} />
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
+                <span className="text-white/55 font-medium">Aguardando pagamento</span>
+                <span className="font-bold text-rose-500 dark:text-rose-400 tabular-nums">
+                  {pendingItems.length} {pendingItems.length === 1 ? "pendente" : "pendentes"}
+                </span>
+              </div>
+            </div>
 
+            {/* KPI 3: Total do Mês */}
+            <div
+              className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 border-[var(--gm-primary,#FE540B)]/25 hover:border-[var(--gm-primary,#FE540B)]/50`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[12.5px] font-semibold text-white/70 block">
+                    Total do período
+                  </span>
+                  <div className="text-[clamp(1.55rem,2.3vw,1.95rem)] font-extrabold text-[var(--gm-primary,#FE540B)] mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
+                    <AnimatedNumber
+                      value={totalGeral}
+                      currency
+                      decimals={2}
+                      replayKey={`${tab}-${month}-total`}
+                    />
+                  </div>
+                </div>
+                <div className="w-11 h-11 rounded-[14px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/32 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                  <Receipt size={20} />
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
+                <span className="text-white/55 font-medium">
+                  {recurringCount} {recurringCount === 1 ? "recorrente" : "recorrentes"}
+                </span>
+                <span className="font-bold text-white/90 tabular-nums">
+                  {expenses.length} {expenses.length === 1 ? "conta" : "contas"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SEÇÃO 2: FILTROS E LISTA DE DESPESAS */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]"
+                aria-hidden="true"
+              />
+              <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
+                Despesas cadastradas
+              </h2>
+            </div>
+            <span className="text-[12px] font-semibold text-white/55 tabular-nums">
+              {visibleExpenses.length}{" "}
+              {visibleExpenses.length === 1 ? "exibida" : "exibidas"}
+            </span>
+          </div>
+
+          {/* Barra de Filtros, Busca e Visualizações */}
+          <div className={`${cardBase} p-3.5 sm:p-4 flex flex-col gap-3.5`}>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Abas principais */}
+              <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-full border border-white/[0.08] bg-black/25 w-full lg:w-auto">
                 <button
                   type="button"
-                  onClick={() => setShowNewModal(false)}
-                  className="w-9 h-9 rounded-[4px] flex items-center justify-center text-zinc-400 hover:text-white bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] transition-colors cursor-pointer shrink-0"
-                  title="Fechar"
+                  aria-pressed={tab === "active"}
+                  data-selected={tab === "active"}
+                  onClick={() => {
+                    setTab("active");
+                    setStatusFilter("all");
+                  }}
+                  className={`h-9 px-3 sm:px-4 rounded-full text-[12.5px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    tab === "active"
+                      ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-sm"
+                      : "text-white/65 hover:text-white hover:bg-white/[0.05]"
+                  }`}
                 >
-                  <X size={18} />
+                  <ListFilter size={14} className="shrink-0" />
+                  <span className="truncate">Todas do mês</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tab === "recurring"}
+                  data-selected={tab === "recurring"}
+                  onClick={() => {
+                    setTab("recurring");
+                    setStatusFilter("all");
+                  }}
+                  className={`h-9 px-3 sm:px-4 rounded-full text-[12.5px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    tab === "recurring"
+                      ? "bg-[var(--gm-primary,#FE540B)] text-white shadow-sm"
+                      : "text-white/65 hover:text-white hover:bg-white/[0.05]"
+                  }`}
+                >
+                  <Repeat size={14} className="shrink-0" />
+                  <span className="truncate">Recorrentes</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tab === "trash"}
+                  data-selected={tab === "trash"}
+                  onClick={() => {
+                    setTab("trash");
+                    setStatusFilter("all");
+                  }}
+                  className={`h-9 px-3 sm:px-4 rounded-full text-[12.5px] font-semibold tracking-[-0.01em] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    tab === "trash"
+                      ? "bg-rose-600 text-white shadow-sm"
+                      : "text-white/65 hover:text-rose-400 hover:bg-white/[0.05]"
+                  }`}
+                >
+                  <Trash2 size={14} className="shrink-0" />
+                  <span className="truncate">Lixeira</span>
                 </button>
               </div>
 
-              {/* Formulário com Grade Espaçosa & Pinned Action Bar */}
-              <form onSubmit={handleCreateNew} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                {/* Scrollable Form Body */}
-                <div className="overflow-y-auto flex-1 p-5 sm:p-6 space-y-5">
-                {/* Descrição da Despesa */}
-                <div>
-                  <label className="text-xs uppercase font-bold tracking-wider text-zinc-300 block mb-2">
-                    Descrição da Despesa *
-                  </label>
-                  <input
-                    className="w-full h-11 bg-[#0B0B0C] border border-[#26262A] focus:border-orange-500 rounded-[4px] px-4 text-sm text-white font-semibold outline-none transition-all placeholder:text-zinc-600"
-                    value={newDesc}
-                    onChange={(e) => setNewDesc(e.target.value)}
-                    placeholder="Ex: Conta de Luz, Internet Fibra, Fornecedor de Alvenaria..."
-                    autoFocus
+              {/* Busca + Filtro rápido de Status + Atualizar */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 lg:justify-end">
+                {/* Input de Busca */}
+                <div className="relative flex-1 sm:max-w-[260px]">
+                  <Search
+                    size={15}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/45 pointer-events-none"
                   />
-                </div>
-
-                {/* Valor e Vencimento em 2 Colunas */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-                  <div>
-                    <label className="text-xs uppercase font-bold tracking-wider text-zinc-300 block mb-2">
-                      Valor da Conta (R$) *
-                    </label>
-                    <div className="relative flex items-center">
-                      <span className="absolute left-3.5 text-xs font-bold text-zinc-500 font-mono">
-                        R$
-                      </span>
-                      <input
-                        className="w-full h-11 bg-[#0B0B0C] border border-[#26262A] focus:border-emerald-500 rounded-[4px] pl-10 pr-4 text-base text-emerald-400 font-mono tabular-nums font-extrabold outline-none transition-all placeholder:text-emerald-400/30"
-                        value={newAmount}
-                        onChange={(e) => setNewAmount(e.target.value)}
-                        placeholder="0,00"
-                        inputMode="decimal"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs uppercase font-bold tracking-wider text-zinc-300 block mb-2">
-                      Data de Vencimento *
-                    </label>
-                    <GlassDatePicker
-                      className="w-full h-11 bg-[#0B0B0C] border border-[#26262A] focus:border-orange-500 rounded-[4px] px-4 text-sm text-white font-semibold outline-none transition-all flex items-center"
-                      value={newDueDate}
-                      onChange={setNewDueDate}
-                      title="Vencimento"
-                    />
-                  </div>
-                </div>
-
-                {/* Bloco de Lembrete / Notificação */}
-                <div className="bg-[#0B0B0C] border border-[#26262A] rounded-md p-4 space-y-3.5 transition-all">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-[6px] bg-yellow-500/15 border border-yellow-500/30 flex items-center justify-center text-yellow-400 shrink-0">
-                        <Bell size={16} />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-xs sm:text-sm font-bold text-white">
-                          Ativar Lembrete / Alerta Programado
-                        </span>
-                        <span className="text-[11px] text-zinc-400">
-                          Receba aviso no sistema e smartphone antes do vencimento
-                        </span>
-                      </div>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={newReminderEnabled}
-                        onChange={(e) => setNewReminderEnabled(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-11 h-6 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-yellow-500"></div>
-                    </label>
-                  </div>
-
-                  {newReminderEnabled && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#26262A]">
-                      <div>
-                        <span className="text-[11px] font-bold text-zinc-400 block mb-1.5">
-                          Data do Alerta
-                        </span>
-                        <GlassDatePicker
-                          className="w-full h-10 bg-[#131315] border border-[#26262A] rounded-[4px] px-3.5 text-sm text-white font-semibold"
-                          value={newReminderDate}
-                          onChange={setNewReminderDate}
-                          title="Data do Alerta"
-                        />
-                      </div>
-                      <div>
-                        <span className="text-[11px] font-bold text-zinc-400 block mb-1.5">
-                          Horário do Alerta
-                        </span>
-                        <GlassTimePicker
-                          value={newReminderTime}
-                          onChange={setNewReminderTime}
-                          className="w-full h-10 bg-[#131315] border border-[#26262A] rounded-[4px] px-3.5 text-sm text-white font-semibold"
-                          title="Horário do Alerta"
-                        />
-                      </div>
-                    </div>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(ev) => setSearchQuery(ev.target.value)}
+                    placeholder="Buscar despesa..."
+                    className="w-full h-10 rounded-full bg-black/25 border border-white/[0.09] focus:border-[var(--gm-primary,#FE540B)] pl-9 pr-8 text-[13px] text-white font-medium outline-none transition-colors placeholder:text-white/40"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 text-white/75 flex items-center justify-center cursor-pointer"
+                      aria-label="Limpar busca"
+                    >
+                      <X size={11} />
+                    </button>
                   )}
                 </div>
 
-                {/* Opções: Recorrente Mensal e Já Pago */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div
-                    onClick={() => setNewIsRecurring(!newIsRecurring)}
-                    className={`flex items-center justify-between p-4 rounded-md border cursor-pointer transition-all select-none ${
-                      newIsRecurring
-                        ? "bg-orange-500/15 border-orange-500/40 text-orange-300"
-                        : "bg-[#0B0B0C] border-[#26262A] text-zinc-400 hover:text-white hover:border-[#3F3F46]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-[6px] flex items-center justify-center ${newIsRecurring ? 'bg-orange-500/20 text-orange-400' : 'bg-[#1B1B1E] text-zinc-500'}`}>
-                        <Repeat size={16} />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-xs sm:text-sm font-bold">Despesa Recorrente</span>
-                        <span className="text-[11px] opacity-75">Lança automaticamente todo mês</span>
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={newIsRecurring}
-                      onChange={() => {}}
-                      className="w-4 h-4 accent-orange-500 cursor-pointer pointer-events-none"
-                    />
+                {/* Filtro rápido de status (Todas / Pagas / Pendentes) */}
+                {tab !== "trash" && (
+                  <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-full border border-white/[0.08] bg-black/25 shrink-0">
+                    {(
+                      [
+                        { id: "all", label: "Todas" },
+                        { id: "paid", label: "Pagas" },
+                        { id: "pending", label: "Pendentes" },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setStatusFilter(st.id)}
+                        className={`h-8 px-3 rounded-full text-[12px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                          statusFilter === st.id
+                            ? st.id === "paid"
+                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/35"
+                              : st.id === "pending"
+                              ? "bg-rose-500/20 text-rose-400 border border-rose-500/35"
+                              : "bg-white/12 text-white"
+                            : "text-white/55 hover:text-white"
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
                   </div>
+                )}
 
-                  <div
-                    onClick={() => setNewPaid(!newPaid)}
-                    className={`flex items-center justify-between p-4 rounded-md border cursor-pointer transition-all select-none ${
-                      newPaid
-                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                        : "bg-[#0B0B0C] border-[#26262A] text-zinc-400 hover:text-white hover:border-[#3F3F46]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-[6px] flex items-center justify-center ${newPaid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-[#1B1B1E] text-zinc-500'}`}>
-                        <Check size={16} />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-xs sm:text-sm font-bold">Status do Pagamento</span>
-                        <span className="text-[11px] opacity-75">
-                          {newPaid ? "Conta quitada (Pago)" : "Aguardando pagamento"}
-                        </span>
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={newPaid}
-                      onChange={() => {}}
-                      className="w-4 h-4 accent-emerald-500 cursor-pointer pointer-events-none"
-                    />
-                  </div>
-                  </div>
-                </div>
-
-                {/* Ações do Modal Pinned */}
-                <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-[#26262A] bg-[#131315] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewModal(false)}
-                    className="forge-btn forge-btn--secondary rounded-[6px] h-10 px-5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="forge-btn forge-btn--primary rounded-[6px] h-10 px-6 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Plus size={15} />
-                    <span>Cadastrar Despesa</span>
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* MODAL COMPARTILHAR RELATÓRIO DE DESPESAS */}
-      <AnimatePresence>
-        {showShareModal && (
-          <div
-            className="fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4 sm:p-6 md:p-8 backdrop-blur-sm overflow-y-auto"
-            onClick={() => setShowShareModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="w-full max-w-2xl rounded-lg border border-[#26262A] overflow-hidden shadow-2xl relative z-10 p-0 my-auto bg-[#131315] text-white"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between px-6 py-4 border-b border-[#26262A] bg-[#131315]">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-[6px] border border-emerald-500/40 bg-emerald-500/15 flex items-center justify-center text-emerald-400">
-                    <Share2 size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-black text-white">Relatório Mensal de Despesas</h3>
-                    <p className="text-xs text-zinc-400 font-medium mt-0.5">
-                      Copie o resumo formatado ou envie diretamente para o WhatsApp
-                    </p>
-                  </div>
-                </div>
                 <button
                   type="button"
-                  onClick={() => setShowShareModal(false)}
-                  className="w-9 h-9 rounded-[4px] flex items-center justify-center text-zinc-400 hover:text-white bg-[#1B1B1E] hover:bg-[#26262A] border border-[#26262A] transition-colors cursor-pointer shrink-0"
-                  title="Fechar"
+                  onClick={() => loadExpenses()}
+                  disabled={loading}
+                  className="h-10 px-4 rounded-full border border-white/[0.10] bg-white/[0.04] hover:bg-white/[0.09] text-white/90 text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.97]"
+                  title="Atualizar lista de despesas"
                 >
-                  <X size={18} />
+                  <RotateCcw
+                    size={14}
+                    className={`text-[var(--gm-primary,#FE540B)] shrink-0 ${
+                      loading ? "animate-spin" : ""
+                    }`}
+                  />
+                  <span>Atualizar</span>
                 </button>
               </div>
-
-              <div className="p-6 space-y-5">
-                <div className="bg-[#0B0B0C] border border-[#26262A] rounded-md p-5 text-xs sm:text-sm font-mono text-zinc-200 whitespace-pre-wrap max-h-[340px] overflow-y-auto leading-relaxed">
-                  {generateReportText()}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyReport}
-                    className="forge-btn forge-btn--secondary rounded-[6px] h-10 px-5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    {copiedReport ? (
-                      <>
-                        <CheckCircle2 size={16} className="text-emerald-400" />
-                        <span className="text-emerald-400 font-bold">Copiado!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={15} />
-                        <span>Copiar Relatório</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleSendWhatsApp}
-                    className="forge-btn forge-btn--primary rounded-[6px] h-10 px-5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <MessageSquare size={15} />
-                    <span>Enviar para WhatsApp</span>
-                  </button>
-                </div>
-              </div>
-            </motion.div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
 
-      {/* CONFIRMAÇÃO DE EXCLUSÃO DEFINITIVA */}
-      <AnimatePresence>
-        {deleteConfirmId && (
-          <div
-            className="fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4 backdrop-blur-sm"
-            onClick={() => setDeleteConfirmId(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm rounded-lg overflow-hidden border border-[#26262A] bg-[#131315] text-[#f2f2f3] shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="p-6 text-center">
-                <div className="w-12 h-12 bg-red-500/10 rounded-md flex items-center justify-center mx-auto mb-4 border border-red-500/20">
-                  <Trash2 size={22} className="text-red-500" />
+          {/* Container Principal da Lista de Despesas */}
+          <div className={cardBase}>
+            {/* Cabeçalho da Tabela (Desktop) */}
+            <div className="hidden md:grid grid-cols-[128px_118px_minmax(0,1fr)_148px_140px] items-center gap-4 px-6 py-3.5 border-b border-white/[0.08] bg-white/[0.02] text-[12px] font-semibold text-white/55">
+              <div>Vencimento</div>
+              <div>Status</div>
+              <div>Descrição</div>
+              <div className="text-right">Valor</div>
+              <div className="text-right pr-1">Ações</div>
+            </div>
+
+            <div className="w-full">
+              {loading ? (
+                <div className="p-6 space-y-3">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-14 rounded-[16px] bg-white/[0.04] animate-pulse border border-white/[0.05]"
+                    />
+                  ))}
                 </div>
-                <h3 className="text-lg font-extrabold text-white mb-2">Excluir Definitivamente?</h3>
-                <p className="text-[#8b8b92] text-xs mb-5 leading-relaxed font-mono">
-                  Esta ação não pode ser desfeita. A despesa será removida permanentemente do sistema.
-                </p>
-                <div className="flex gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirmId(null)}
-                    className="forge-btn forge-btn--secondary rounded-[6px] flex-1 h-10 text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <X size={14} />
-                    <span>Cancelar</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={hardDelete}
-                    className="forge-btn bg-red-600 hover:bg-red-500 text-white border border-red-600 rounded-[6px] flex-1 h-10 text-xs font-bold cursor-pointer shadow-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Trash2 size={14} />
-                    <span>Excluir</span>
-                  </button>
+              ) : visibleExpenses.length === 0 ? (
+                <div className="px-6 py-14 text-center flex flex-col items-center justify-center gap-3">
+                  <div className="w-12 h-12 rounded-[16px] bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white/45">
+                    <Receipt size={22} />
+                  </div>
+                  <div className="space-y-1 max-w-sm">
+                    <div className="text-[16px] font-bold text-white">
+                      {searchQuery || statusFilter !== "all"
+                        ? "Nenhuma despesa com esse filtro"
+                        : "Nenhuma despesa encontrada"}
+                    </div>
+                    <p className="text-[13px] text-white/55">
+                      {searchQuery || statusFilter !== "all"
+                        ? "Tente limpar a busca ou alterar o filtro de status."
+                        : tab === "trash"
+                        ? "A lixeira deste período está vazia."
+                        : tab === "recurring"
+                        ? "Nenhuma conta marcada como recorrente ainda."
+                        : `Nenhum lançamento registrado em ${monthFormatted}.`}
+                    </p>
+                  </div>
+                  {searchQuery || statusFilter !== "all" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setStatusFilter("all");
+                      }}
+                      className="mt-1 h-10 px-5 rounded-full border border-white/[0.12] bg-white/[0.05] hover:bg-white/[0.10] text-[13px] font-semibold text-white transition-all cursor-pointer"
+                    >
+                      Limpar filtros
+                    </button>
+                  ) : tab !== "trash" ? (
+                    <button
+                      type="button"
+                      onClick={openNewExpenseWithCheck}
+                      className="mt-1 gm-primary-solid-btn h-10 px-5 rounded-full text-[13px] font-bold inline-flex items-center gap-2 transition-all cursor-pointer active:scale-[0.97]"
+                    >
+                      <Plus size={15} strokeWidth={2.5} />
+                      <span>Cadastrar primeira despesa</span>
+                    </button>
+                  ) : null}
                 </div>
-              </div>
-            </motion.div>
+              ) : (
+                <div className="divide-y divide-white/[0.07]">
+                  {visibleExpenses.map((e) => {
+                    const isExpanded = expandedRowId === e.id;
+                    const formattedDate = formatDueDateBR(e.dueDate);
+                    return (
+                      <div
+                        key={e.id}
+                        className={`transition-colors ${
+                          isExpanded ? "bg-white/[0.045]" : "hover:bg-white/[0.025]"
+                        }`}
+                      >
+                        {/* LINHA PRINCIPAL (DESKTOP GRID + MOBILE CARD) */}
+                        <div
+                          className="px-4 py-4 sm:px-6 sm:py-4 flex flex-col md:grid md:grid-cols-[128px_118px_minmax(0,1fr)_148px_140px] md:items-center gap-3 md:gap-4 cursor-pointer select-none"
+                          onClick={() => handleToggleExpand(e)}
+                        >
+                          {/* Col 1: Data + (Mobile Status & Valor) */}
+                          <div className="flex items-center justify-between md:justify-start gap-2">
+                            <div className="flex items-center gap-2 text-[13px] font-semibold tabular-nums text-white/85 whitespace-nowrap">
+                              <Calendar
+                                size={14}
+                                className="text-[var(--gm-primary,#FE540B)] shrink-0"
+                              />
+                              <span>{formattedDate}</span>
+                            </div>
+
+                            {/* Status no Mobile */}
+                            <span
+                              className={`md:hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 border ${
+                                e.paid
+                                  ? "bg-emerald-500/12 text-emerald-400 border-emerald-500/30"
+                                  : "bg-rose-500/12 text-rose-400 border-rose-500/30"
+                              }`}
+                            >
+                              {e.paid ? (
+                                <CheckCircle2 size={12} className="shrink-0" />
+                              ) : (
+                                <Clock size={12} className="shrink-0" />
+                              )}
+                              <span>{e.paid ? "Pago" : "Pendente"}</span>
+                            </span>
+                          </div>
+
+                          {/* Col 2: Status no Desktop (coluna dedicada — nunca quebra palavra) */}
+                          <div className="hidden md:flex items-center">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 border ${
+                                e.paid
+                                  ? "bg-emerald-500/12 text-emerald-400 border-emerald-500/30"
+                                  : "bg-rose-500/12 text-rose-400 border-rose-500/30"
+                              }`}
+                            >
+                              {e.paid ? (
+                                <CheckCircle2 size={12} className="shrink-0" />
+                              ) : (
+                                <Clock size={12} className="shrink-0" />
+                              )}
+                              <span>{e.paid ? "Pago" : "Pendente"}</span>
+                            </span>
+                          </div>
+
+                          {/* Col 3: Descrição + Metadados Limpos (sem caixas/pílulas empilhadas) */}
+                          <div className="min-w-0 flex flex-col gap-0.5">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-bold text-white text-[14.5px] sm:text-[15px] leading-snug truncate">
+                                {e.description}
+                              </span>
+                            </div>
+                            {(e.isRecurring || e.reminderTime || e.reminderDate) && (
+                              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[12px] text-white/55 font-medium">
+                                {e.isRecurring && (
+                                  <span className="inline-flex items-center gap-1 text-[var(--gm-primary,#FE540B)]/90">
+                                    <Repeat size={11.5} className="shrink-0" />
+                                    <span>Recorrente</span>
+                                  </span>
+                                )}
+                                {e.isRecurring && (e.reminderTime || e.reminderDate) && (
+                                  <span aria-hidden="true" className="text-white/30">
+                                    ·
+                                  </span>
+                                )}
+                                {(e.reminderTime || e.reminderDate) && (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-amber-400/90 tabular-nums"
+                                    title={`Lembrete: ${
+                                      e.reminderDate ? formatDueDateBR(e.reminderDate) + " " : ""
+                                    }${e.reminderTime || ""}`}
+                                  >
+                                    <Bell size={11.5} className="shrink-0" />
+                                    <span>Alerta {e.reminderTime || formatDueDateBR(e.reminderDate)}</span>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Col 4 + 5: Valor & Botões de Ação */}
+                          <div className="flex items-center justify-between md:contents pt-3 md:pt-0 border-t border-white/[0.06] md:border-0">
+                            <div
+                              className={`text-[16px] sm:text-[15.5px] font-extrabold tabular-nums md:text-right whitespace-nowrap ${
+                                e.paid
+                                  ? "text-emerald-500 dark:text-emerald-400"
+                                  : "text-rose-500 dark:text-rose-400"
+                              }`}
+                            >
+                              {CURRENCY_FORMATTER.format(e.amount)}
+                            </div>
+
+                            <div
+                              className="flex items-center justify-end gap-2 shrink-0"
+                              onClick={(ev) => ev.stopPropagation()}
+                            >
+                              {tab !== "trash" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(ev) => handleTogglePaid(e, ev)}
+                                    data-icon-btn="true"
+                                    className={listBtnClass(e.paid ? "green" : "neutral")}
+                                    title={e.paid ? "Marcar como pendente" : "Marcar como pago"}
+                                    aria-label={e.paid ? "Marcar como pendente" : "Marcar como pago"}
+                                  >
+                                    <Check size={16} strokeWidth={2.4} />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={(ev) => handleOpenEditModal(e, ev)}
+                                    data-icon-btn="true"
+                                    className={listBtnClass("orange")}
+                                    title="Editar despesa"
+                                    aria-label="Editar despesa"
+                                  >
+                                    <Pencil size={15} />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    data-icon-btn="true"
+                                    className={listBtnClass("red")}
+                                    onClick={() => softDeleteExpense(e.id)}
+                                    title="Mover para lixeira"
+                                    aria-label="Mover para lixeira"
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </>
+                              )}
+
+                              {tab === "trash" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    data-icon-btn="true"
+                                    className={listBtnClass("green")}
+                                    onClick={() => restoreExpense(e.id)}
+                                    title="Restaurar despesa"
+                                    aria-label="Restaurar despesa"
+                                  >
+                                    <RotateCcw size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-icon-btn="true"
+                                    className="w-10 h-10 rounded-[12px] bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95"
+                                    onClick={() => setDeleteConfirmId(e.id)}
+                                    title="Excluir definitivamente"
+                                    aria-label="Excluir definitivamente"
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* EXPANSÃO INLINE PREMIUM (SEM BORDA GROSSA LATERAL) */}
+                        <AnimatePresence>
+                          {isExpanded && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: "auto" }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.2, ease: "easeOut" }}
+                              className="overflow-hidden border-t border-white/[0.08] bg-black/25 px-4 sm:px-6 py-5"
+                            >
+                              <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/[0.07] flex-wrap gap-2">
+                                <div className="flex items-center gap-2.5">
+                                  <span
+                                    className="w-1 h-4 rounded-full bg-[var(--gm-primary,#FE540B)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="text-[13px] font-bold text-white">
+                                    Edição rápida
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={(ev) => handleOpenEditModal(e, ev)}
+                                  className="h-9 px-3.5 rounded-full bg-white/[0.05] hover:bg-white/[0.10] text-white/85 hover:text-white text-[12px] font-semibold transition-all inline-flex items-center gap-1.5 border border-white/[0.09] cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  <ExternalLink size={13} className="text-[var(--gm-primary,#FE540B)]" />
+                                  <span>Abrir modal completo</span>
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="flex flex-col gap-1.5 md:col-span-2">
+                                  <label className="text-[12px] font-semibold text-white/70">
+                                    Descrição da despesa
+                                  </label>
+                                  <input
+                                    type="text"
+                                    className={fieldInputClass}
+                                    value={editDesc}
+                                    onChange={(ev) => setEditDesc(ev.target.value)}
+                                    placeholder="Nome da conta, serviço ou fornecedor"
+                                  />
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                  <label className="text-[12px] font-semibold text-white/70">
+                                    Valor (R$)
+                                  </label>
+                                  <div className="relative flex items-center">
+                                    <span className="absolute left-3.5 text-[12.5px] font-bold text-white/45">
+                                      R$
+                                    </span>
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      className={`${fieldInputClass} pl-10 text-emerald-400 font-extrabold tabular-nums focus:border-emerald-500`}
+                                      value={editAmount}
+                                      onChange={(ev) => setEditAmount(ev.target.value)}
+                                      placeholder="0,00"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                  <label className="text-[12px] font-semibold text-white/70">
+                                    Data de vencimento
+                                  </label>
+                                  <GlassDatePicker
+                                    className="w-full h-11 rounded-[14px] bg-[#0E0F14] border border-white/[0.10] focus:border-[var(--gm-primary,#FE540B)] px-4 text-[13.5px] text-white font-semibold outline-none transition-colors flex items-center"
+                                    value={editDueDate}
+                                    onChange={setEditDueDate}
+                                    title="Vencimento"
+                                  />
+                                </div>
+
+                                <div className="md:col-span-2 rounded-[16px] bg-white/[0.03] border border-white/[0.08] p-3.5 flex flex-col gap-3">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div className="w-8 h-8 rounded-[10px] bg-amber-500/14 border border-amber-500/28 text-amber-400 flex items-center justify-center shrink-0">
+                                        <Bell size={15} />
+                                      </div>
+                                      <span className="text-[13px] font-semibold text-white truncate">
+                                        Lembrete programado
+                                      </span>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={editReminderEnabled}
+                                        onChange={(ev) =>
+                                          setEditReminderEnabled(ev.target.checked)
+                                        }
+                                        className="sr-only peer"
+                                      />
+                                      <div className="w-11 h-6 bg-white/15 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500" />
+                                    </label>
+                                  </div>
+
+                                  {editReminderEnabled && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/[0.07]">
+                                      <div>
+                                        <span className="text-[11.5px] font-medium text-white/55 block mb-1">
+                                          Data do alerta
+                                        </span>
+                                        <GlassDatePicker
+                                          className="w-full h-10 rounded-[12px] bg-[#0E0F14] border border-white/[0.10] px-3.5 text-[13px] text-white font-semibold"
+                                          value={editReminderDate}
+                                          onChange={setEditReminderDate}
+                                          title="Data do alerta"
+                                        />
+                                      </div>
+                                      <div>
+                                        <span className="text-[11.5px] font-medium text-white/55 block mb-1">
+                                          Horário do alerta
+                                        </span>
+                                        <GlassTimePicker
+                                          value={editReminderTime}
+                                          onChange={setEditReminderTime}
+                                          className="w-full h-10 rounded-[12px] bg-[#0E0F14] border border-white/[0.10] px-3.5 text-[13px] text-white font-semibold"
+                                          title="Horário do alerta"
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Opções Recorrente + Pago */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:col-span-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditIsRecurring(!editIsRecurring)}
+                                    className={`flex items-center justify-between p-3.5 rounded-[16px] border cursor-pointer transition-all text-left ${
+                                      editIsRecurring
+                                        ? "bg-[var(--gm-primary,#FE540B)]/12 border-[var(--gm-primary,#FE540B)]/40 text-white"
+                                        : "bg-white/[0.03] border-white/[0.08] text-white/70 hover:border-white/[0.16]"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                      <div
+                                        className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+                                          editIsRecurring
+                                            ? "bg-[var(--gm-primary,#FE540B)]/20 text-[var(--gm-primary,#FE540B)]"
+                                            : "bg-white/[0.06] text-white/50"
+                                        }`}
+                                      >
+                                        <Repeat size={16} />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <span className="text-[13px] font-bold block truncate">
+                                          Despesa recorrente
+                                        </span>
+                                        <span className="text-[11.5px] text-white/55 block truncate">
+                                          Repetir automaticamente todo mês
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <span
+                                      className={`w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                                        editIsRecurring
+                                          ? "bg-[var(--gm-primary,#FE540B)] justify-end"
+                                          : "bg-white/15 justify-start"
+                                      }`}
+                                    >
+                                      <span className="w-4.5 h-4.5 rounded-full bg-white shadow-sm" />
+                                    </span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditPaid(!editPaid)}
+                                    className={`flex items-center justify-between p-3.5 rounded-[16px] border cursor-pointer transition-all text-left ${
+                                      editPaid
+                                        ? "bg-emerald-500/12 border-emerald-500/40 text-white"
+                                        : "bg-white/[0.03] border-white/[0.08] text-white/70 hover:border-white/[0.16]"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                      <div
+                                        className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+                                          editPaid
+                                            ? "bg-emerald-500/20 text-emerald-400"
+                                            : "bg-white/[0.06] text-white/50"
+                                        }`}
+                                      >
+                                        <Check size={16} strokeWidth={2.4} />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <span className="text-[13px] font-bold block truncate">
+                                          Status do pagamento
+                                        </span>
+                                        <span className="text-[11.5px] text-white/55 block truncate">
+                                          {editPaid ? "Conta quitada" : "Aguardando pagamento"}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <span
+                                      className={`w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                                        editPaid
+                                          ? "bg-emerald-500 justify-end"
+                                          : "bg-white/15 justify-start"
+                                      }`}
+                                    >
+                                      <span className="w-4.5 h-4.5 rounded-full bg-white shadow-sm" />
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2.5 mt-5 pt-4 border-t border-white/[0.07]">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedRowId(null)}
+                                  className="h-10 px-5 rounded-full text-[12.5px] font-semibold text-white/75 hover:text-white bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.10] transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingInline}
+                                  onClick={() => handleSaveInline(e.id)}
+                                  className="gm-primary-solid-btn h-10 px-5 rounded-full text-[12.5px] font-bold transition-all inline-flex items-center gap-2 active:scale-[0.97] cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                                >
+                                  <Save size={14} />
+                                  <span>
+                                    {isSavingInline ? "Salvando..." : "Salvar alterações"}
+                                  </span>
+                                </button>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </section>
+      </div>
 
-      {/* MODAL SELETOR DE MÊS DE REFERÊNCIA - RENDERIZADO VIA PORTAL E 100% CENTRALIZADO NO SMARTPHONE E DESKTOP */}
+      {/* MODAL EDITAR DESPESA — PADRONIZADO GM-MODAL */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {showEditModal && (
+              <div
+                className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+                onClick={() => setShowEditModal(false)}
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.96, opacity: 0, y: 12 }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
+                  className="gm-modal w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-[24px] border border-white/[0.10] bg-[#131419] text-white overflow-hidden shadow-2xl my-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between px-6 py-5 border-b border-white/[0.08] bg-[#111216] shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                        <Pencil size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-[18px] font-extrabold text-white tracking-[-0.02em] truncate">
+                          Editar despesa
+                        </h3>
+                        <p className="text-[12px] text-white/55 mt-0.5 truncate">
+                          Atualize valor, vencimento, recorrência ou alerta
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowEditModal(false)}
+                      className="w-9 h-9 rounded-full bg-[#181920] border border-white/[0.10] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center transition-colors text-white/65 hover:text-white cursor-pointer shrink-0"
+                      aria-label="Fechar modal de edição"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      if (editingExpenseId) handleSaveExpense(editingExpenseId);
+                    }}
+                    className="flex flex-col flex-1 min-h-0 overflow-hidden"
+                  >
+                    <div className="overflow-y-auto flex-1 p-5 sm:p-6 space-y-5">
+                      <div>
+                        <label className="text-[12.5px] font-semibold text-white/80 block mb-2">
+                          Descrição da despesa *
+                        </label>
+                        <input
+                          className={fieldInputClass}
+                          value={editDesc}
+                          onChange={(e) => setEditDesc(e.target.value)}
+                          placeholder="Ex: Conta de luz, aluguel, fornecedor..."
+                          required
+                          autoFocus
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-[12.5px] font-semibold text-white/80 block mb-2">
+                            Valor (R$) *
+                          </label>
+                          <div className="relative flex items-center">
+                            <span className="absolute left-3.5 text-[12.5px] font-bold text-white/45">
+                              R$
+                            </span>
+                            <input
+                              className={`${fieldInputClass} pl-10 text-[15.5px] text-emerald-400 font-extrabold tabular-nums focus:border-emerald-500`}
+                              value={editAmount}
+                              onChange={(e) => setEditAmount(e.target.value)}
+                              placeholder="0,00"
+                              inputMode="decimal"
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[12.5px] font-semibold text-white/80 block mb-2">
+                            Data de vencimento *
+                          </label>
+                          <GlassDatePicker
+                            className="w-full h-11 rounded-[14px] bg-[#0E0F14] border border-white/[0.10] focus:border-[var(--gm-primary,#FE540B)] px-4 text-[14px] text-white font-semibold outline-none transition-colors flex items-center"
+                            value={editDueDate}
+                            onChange={setEditDueDate}
+                            title="Vencimento"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Bloco de Lembrete */}
+                      <div className="rounded-[18px] bg-[#16171E] border border-white/[0.08] p-4 space-y-3.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-[11px] bg-amber-500/14 border border-amber-500/28 text-amber-400 flex items-center justify-center shrink-0">
+                              <Bell size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-[13.5px] font-bold text-white block truncate">
+                                Lembrete de pagamento
+                              </span>
+                              <span className="text-[11.5px] text-white/55 block truncate">
+                                Receba aviso sonoro e visual no horário programado
+                              </span>
+                            </div>
+                          </div>
+
+                          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                            <input
+                              type="checkbox"
+                              checked={editReminderEnabled}
+                              onChange={(e) => setEditReminderEnabled(e.target.checked)}
+                              className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-white/15 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500" />
+                          </label>
+                        </div>
+
+                        {editReminderEnabled && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3 border-t border-white/[0.07]">
+                            <div>
+                              <label className="text-[11.5px] font-semibold text-white/60 block mb-1.5">
+                                Data do alerta
+                              </label>
+                              <GlassDatePicker
+                                className="w-full h-10 rounded-[12px] bg-[#0E0F14] border border-white/[0.10] px-3.5 text-[13.5px] text-white font-semibold"
+                                value={editReminderDate}
+                                onChange={setEditReminderDate}
+                                title="Data do alerta"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11.5px] font-semibold text-white/60 block mb-1.5">
+                                Horário do alerta
+                              </label>
+                              <GlassTimePicker
+                                value={editReminderTime}
+                                onChange={setEditReminderTime}
+                                className="w-full h-10 rounded-[12px] bg-[#0E0F14] border border-white/[0.10] px-3.5 text-[13.5px] text-white font-semibold"
+                                title="Horário do alerta"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Opções Recorrente + Status */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditIsRecurring(!editIsRecurring)}
+                          className={`p-4 rounded-[18px] border cursor-pointer transition-all flex items-center justify-between text-left ${
+                            editIsRecurring
+                              ? "bg-[var(--gm-primary,#FE540B)]/12 border-[var(--gm-primary,#FE540B)]/45 text-white"
+                              : "bg-[#16171E] border-white/[0.08] text-white/75 hover:border-white/[0.18]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+                                editIsRecurring
+                                  ? "bg-[var(--gm-primary,#FE540B)]/20 text-[var(--gm-primary,#FE540B)]"
+                                  : "bg-white/[0.06] text-white/50"
+                              }`}
+                            >
+                              <Repeat size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-[13px] font-bold block truncate">
+                                Recorrente
+                              </span>
+                              <span className="text-[11.5px] text-white/55 block truncate">
+                                Repete todo mês
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                              editIsRecurring
+                                ? "bg-[var(--gm-primary,#FE540B)] justify-end"
+                                : "bg-white/15 justify-start"
+                            }`}
+                          >
+                            <span className="w-4.5 h-4.5 rounded-full bg-white shadow-sm" />
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setEditPaid(!editPaid)}
+                          className={`p-4 rounded-[18px] border cursor-pointer transition-all flex items-center justify-between text-left ${
+                            editPaid
+                              ? "bg-emerald-500/12 border-emerald-500/45 text-white"
+                              : "bg-[#16171E] border-white/[0.08] text-white/75 hover:border-white/[0.18]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+                                editPaid
+                                  ? "bg-emerald-500/20 text-emerald-400"
+                                  : "bg-white/[0.06] text-white/50"
+                              }`}
+                            >
+                              <Check size={16} strokeWidth={2.4} />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-[13px] font-bold block truncate">
+                                Pagamento
+                              </span>
+                              <span className="text-[11.5px] text-white/55 block truncate">
+                                {editPaid ? "Conta paga" : "Pendente"}
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                              editPaid ? "bg-emerald-500 justify-end" : "bg-white/15 justify-start"
+                            }`}
+                          >
+                            <span className="w-4.5 h-4.5 rounded-full bg-white shadow-sm" />
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-white/[0.08] bg-[#111216] shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowEditModal(false)}
+                        className="h-10 px-5 rounded-full border border-white/[0.10] bg-[#181920] hover:bg-white/[0.08] text-white/85 text-[13px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isSavingInline}
+                        className="gm-primary-solid-btn h-10 px-6 rounded-full text-[13px] font-bold inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 active:scale-[0.97]"
+                      >
+                        <Save size={15} />
+                        <span>{isSavingInline ? "Salvando..." : "Salvar alterações"}</span>
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* MODAL CRIAR NOVA DESPESA — PADRONIZADO GM-MODAL */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {showNewModal && (
+              <div
+                className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+                onClick={() => setShowNewModal(false)}
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.96, opacity: 0, y: 12 }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
+                  className="gm-modal w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-[24px] border border-white/[0.10] bg-[#131419] text-white overflow-hidden shadow-2xl my-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between px-6 py-5 border-b border-white/[0.08] bg-[#111216] shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                        <Plus size={20} strokeWidth={2.4} />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-[18px] font-extrabold text-white tracking-[-0.02em] truncate">
+                          Nova despesa
+                        </h3>
+                        <p className="text-[12px] text-white/55 mt-0.5 truncate">
+                          Registre uma conta ou custo fixo no seu controle mensal
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowNewModal(false)}
+                      className="w-9 h-9 rounded-full bg-[#181920] border border-white/[0.10] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center transition-colors text-white/65 hover:text-white cursor-pointer shrink-0"
+                      aria-label="Fechar modal de nova despesa"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={handleCreateNew}
+                    className="flex flex-col flex-1 min-h-0 overflow-hidden"
+                  >
+                    <div className="overflow-y-auto flex-1 p-5 sm:p-6 space-y-5">
+                      <div>
+                        <label className="text-[12.5px] font-semibold text-white/80 block mb-2">
+                          Descrição da despesa *
+                        </label>
+                        <input
+                          className={fieldInputClass}
+                          value={newDesc}
+                          onChange={(e) => setNewDesc(e.target.value)}
+                          placeholder="Ex: Conta de luz, internet fibra, aluguel..."
+                          required
+                          autoFocus
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-[12.5px] font-semibold text-white/80 block mb-2">
+                            Valor (R$) *
+                          </label>
+                          <div className="relative flex items-center">
+                            <span className="absolute left-3.5 text-[12.5px] font-bold text-white/45">
+                              R$
+                            </span>
+                            <input
+                              className={`${fieldInputClass} pl-10 text-[15.5px] text-emerald-400 font-extrabold tabular-nums focus:border-emerald-500`}
+                              value={newAmount}
+                              onChange={(e) => setNewAmount(e.target.value)}
+                              placeholder="0,00"
+                              inputMode="decimal"
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[12.5px] font-semibold text-white/80 block mb-2">
+                            Data de vencimento *
+                          </label>
+                          <GlassDatePicker
+                            className="w-full h-11 rounded-[14px] bg-[#0E0F14] border border-white/[0.10] focus:border-[var(--gm-primary,#FE540B)] px-4 text-[14px] text-white font-semibold outline-none transition-colors flex items-center"
+                            value={newDueDate}
+                            onChange={setNewDueDate}
+                            title="Vencimento"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Bloco de Lembrete */}
+                      <div className="rounded-[18px] bg-[#16171E] border border-white/[0.08] p-4 space-y-3.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-[11px] bg-amber-500/14 border border-amber-500/28 text-amber-400 flex items-center justify-center shrink-0">
+                              <Bell size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-[13.5px] font-bold text-white block truncate">
+                                Ativar lembrete programado
+                              </span>
+                              <span className="text-[11.5px] text-white/55 block truncate">
+                                Aviso no sistema e smartphone antes do vencimento
+                              </span>
+                            </div>
+                          </div>
+
+                          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                            <input
+                              type="checkbox"
+                              checked={newReminderEnabled}
+                              onChange={(e) => setNewReminderEnabled(e.target.checked)}
+                              className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-white/15 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500" />
+                          </label>
+                        </div>
+
+                        {newReminderEnabled && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3 border-t border-white/[0.07]">
+                            <div>
+                              <span className="text-[11.5px] font-semibold text-white/60 block mb-1.5">
+                                Data do alerta
+                              </span>
+                              <GlassDatePicker
+                                className="w-full h-10 rounded-[12px] bg-[#0E0F14] border border-white/[0.10] px-3.5 text-[13.5px] text-white font-semibold"
+                                value={newReminderDate}
+                                onChange={setNewReminderDate}
+                                title="Data do alerta"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[11.5px] font-semibold text-white/60 block mb-1.5">
+                                Horário do alerta
+                              </span>
+                              <GlassTimePicker
+                                value={newReminderTime}
+                                onChange={setNewReminderTime}
+                                className="w-full h-10 rounded-[12px] bg-[#0E0F14] border border-white/[0.10] px-3.5 text-[13.5px] text-white font-semibold"
+                                title="Horário do alerta"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Opções: Recorrente & Pago */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setNewIsRecurring(!newIsRecurring)}
+                          className={`p-4 rounded-[18px] border cursor-pointer transition-all flex items-center justify-between text-left ${
+                            newIsRecurring
+                              ? "bg-[var(--gm-primary,#FE540B)]/12 border-[var(--gm-primary,#FE540B)]/45 text-white"
+                              : "bg-[#16171E] border-white/[0.08] text-white/75 hover:border-white/[0.18]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+                                newIsRecurring
+                                  ? "bg-[var(--gm-primary,#FE540B)]/20 text-[var(--gm-primary,#FE540B)]"
+                                  : "bg-white/[0.06] text-white/50"
+                              }`}
+                            >
+                              <Repeat size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-[13px] font-bold block truncate">
+                                Recorrente
+                              </span>
+                              <span className="text-[11.5px] text-white/55 block truncate">
+                                Lança todo mês
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                              newIsRecurring
+                                ? "bg-[var(--gm-primary,#FE540B)] justify-end"
+                                : "bg-white/15 justify-start"
+                            }`}
+                          >
+                            <span className="w-4.5 h-4.5 rounded-full bg-white shadow-sm" />
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setNewPaid(!newPaid)}
+                          className={`p-4 rounded-[18px] border cursor-pointer transition-all flex items-center justify-between text-left ${
+                            newPaid
+                              ? "bg-emerald-500/12 border-emerald-500/45 text-white"
+                              : "bg-[#16171E] border-white/[0.08] text-white/75 hover:border-white/[0.18]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+                                newPaid
+                                  ? "bg-emerald-500/20 text-emerald-400"
+                                  : "bg-white/[0.06] text-white/50"
+                              }`}
+                            >
+                              <Check size={16} strokeWidth={2.4} />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-[13px] font-bold block truncate">
+                                Pagamento
+                              </span>
+                              <span className="text-[11.5px] text-white/55 block truncate">
+                                {newPaid ? "Já paga" : "Pendente"}
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                              newPaid ? "bg-emerald-500 justify-end" : "bg-white/15 justify-start"
+                            }`}
+                          >
+                            <span className="w-4.5 h-4.5 rounded-full bg-white shadow-sm" />
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-white/[0.08] bg-[#111216] shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowNewModal(false)}
+                        className="h-10 px-5 rounded-full border border-white/[0.10] bg-[#181920] hover:bg-white/[0.08] text-white/85 text-[13px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isCreating}
+                        className="gm-primary-solid-btn h-10 px-6 rounded-full text-[13px] font-bold inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 active:scale-[0.97]"
+                      >
+                        <Plus size={15} strokeWidth={2.5} />
+                        <span>{isCreating ? "Cadastrando..." : "Cadastrar despesa"}</span>
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* MODAL COMPARTILHAR RELATÓRIO — PADRONIZADO GM-MODAL */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {showShareModal && (
+              <div
+                className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+                onClick={() => setShowShareModal(false)}
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.96, opacity: 0, y: 12 }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
+                  className="gm-modal w-full max-w-2xl rounded-[24px] border border-white/[0.10] bg-[#131419] text-white overflow-hidden shadow-2xl my-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between px-6 py-5 border-b border-white/[0.08] bg-[#111216]">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-[12px] bg-emerald-500/14 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                        <Share2 size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-[18px] font-extrabold text-white tracking-[-0.02em] truncate">
+                          Relatório mensal de despesas
+                        </h3>
+                        <p className="text-[12px] text-white/55 mt-0.5 truncate">
+                          Copie o resumo formatado ou envie direto pelo WhatsApp
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowShareModal(false)}
+                      className="w-9 h-9 rounded-full bg-[#181920] border border-white/[0.10] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center transition-colors text-white/65 hover:text-white cursor-pointer shrink-0"
+                      aria-label="Fechar modal de compartilhamento"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <div className="p-5 sm:p-6 space-y-5">
+                    <div className="rounded-[16px] bg-[#0E0F14] border border-white/[0.08] p-4 sm:p-5 text-[12.5px] sm:text-[13px] font-mono text-white/85 whitespace-pre-wrap max-h-[340px] overflow-y-auto leading-relaxed">
+                      {generateReportText()}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={handleCopyReport}
+                        className="h-11 px-5 rounded-full border border-white/[0.10] bg-[#181920] hover:bg-white/[0.08] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        {copiedReport ? (
+                          <>
+                            <CheckCircle2 size={16} className="text-emerald-400" />
+                            <span className="text-emerald-400">Relatório copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={15} />
+                            <span>Copiar relatório</span>
+                          </>
+                        )}
+                      </button>
+
+                      <a
+                        href={whatsappShareHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-11 px-5 rounded-full bg-[#25D366] hover:bg-[#20BD5A] text-white text-[13px] font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-sm"
+                      >
+                        <WhatsAppIcon size={17} className="text-white shrink-0" />
+                        <span>Enviar pelo WhatsApp</span>
+                      </a>
+                    </div>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* MODAL CONFIRMAÇÃO DE EXCLUSÃO DEFINITIVA — PADRONIZADO GM-MODAL */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {deleteConfirmId && (
+              <div
+                className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+                onClick={() => setDeleteConfirmId(null)}
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.96, opacity: 0 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                  className="gm-modal w-full max-w-sm rounded-[24px] overflow-hidden border border-white/[0.10] bg-[#131419] text-white shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="p-6 text-center">
+                    <div className="w-12 h-12 rounded-[16px] bg-rose-500/14 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto mb-4">
+                      <AlertCircle size={22} />
+                    </div>
+                    <h3 className="text-[18px] font-extrabold text-white tracking-[-0.02em] mb-1.5">
+                      Excluir definitivamente?
+                    </h3>
+                    <p className="text-white/60 text-[13px] mb-6 leading-relaxed">
+                      Esta ação não pode ser desfeita. A despesa será removida permanentemente do
+                      sistema.
+                    </p>
+                    <div className="flex gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmId(null)}
+                        className="flex-1 h-10 px-4 rounded-full border border-white/[0.10] bg-[#181920] hover:bg-white/[0.08] text-white/85 text-[13px] font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={hardDelete}
+                        className="flex-1 h-10 px-4 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[13px] font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                      >
+                        <Trash2 size={14} />
+                        <span>Excluir</span>
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* MODAL SELETOR DE MÊS DE REFERÊNCIA — PADRONIZADO GM-MODAL */}
       {typeof document !== "undefined" &&
         createPortal(
           <AnimatePresence>
             {showMonthModal && (
               <div
-                className="fixed inset-0 z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-hidden"
-                style={{
-                  position: "fixed",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  width: "100vw",
-                  height: "100dvh",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  boxSizing: "border-box",
-                }}
+                className="fixed inset-0 z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden"
                 onClick={() => setShowMonthModal(false)}
               >
                 <motion.div
-                  initial={{ scale: 0.94, opacity: 0 }}
+                  initial={{ scale: 0.96, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.94, opacity: 0 }}
-                  transition={{ duration: 0.18, ease: "easeOut" }}
-                  className="w-full max-w-[420px] sm:max-w-md rounded-[10px] border border-[#26262A] bg-[#131315] shadow-2xl relative z-10 overflow-hidden flex flex-col m-auto h-auto max-h-[88dvh] sm:max-h-[90dvh] text-white"
+                  exit={{ scale: 0.96, opacity: 0 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                  className="gm-modal w-full max-w-[430px] rounded-[24px] border border-white/[0.10] bg-[#131419] shadow-2xl overflow-hidden flex flex-col max-h-[88dvh] text-white"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {/* Header do Modal */}
-                  <div className="flex items-center justify-between px-5 py-4 border-b border-[#26262A] bg-[#131315] shrink-0">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-[6px] border border-[color:var(--gm-primary)]/40 bg-[color:var(--gm-primary)]/15 flex items-center justify-center text-[color:var(--gm-primary)] shrink-0">
+                  <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08] bg-[#111216] shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/14 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
                         <Calendar size={18} />
                       </div>
-                      <div>
-                        <h3 className="text-base sm:text-lg font-black text-white leading-tight">Mês de Referência</h3>
-                        <p className="text-xs text-zinc-400 font-medium leading-none mt-1">
-                          Selecione o mês para filtrar despesas
+                      <div className="min-w-0">
+                        <h3 className="text-[17px] font-extrabold text-white tracking-[-0.02em] leading-tight truncate">
+                          Mês de referência
+                        </h3>
+                        <p className="text-[12px] text-white/55 mt-0.5 truncate">
+                          Escolha o período para visualizar despesas
                         </p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowMonthModal(false)}
-                      className="w-9 h-9 rounded-[4px] flex items-center justify-center text-zinc-400 hover:text-white bg-[#1B1B1E] hover:bg-[#26262A] transition-colors cursor-pointer shrink-0 border border-[#26262A]"
-                      title="Fechar"
+                      className="w-9 h-9 rounded-full bg-[#181920] border border-white/[0.10] hover:border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center transition-colors text-white/65 hover:text-white cursor-pointer shrink-0"
+                      aria-label="Fechar seletor de mês"
                     >
-                      <X size={18} />
+                      <X size={16} />
                     </button>
                   </div>
 
-                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3 sm:gap-4 overflow-y-auto">
+                  <div className="p-5 flex-1 flex flex-col gap-4 overflow-y-auto">
                     {/* Seletor de Ano */}
-                    <div className="flex items-center justify-between bg-[#0B0B0C] border border-[#26262A] rounded-md p-2 sm:p-2.5 shrink-0">
+                    <div className="flex items-center justify-between bg-[#16171E] border border-white/[0.08] rounded-[16px] p-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => setPickerYear((y) => y - 1)}
-                        className="w-10 h-10 rounded-[4px] bg-[#1B1B1E] hover:bg-[#26262A] text-white flex items-center justify-center transition-all cursor-pointer border border-[#26262A] active:scale-95"
+                        className="w-10 h-10 rounded-[12px] bg-white/[0.05] hover:bg-white/[0.10] text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
                         title="Ano anterior"
+                        aria-label="Ano anterior"
                       >
                         <ChevronLeft size={18} />
                       </button>
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-2xl sm:text-3xl font-black text-white tracking-wider font-mono tabular-nums">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[22px] font-extrabold text-white tracking-[-0.02em] tabular-nums">
                           {pickerYear}
                         </span>
                         {pickerYear === new Date().getFullYear() && (
-                          <span className="px-2 py-0.5 rounded-[4px] text-[11px] font-black uppercase bg-orange-500/20 text-orange-400 border border-orange-500/40 tracking-wider">
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--gm-primary,#FE540B)]/18 text-[var(--gm-primary,#FE540B)]">
                             Atual
                           </span>
                         )}
@@ -2084,20 +2561,23 @@ export default function Expenses() {
                       <button
                         type="button"
                         onClick={() => setPickerYear((y) => y + 1)}
-                        className="w-10 h-10 rounded-[4px] bg-[#1B1B1E] hover:bg-[#26262A] text-white flex items-center justify-center transition-all cursor-pointer border border-[#26262A] active:scale-95"
+                        className="w-10 h-10 rounded-[12px] bg-white/[0.05] hover:bg-white/[0.10] text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
                         title="Próximo ano"
+                        aria-label="Próximo ano"
                       >
                         <ChevronRight size={18} />
                       </button>
                     </div>
 
                     {/* Grade de 12 Meses */}
-                    <div className="grid grid-cols-3 gap-2 sm:gap-2.5 flex-1 items-stretch">
+                    <div className="grid grid-cols-3 gap-2.5">
                       {MONTHS_LIST.map((mItem) => {
                         const itemMonthKey = `${pickerYear}-${mItem.value}`;
                         const isSelected = month === itemMonthKey;
                         const todayDate = new Date();
-                        const realCurrentKey = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, "0")}`;
+                        const realCurrentKey = `${todayDate.getFullYear()}-${String(
+                          todayDate.getMonth() + 1
+                        ).padStart(2, "0")}`;
                         const isCurrentRealMonth = realCurrentKey === itemMonthKey;
 
                         return (
@@ -2107,53 +2587,54 @@ export default function Expenses() {
                             onClick={() => {
                               setMonth(itemMonthKey);
                               setShowMonthModal(false);
-                              showToast(`Mês alterado para ${mItem.name} de ${pickerYear}`);
+                              notify(`Período alterado para ${mItem.name} de ${pickerYear}.`, "info");
                             }}
-                            className={`relative p-2 sm:p-2.5 rounded-md border text-center transition-all flex flex-col items-center justify-center gap-1 cursor-pointer h-full min-h-[66px] sm:min-h-[60px] active:scale-95 ${
+                            className={`relative px-2 py-3 rounded-[16px] border text-center transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer min-h-[62px] active:scale-95 ${
                               isSelected
-                                ? "bg-orange-500/20 border-orange-500 text-white font-black"
-                                : "bg-[#0B0B0C] border-[#26262A] text-zinc-300 hover:text-white hover:bg-[#1B1B1E] hover:border-[#3F3F46] font-bold"
+                                ? "bg-[var(--gm-primary,#FE540B)]/18 border-[var(--gm-primary,#FE540B)] text-white"
+                                : "bg-[#16171E] border-white/[0.08] text-white/80 hover:text-white hover:border-white/[0.20]"
                             }`}
                           >
-                            <span className={`text-[11px] uppercase font-mono tabular-nums tracking-wider leading-none ${isSelected ? "text-orange-400 font-black" : "text-zinc-500"}`}>
-                              {mItem.value} • {mItem.short}
+                            <span
+                              className={`text-[11px] font-semibold tabular-nums leading-none ${
+                                isSelected ? "text-[var(--gm-primary,#FE540B)]" : "text-white/45"
+                              }`}
+                            >
+                              {mItem.short}
                             </span>
-                            <span className="text-xs sm:text-sm font-black truncate max-w-full leading-tight">
+                            <span className="text-[13px] font-bold truncate max-w-full leading-tight">
                               {mItem.name}
                             </span>
-                            {isSelected && (
-                              <div className="absolute top-2 right-2 w-2 h-2 rounded-[2px] bg-orange-500" />
-                            )}
                             {isCurrentRealMonth && !isSelected && (
-                              <div className="absolute top-2 right-2 w-2 h-2 rounded-[2px] bg-emerald-400" title="Mês atual" />
+                              <span
+                                className="text-[10px] font-semibold text-emerald-400 leading-none mt-0.5"
+                                title="Mês atual"
+                              >
+                                Hoje
+                              </span>
                             )}
                           </button>
                         );
                       })}
                     </div>
 
-                    {/* Botões Rápidos no Rodapé do Modal */}
-                    <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#26262A] shrink-0">
+                    <div className="flex items-center justify-between gap-2.5 pt-3 border-t border-white/[0.08] shrink-0">
                       <button
                         type="button"
                         onClick={() => {
-                          const now = new Date();
-                          const currentM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-                          setPickerYear(now.getFullYear());
-                          setMonth(currentM);
+                          handleSelectTodayMonth();
                           setShowMonthModal(false);
-                          showToast("Mês atual selecionado!");
                         }}
-                        className="h-10 px-4 rounded-[6px] bg-[#1B1B1E] hover:bg-[#26262A] text-[#F2F2F3] border border-[#26262A] text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                        className="h-10 px-4 rounded-full bg-[#181920] hover:bg-white/[0.08] text-white/90 border border-white/[0.10] text-[12.5px] font-semibold transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
                       >
-                        <Clock size={15} className="text-emerald-400 shrink-0" />
-                        <span>Mês Atual</span>
+                        <Clock size={14} className="text-emerald-400 shrink-0" />
+                        <span>Mês atual</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setShowMonthModal(false)}
-                        className="h-10 px-6 rounded-[6px] bg-[var(--gm-btn-bg,var(--gm-primary,#FE540B))] hover:brightness-110 text-[var(--gm-primary-foreground,#0B0B0C)] border border-[var(--gm-btn-border,var(--gm-primary,#FE540B))] text-xs font-black uppercase tracking-wider transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                        className="gm-primary-solid-btn h-10 px-6 rounded-full text-[12.5px] font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap"
                       >
                         Fechar
                       </button>

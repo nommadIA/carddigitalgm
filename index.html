@@ -110,7 +110,9 @@
     <link rel="dns-prefetch" href="https://hbvqfpqnuzvzcvhnickt.supabase.co">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Funnel+Display:wght@300..800&family=Inter:wght@100..900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Raleway:ital,wght@0,100..900;1,100..900&family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&family=Space+Grotesk:wght@400;500;600;700;800&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Funnel+Display:wght@400..800&family=Montserrat:wght@400..900&family=Open+Sans:wght@400..800&family=Plus+Jakarta+Sans:wght@400..800&family=Raleway:wght@400..900&family=Roboto:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Funnel+Display:wght@400..800&family=Montserrat:wght@400..900&family=Open+Sans:wght@400..800&family=Plus+Jakarta+Sans:wght@400..800&family=Raleway:wght@400..900&family=Roboto:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@500;700;800&display=swap" rel="stylesheet"></noscript>
 
 <style>
   html, body {
@@ -393,13 +395,22 @@
     })();
   </script>
   <script>
-    // Auto-cura imediata para caches antigos do Service Worker que possam bloquear módulos JS no carregamento
+    // Auto-cura imediata para caches antigos + captura antecipada de instalação PWA e refração Liquid Glass Chromium
     (function () {
       try {
+        var isChromium = !!window.chrome && !/Firefox|FxiOS|CriOS/i.test(navigator.userAgent || '');
+        document.documentElement.classList.toggle('lg-refract', isChromium);
+
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          window.__GM_DEFERRED_INSTALL_PROMPT__ = e;
+          window.dispatchEvent(new CustomEvent('gm:pwa-install-available'));
+        });
+
         if ('caches' in window) {
           caches.keys().then(function (keys) {
             keys.forEach(function (k) {
-              if (k && k.indexOf('carddigital-gm-pwa') === 0 && k !== 'carddigital-gm-pwa-v11') {
+              if (k && k.indexOf('carddigital-gm-pwa') === 0 && k !== 'carddigital-gm-pwa-v13') {
                 caches.delete(k).catch(function () {});
               }
             });
@@ -564,6 +575,8 @@
         isAnimationFinished = true;
       }
 
+      var cleanupDottedGrid = null;
+
       // Generates the subtle AI dotted background grid using high-performance GPU canvas
       function createDottedGrid() {
         var splash = document.getElementById("gm-splash");
@@ -584,29 +597,30 @@
         function resize() {
           width = window.innerWidth;
           height = window.innerHeight;
-          var dpr = window.devicePixelRatio || 1;
+          var dpr = Math.min(window.devicePixelRatio || 1, 2);
           canvas.width = width * dpr;
           canvas.height = height * dpr;
           canvas.style.width = width + "px";
           canvas.style.height = height + "px";
-          ctx.scale(dpr, dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
         
         resize();
-        window.addEventListener("resize", resize);
+        window.addEventListener("resize", resize, { passive: true });
         
-        var animationId;
+        var animationId = 0;
+        var stopped = false;
         
         function draw() {
-          if (!canvas.parentNode) {
-            cancelAnimationFrame(animationId);
+          if (stopped || !canvas.parentNode) {
+            if (animationId) cancelAnimationFrame(animationId);
             return;
           }
           
           ctx.clearRect(0, 0, width, height);
           
           var time = performance.now() * 0.001;
-          var spacing = 24; // Spacing matching Magnific
+          var spacing = 24;
           
           var cols = Math.ceil(width / spacing) + 1;
           var rows = Math.ceil(height / spacing) + 1;
@@ -620,21 +634,11 @@
             for (var r = 0; r < rows; r++) {
               var x = offsetX + c * spacing;
               var y = offsetY + r * spacing;
-              
-              // Elegant diagonal wave phase delay mimicking Magnific transition rhythm
               var val = Math.sin(time * 1.5 - (c + r) * 0.15);
-              
-              // Map sin from [-1, 1] to a highly focused peak
               var intensity = val > 0 ? val : 0;
-              // Exponential intensity for the focused elegant peak (val ^ 4)
               var intensitySq = intensity * intensity;
               var intensityQuad = intensitySq * intensitySq;
-              
-              // Discrete highlight effect
-              var opacity = 0.035 + intensityQuad * 0.22;
-              
-              ctx.globalAlpha = opacity;
-              // Pixel-perfect tiny dots
+              ctx.globalAlpha = 0.035 + intensityQuad * 0.22;
               ctx.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
             }
           }
@@ -643,15 +647,12 @@
         }
         
         draw();
-        
-        // Clean up listeners when canvas is removed
-        var observer = new MutationObserver(function(mutations) {
-          if (!document.body.contains(canvas)) {
-            window.removeEventListener("resize", resize);
-            observer.disconnect();
-          }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
+
+        cleanupDottedGrid = function () {
+          stopped = true;
+          if (animationId) cancelAnimationFrame(animationId);
+          window.removeEventListener("resize", resize);
+        };
       }
 
       // Initialize dotted grid immediately for maximum visual impact as page loads
@@ -668,13 +669,17 @@
         if (isHiding) return;
         if (isReactReady && isAnimationFinished) {
           isHiding = true;
+          if (cleanupDottedGrid) {
+            cleanupDottedGrid();
+            cleanupDottedGrid = null;
+          }
           if (splashEl) {
             splashEl.style.pointerEvents = 'none';
             splashEl.style.opacity = '0';
-            splashEl.style.transition = 'opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
+            splashEl.style.transition = 'opacity 0.16s cubic-bezier(0.16, 1, 0.3, 1)';
             setTimeout(function () {
               if (splashEl && splashEl.parentNode) splashEl.parentNode.removeChild(splashEl);
-            }, 240);
+            }, 175);
           }
         }
       }

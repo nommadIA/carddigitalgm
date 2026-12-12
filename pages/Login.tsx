@@ -1,9 +1,22 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../store/AuthContext";
 import { Card } from "../components/ui/Card";
-import { Lock, Mail, Loader2, Eye, EyeOff, ShieldCheck, Check, UserCheck, RefreshCw, HelpCircle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import {
+  ArrowLeft,
+  Check,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Loader2,
+  Lock,
+  Mail,
+  Pencil,
+  RefreshCw,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-react";
+import { motion } from "framer-motion";
 import { AnimatedInputField } from "../components/forgeui/AnimatedInputField";
 
 import { supabase } from "../lib/supabase";
@@ -12,119 +25,73 @@ import SecurityVerifier from "../components/auth/SecurityVerifier";
 import { isPinSecurityActive, setSessionUnlocked } from "../lib/securityPin";
 import PinLockModal from "../components/auth/PinLockModal";
 import { isUserAdminEmail } from "../constants";
-import {
-  isEffectActiveFor,
-  getEffectFor,
-  getEffectStrength,
-  readBgEffectConfig,
-  BgEffectConfig,
-} from "../lib/backgroundEffects";
 import { useOfficialBranding } from "../store/OfficialBrandingContext";
 import { isRenderableLogoUrl } from "../lib/officialBranding";
 import OfficialFooterBar from "../components/ui/OfficialFooterBar";
+import { useGlobalBanners } from "../store/GlobalBannersContext";
+import {
+  isBannerVideoUrl,
+  resolveBannerVariantForViewport,
+} from "../lib/globalBanners";
 
 const OFFICIAL_APP_LOGO_URL =
   "https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/LOGO%20APP%20oficial.svg";
 
-function isMobileDevice(): boolean {
+const POST_LOGIN_REDIRECT_KEY = "gm_post_login_redirect";
+
+function isMobileViewportCheck(): boolean {
   if (typeof window === "undefined") return false;
   return (
-    window.innerWidth <= 768 ||
-    window.matchMedia("(max-width: 768px)").matches ||
-    window.matchMedia("(orientation: portrait) and (max-width: 1024px)").matches
+    window.innerWidth < 1024 ||
+    window.matchMedia("(max-width: 1023px)").matches
   );
 }
 
-function resolveAppBackground(forceMobile?: boolean): {
-  url: string;
-  isVideo: boolean;
-  fit: string;
-  pos_x: string;
-  pos_y: string;
-  scale: number;
-} {
-  const isMobile = forceMobile !== undefined ? forceMobile : isMobileDevice();
-  try {
-    const s = readSettingsLocal();
-    // No smartphone, prioriza o background e configurações mobile dedicadas
-    const candidate = isMobile
-      ? (s?.mobile_app_background_url || s?.app_background_url)
-      : (s?.app_background_url || s?.mobile_app_background_url);
-
-    if (candidate && typeof candidate === "string" && candidate.trim().length > 0) {
-      const cleanUrl = candidate.trim();
-      const isVideo =
-        cleanUrl.toLowerCase().endsWith(".mp4") ||
-        cleanUrl.toLowerCase().endsWith(".webm");
-      return {
-        url: cleanUrl,
-        isVideo,
-        fit: isMobile
-          ? (s?.mobile_app_background_fit || s?.app_background_fit || "cover")
-          : (s?.app_background_fit || "cover"),
-        pos_x: isMobile
-          ? (s?.mobile_app_background_pos_x || s?.app_background_pos_x || "50%")
-          : (s?.app_background_pos_x || "50%"),
-        pos_y: isMobile
-          ? (s?.mobile_app_background_pos_y || s?.app_background_pos_y || "50%")
-          : (s?.app_background_pos_y || "50%"),
-        scale: isMobile
-          ? Number(s?.mobile_app_background_scale ?? s?.app_background_scale ?? 1.15)
-          : Number(s?.app_background_scale ?? 1.1),
-      };
-    }
-  } catch {}
-
-  if (typeof window !== "undefined") {
-    try {
-      const root = document.documentElement;
-      const cssMobileBg = isMobile ? getComputedStyle(root).getPropertyValue("--gm-mobile-bg-url")?.trim() : null;
-      const cssBg = cssMobileBg && cssMobileBg !== "none" && cssMobileBg.startsWith("url(")
-        ? cssMobileBg
-        : getComputedStyle(root).getPropertyValue("--gm-app-bg-url")?.trim();
-
-      if (cssBg && cssBg !== "none" && cssBg.startsWith("url(")) {
-        const match = cssBg.match(/url\(["']?(.*?)["']?\)/);
-        if (match && match[1]) {
-          const isVideo =
-            match[1].toLowerCase().endsWith(".mp4") ||
-            match[1].toLowerCase().endsWith(".webm");
-          return {
-            url: match[1],
-            isVideo,
-            fit: isMobile
-              ? (getComputedStyle(root).getPropertyValue("--gm-mobile-bg-fit")?.trim() || "cover")
-              : (getComputedStyle(root).getPropertyValue("--gm-app-bg-fit")?.trim() || "cover"),
-            pos_x: isMobile
-              ? (getComputedStyle(root).getPropertyValue("--gm-mobile-bg-pos-x")?.trim() || "50%")
-              : (getComputedStyle(root).getPropertyValue("--gm-app-bg-pos-x")?.trim() || "50%"),
-            pos_y: isMobile
-              ? (getComputedStyle(root).getPropertyValue("--gm-mobile-bg-pos-y")?.trim() || "50%")
-              : (getComputedStyle(root).getPropertyValue("--gm-app-bg-pos-y")?.trim() || "50%"),
-            scale: isMobile
-              ? Number(getComputedStyle(root).getPropertyValue("--gm-mobile-bg-scale")?.trim() || 1.15)
-              : 1.1,
-          };
-        }
-      }
-    } catch {}
-  }
-
-  return {
-    url: "",
-    isVideo: false,
-    fit: "cover",
-    pos_x: "50%",
-    pos_y: "50%",
-    scale: isMobile ? 1.15 : 1.1,
-  };
-}
+/**
+ * Ícone oficial do Google com as 4 cores oficiais (#4285F4, #34A853, #FBBC05, #EA4335)
+ * Protegido com data-fill="true" e classe .gm-google-logo-svg para impedir overrides globais de stroke.
+ */
+const GoogleOfficialLogo: React.FC<{ className?: string }> = ({
+  className = "w-[19px] h-[19px]",
+}) => (
+  <svg
+    className={`gm-google-logo-svg shrink-0 ${className}`}
+    data-fill="true"
+    viewBox="0 0 48 48"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      fill="#EA4335"
+      stroke="none"
+      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+    />
+    <path
+      fill="#4285F4"
+      stroke="none"
+      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+    />
+    <path
+      fill="#FBBC05"
+      stroke="none"
+      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+    />
+    <path
+      fill="#34A853"
+      stroke="none"
+      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+    />
+  </svg>
+);
 
 export default function Login() {
-  const { signInWithPassword, signInWithGoogle, checked, user } = useAuth();
+  const { signInWithPassword, signInWithGoogle, checked, user, isAdmin } = useAuth();
+  const { banners: globalBanners } = useGlobalBanners();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isAdminPreview = searchParams.get("preview") === "1" && isAdmin;
 
-  // Detecção de primeiro login / usuário novo vs cadastrado
+  // Detecção de perfil salvo no navegador
   const [savedProfile, setSavedProfile] = useState<{
     email: string;
     logo: string;
@@ -133,8 +100,12 @@ export default function Login() {
     rememberCredentials: boolean;
   }>(() => {
     try {
-      // Limpa resíduos legados de nommadart caso existam no navegador
-      const lastEmail = (localStorage.getItem("gm_last_email") || localStorage.getItem("gm.last_email") || "").trim();
+      const lastEmail = (
+        localStorage.getItem("gm_last_email") ||
+        localStorage.getItem("gm.last_email") ||
+        ""
+      ).trim();
+
       if (lastEmail.toLowerCase().includes("nommadart")) {
         localStorage.removeItem("gm_last_email");
         localStorage.removeItem("gm.last_email");
@@ -151,28 +122,33 @@ export default function Login() {
         };
       }
 
-      const storedEmail = lastEmail;
       const storedLogo = localStorage.getItem("gm_last_user_logo") || "";
       const storedCompany = localStorage.getItem("gm_last_user_company") || "";
       const hasOnce = localStorage.getItem("gm_has_logged_in_once") === "true";
       const remember = localStorage.getItem("gm_remember_credentials") === "true";
-
-      // A prévia só é exibida se o usuário JÁ fez login com sucesso neste navegador E deixou salvo
-      const isValidSaved = Boolean(hasOnce && remember && storedEmail);
+      const isValidSaved = Boolean(hasOnce && remember && lastEmail);
 
       return {
-        email: isValidSaved ? storedEmail : "",
+        email: isValidSaved ? lastEmail : "",
         logo: isValidSaved ? storedLogo : "",
         companyName: isValidSaved ? storedCompany : "",
         hasLoggedInOnce: hasOnce,
         rememberCredentials: remember,
       };
     } catch {
-      return { email: "", logo: "", companyName: "", hasLoggedInOnce: false, rememberCredentials: false };
+      return {
+        email: "",
+        logo: "",
+        companyName: "",
+        hasLoggedInOnce: false,
+        rememberCredentials: false,
+      };
     }
   });
 
-  const [rememberMe, setRememberMe] = useState<boolean>(() => Boolean(savedProfile.rememberCredentials ?? true));
+  const [rememberMe, setRememberMe] = useState<boolean>(() =>
+    Boolean(savedProfile.rememberCredentials ?? true)
+  );
   const [email, setEmail] = useState(() => savedProfile.email || "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -182,23 +158,64 @@ export default function Login() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isForgotPassword, setIsForgotPassword] = useState(false);
-
-  // Estados da verificação por PIN (quando ativado em Configurações)
   const [showPinVerifyModal, setShowPinVerifyModal] = useState(false);
+  const [isMobile, setIsMobile] = useState<boolean>(() => isMobileViewportCheck());
+  const [heroMediaFailed, setHeroMediaFailed] = useState(false);
 
-  // Background oficial do App e Efeitos Dinâmicos de PIN e Segurança
-  const [isMobile, setIsMobile] = useState<boolean>(() => isMobileDevice());
-  const [bgInfo, setBgInfo] = useState(() => resolveAppBackground());
-  const [bgEffect, setBgEffect] = useState<BgEffectConfig>(() => readBgEffectConfig());
-  const [lockMouse, setLockMouse] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  const isLockEffectActive = isEffectActiveFor("lockscreen", bgEffect);
-  const lockEffectType = getEffectFor("lockscreen", bgEffect);
   const { branding, resolvedLogos } = useOfficialBranding();
   const customLoginTopLogo = resolvedLogos.loginTopLogo;
   const customHeroLogo =
     resolvedLogos.introLogo ||
     (isRenderableLogoUrl(branding.favicon_url) ? branding.favicon_url : null);
+
+  // Mídia personalizada da vitrine de login (Desktop e Mobile independentes: Banner, GIF animado ou Vídeo em loop)
+  const loginHeroSlot = globalBanners.slots.login_hero;
+  const desktopHeroVariant = resolveBannerVariantForViewport(loginHeroSlot, false);
+  const mobileHeroVariant = resolveBannerVariantForViewport(loginHeroSlot, true);
+  const activeHeroVariant = isMobile ? mobileHeroVariant : desktopHeroVariant;
+  const activeHeroUrl = !heroMediaFailed ? activeHeroVariant?.url || null : null;
+  const isActiveHeroVideo = isBannerVideoUrl(activeHeroUrl);
+
+  useEffect(() => {
+    setHeroMediaFailed(false);
+  }, [activeHeroVariant?.url]);
+
+  // Controle de exibição do lápis de edição ADM no canto superior direito da área do logo animado
+  const canShowAdminEditPencil = useMemo(() => {
+    if (isAdmin) return true;
+    if (isUserAdminEmail(email.trim())) return true;
+    if (isUserAdminEmail(savedProfile.email)) return true;
+    try {
+      const cachedEmail =
+        localStorage.getItem("gm_last_email") ||
+        localStorage.getItem("gm.last_email") ||
+        "";
+      if (isUserAdminEmail(cachedEmail)) return true;
+    } catch {}
+    return false;
+  }, [isAdmin, email, savedProfile.email]);
+
+  const handleOpenLoginBannerEditor = () => {
+    const targetUrl = "/admin/banners?tab=login&slot=login_hero";
+    if (isAdmin) {
+      navigate(targetUrl, { state: { from: "/login" } });
+      return;
+    }
+    try {
+      sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, targetUrl);
+    } catch {}
+    if (!isUserAdminEmail(email.trim())) {
+      setEmail("gmedificacao@gmail.com");
+    }
+    setErrorMessage("");
+    setSuccessMessage(
+      "Faça login na conta ADM para abrir automaticamente a página de edição da vitrine de Login."
+    );
+    window.setTimeout(() => {
+      const pwdInput = document.getElementById("login-password") as HTMLInputElement | null;
+      pwdInput?.focus();
+    }, 120);
+  };
 
   useEffect(() => {
     try {
@@ -211,30 +228,14 @@ export default function Login() {
   }, []);
 
   useEffect(() => {
-    setBgInfo(resolveAppBackground());
-    const handleUpdate = () => {
-      const mobile = isMobileDevice();
-      setIsMobile(mobile);
-      setBgInfo(resolveAppBackground(mobile));
+    const handleResize = () => {
+      setIsMobile(isMobileViewportCheck());
     };
-    const handleBgEffectUpdate = (e: any) => {
-      if (e?.detail) setBgEffect(e.detail);
-      else setBgEffect(readBgEffectConfig());
-    };
-
-    window.addEventListener("storage", handleUpdate);
-    window.addEventListener("gm:settings_updated", handleUpdate);
-    window.addEventListener("gm:theme_synced", handleUpdate);
-    window.addEventListener("gm:settings_updated", handleBgEffectUpdate);
-    window.addEventListener("resize", handleUpdate);
-    window.addEventListener("orientationchange", handleUpdate);
+    window.addEventListener("resize", handleResize, { passive: true });
+    window.addEventListener("orientationchange", handleResize, { passive: true });
     return () => {
-      window.removeEventListener("storage", handleUpdate);
-      window.removeEventListener("gm:settings_updated", handleUpdate);
-      window.removeEventListener("gm:theme_synced", handleUpdate);
-      window.removeEventListener("gm:settings_updated", handleBgEffectUpdate);
-      window.removeEventListener("resize", handleUpdate);
-      window.removeEventListener("orientationchange", handleUpdate);
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("orientationchange", handleResize);
     };
   }, []);
 
@@ -245,134 +246,20 @@ export default function Login() {
   }, [email]);
 
   useEffect(() => {
-    if (checked && user) navigate("/", { replace: true });
-  }, [checked, user, navigate]);
-
-  const canSubmit = useMemo(
-    () => {
-      if (isForgotPassword) return email.trim().length > 3 && isVerified;
-      return email.trim().length > 3 && password.length >= 3 && isVerified;
-    },
-    [email, password, isForgotPassword, isVerified]
-  );
-
-  // Parallax do mouse quando ativo na tela de bloqueio
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (e.pointerType === "touch") return;
-    if (!isLockEffectActive || lockEffectType !== "mouse") return;
-    const nx = (e.clientX / window.innerWidth) * 2 - 1;
-    const ny = (e.clientY / window.innerHeight) * 2 - 1;
-    setLockMouse({ x: nx * 14, y: -ny * 10 });
-  };
-
-  // Animação dinâmica do background adaptada para celular e computador
-  // Mantém o plano de fundo sempre vivo, cinematográfico e fluido em 100% da tela do smartphone
-  const getBgAnimationConfig = () => {
-    const lockStrength = (getEffectStrength("lockscreen", lockEffectType, bgEffect) || 100) / 100;
-    // Efeito configurado ou padrão cinemático contínuo para nunca ficar estático
-    const effect = isLockEffectActive ? lockEffectType : "drift";
-    // Em celular touch screen, o efeito mouse converte-se organicamente para deriva contínua
-    const effectiveEffect = (isMobile && effect === "mouse") ? "drift" : effect;
-    const baseScale = isMobile ? Math.max(1.16, bgInfo.scale || 1.16) : Math.max(1.10, bgInfo.scale || 1.10);
-
-    switch (effectiveEffect) {
-      case "mouse":
-        return {
-          animate: {
-            scale: baseScale + 0.05 * lockStrength,
-            x: lockMouse.x * lockStrength,
-            y: lockMouse.y * lockStrength,
-            rotate: 0,
-            opacity: 1,
-          },
-          transition: { type: "spring", stiffness: 120, damping: 20 },
-        };
-      case "pulse":
-        return {
-          animate: {
-            scale: [baseScale, baseScale + (isMobile ? 0.08 : 0.065) * lockStrength, baseScale],
-            opacity: [0.92, 1, 0.92],
-            x: 0,
-            y: 0,
-            rotate: 0,
-          },
-          transition: {
-            duration: isMobile ? 11 : 12,
-            repeat: Infinity,
-            ease: "easeInOut",
-          },
-        };
-      case "drift":
-      default:
-        return {
-          animate: {
-            scale: [
-              baseScale,
-              baseScale + (isMobile ? 0.07 : 0.06) * lockStrength,
-              baseScale + (isMobile ? 0.03 : 0.04) * lockStrength,
-              baseScale + (isMobile ? 0.07 : 0.06) * lockStrength,
-              baseScale,
-            ],
-            x: ["0%", `${(-2.2 * lockStrength).toFixed(2)}%`, `${(1.8 * lockStrength).toFixed(2)}%`, `${(-1.2 * lockStrength).toFixed(2)}%`, "0%"],
-            y: ["0%", `${(1.8 * lockStrength).toFixed(2)}%`, `${(-1.6 * lockStrength).toFixed(2)}%`, `${(-2.0 * lockStrength).toFixed(2)}%`, "0%"],
-            rotate: 0,
-            opacity: 1,
-          },
-          transition: {
-            duration: isMobile ? 24 : 28,
-            repeat: Infinity,
-            ease: "easeInOut",
-          },
-        };
-      case "orbit":
-        return {
-          animate: {
-            scale: [baseScale, baseScale + 0.05 * lockStrength, baseScale, baseScale + 0.05 * lockStrength, baseScale],
-            x: ["0%", `${(1.6 * lockStrength).toFixed(2)}%`, "0%", `${(-1.6 * lockStrength).toFixed(2)}%`, "0%"],
-            y: [`${(-1.8 * lockStrength).toFixed(2)}%`, "0%", `${(1.8 * lockStrength).toFixed(2)}%`, "0%", `${(-1.8 * lockStrength).toFixed(2)}%`],
-            rotate: isMobile ? [0, 0.3 * lockStrength, 0, -0.3 * lockStrength, 0] : [0, 0.6 * lockStrength, 0, -0.6 * lockStrength, 0],
-            opacity: 1,
-          },
-          transition: {
-            duration: isMobile ? 20 : 22,
-            repeat: Infinity,
-            ease: "easeInOut",
-          },
-        };
-      case "aurora":
-        return {
-          animate: {
-            scale: [baseScale, baseScale + 0.05 * lockStrength, baseScale],
-            x: [`${(-1.2 * lockStrength).toFixed(2)}%`, `${(1.2 * lockStrength).toFixed(2)}%`, `${(-1.2 * lockStrength).toFixed(2)}%`],
-            y: [`${(-1 * lockStrength).toFixed(2)}%`, `${(1 * lockStrength).toFixed(2)}%`, `${(-1 * lockStrength).toFixed(2)}%`],
-            rotate: 0,
-            opacity: 1,
-          },
-          transition: {
-            duration: 16,
-            repeat: Infinity,
-            ease: "easeInOut",
-          },
-        };
-      case "prism":
-        return {
-          animate: {
-            scale: [baseScale, baseScale + 0.04 * lockStrength, baseScale + 0.02 * lockStrength, baseScale + 0.04 * lockStrength, baseScale],
-            rotate: isMobile ? [0, 0.25 * lockStrength, 0, -0.25 * lockStrength, 0] : [0, 0.4 * lockStrength, 0, -0.4 * lockStrength, 0],
-            x: ["0%", `${(1.2 * lockStrength).toFixed(2)}%`, `${(-1 * lockStrength).toFixed(2)}%`, "0%"],
-            y: ["0%", `${(-1.2 * lockStrength).toFixed(2)}%`, `${(1.2 * lockStrength).toFixed(2)}%`, "0%"],
-            opacity: [0.95, 1, 0.95],
-          },
-          transition: {
-            duration: 18,
-            repeat: Infinity,
-            ease: "easeInOut",
-          },
-        };
+    if (checked && user && !isAdminPreview) {
+      let postRedirect: string | null = null;
+      try {
+        postRedirect = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
+        if (postRedirect) sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+      } catch {}
+      navigate(postRedirect || "/", { replace: true });
     }
-  };
+  }, [checked, user, isAdminPreview, navigate]);
 
-  const bgAnim = getBgAnimationConfig();
+  const canSubmit = useMemo(() => {
+    if (isForgotPassword) return email.trim().length > 3 && isVerified;
+    return email.trim().length > 3 && password.length >= 3 && isVerified;
+  }, [email, password, isForgotPassword, isVerified]);
 
   async function executeActualLogin() {
     setIsLoading(true);
@@ -380,7 +267,6 @@ export default function Login() {
       await signInWithPassword(email.trim(), password);
       setSessionUnlocked(true);
 
-      // Salva dados de login SOMENTE se o usuário marcou para salvar credenciais
       try {
         if (rememberMe) {
           localStorage.setItem("gm_has_logged_in_once", "true");
@@ -402,32 +288,27 @@ export default function Login() {
         }
       } catch {}
 
-      navigate("/", { replace: true });
+      let postRedirect: string | null = null;
+      try {
+        postRedirect = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
+        if (postRedirect) sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+      } catch {}
+
+      navigate(postRedirect || "/", { replace: true });
     } catch (err: any) {
       let msg = err?.message || "Erro ao conectar.";
-      
+
       if (msg.includes("Invalid login credentials") || msg.includes("invalid_grant")) {
         msg = "E-mail ou senha incorretos.";
       } else if (msg.includes("Email not confirmed")) {
         msg = "Por favor, confirme seu e-mail antes de fazer login.";
       }
-      
+
       setErrorMessage(msg);
     } finally {
       setIsLoading(false);
     }
   }
-
-  const handleDirectAdminLogin = () => {
-    setEmail("gmedificacao@gmail.com");
-    setPassword("");
-    setErrorMessage("");
-    setSuccessMessage("Conta Administrador Master (gmedificacao@gmail.com) selecionada. Digite sua senha para entrar.");
-    setTimeout(() => {
-      const pwdInput = document.getElementById("login-password") as HTMLInputElement;
-      if (pwdInput) pwdInput.focus();
-    }, 150);
-  };
 
   const handleGoogleLogin = async () => {
     setIsGoogleLoading(true);
@@ -436,12 +317,13 @@ export default function Login() {
       await signInWithGoogle();
     } catch (err: any) {
       console.error("Erro ao iniciar login com Google:", err);
-      setErrorMessage(err?.message || "Erro ao conectar com Google. Verifique a configuração no Supabase.");
+      setErrorMessage(
+        err?.message || "Erro ao conectar com Google. Verifique a configuração no Supabase."
+      );
       setIsGoogleLoading(false);
     }
   };
 
-  // Alternar para nova conta ou limpar perfil salvo
   const handleSwitchAccount = () => {
     setEmail("");
     setPassword("");
@@ -483,7 +365,6 @@ export default function Login() {
       return;
     }
 
-    // Se este dispositivo já possui um PIN ativo para este usuário, exige o PIN primeiro
     if (isPinActiveForUser) {
       setShowPinVerifyModal(true);
       return;
@@ -499,7 +380,7 @@ export default function Login() {
 
   if (!checked) {
     return (
-      <div className="gm-layout flex-col items-center justify-center p-6 min-h-screen">
+      <div className="gm-layout flex-col items-center justify-center p-6 min-h-screen bg-[#08090C]">
         <Card className="gm-compact text-center" style={{ maxWidth: 420, width: "100%" }}>
           <div className="flex items-center justify-center gap-2">
             <Loader2 className="animate-spin" />
@@ -510,53 +391,55 @@ export default function Login() {
     );
   }
 
-  const effectiveLogo = savedProfile.logo || settings?.company_logo_url;
   const isReturningUser = savedProfile.hasLoggedInOnce;
-
-  // A prévia de avatares só será mostrada para o usuário que já fez cadastro e login uma vez, e deixou suas credenciais salvas no navegador
   const showSavedAvatarPreview = Boolean(
     savedProfile.hasLoggedInOnce &&
-    savedProfile.rememberCredentials &&
-    savedProfile.email &&
-    savedProfile.email.trim().length > 0 &&
-    !isForgotPassword
+      savedProfile.rememberCredentials &&
+      savedProfile.email &&
+      savedProfile.email.trim().length > 0 &&
+      !isForgotPassword
   );
 
-  return (
-    <div 
-      onPointerMove={handlePointerMove}
-      className="gm-login-page-root min-h-[100dvh] lg:h-[100dvh] w-full flex flex-col lg:flex-row bg-[#0B0B0C] text-[#f2f2f3] relative overflow-x-hidden lg:overflow-hidden selection:bg-[var(--gm-primary)] selection:text-white"
-    >
-      {/* ------------------------------------------------------------- */}
-      {/* MOBILE BACKDROP: Fundo limpo e consistente na borda mobile    */}
-      {/* ------------------------------------------------------------- */}
-      <div 
-        className="lg:hidden fixed inset-0 pointer-events-none overflow-hidden z-0 flex items-center justify-center select-none bg-[#0B0B0C]"
-        aria-hidden="true"
-      >
-        <div
-          className="w-full h-full"
-          style={{
-            background:
-              "radial-gradient(circle at 50% 24%, rgba(254, 84, 11, 0.08) 0%, #0B0B0C 60%)",
-          }}
-        />
-      </div>
+  const capabilities = [
+    "Orçamentos",
+    "Propostas",
+    "Gráfica",
+    "Financeiro",
+    "Clientes",
+    "Contratos",
+  ];
 
+  return (
+    <div className="gm-login-page-root min-h-[100dvh] lg:h-[100dvh] w-full flex flex-col lg:flex-row bg-[#08090C] text-[#F4F4F6] relative overflow-x-hidden lg:overflow-hidden selection:bg-[var(--gm-primary)] selection:text-white">
       {/* ------------------------------------------------------------- */}
-      {/* LADO ESQUERDO: Painel de Credenciais Minimalista Forge        */}
+      {/* LADO ESQUERDO: Painel de Credenciais Premium                  */}
       {/* ------------------------------------------------------------- */}
       <div
-        className="w-full lg:w-[480px] xl:w-[540px] 2xl:w-[580px] min-h-[100dvh] lg:min-h-0 lg:h-full flex flex-col justify-between shrink-0 bg-[#0B0B0C] lg:border-r border-[#26262A] relative z-20 overflow-y-auto px-6 sm:px-10 lg:px-12 xl:px-14 shadow-2xl"
+        className="w-full lg:w-[490px] xl:w-[540px] 2xl:w-[580px] min-h-[100dvh] lg:min-h-0 lg:h-full flex flex-col justify-between shrink-0 bg-[#0A0B0F] lg:border-r border-white/[0.07] relative z-20 overflow-y-auto px-5 sm:px-9 lg:px-12 xl:px-14"
         style={{
-          paddingTop: "max(1.75rem, env(safe-area-inset-top, 0px))",
-          paddingBottom: "max(4.25rem, calc(env(safe-area-inset-bottom, 0px) + 3.75rem))",
+          paddingTop: "max(1.5rem, env(safe-area-inset-top, 0px))",
+          paddingBottom: "max(4.5rem, calc(env(safe-area-inset-bottom, 0px) + 3.75rem))",
           WebkitOverflowScrolling: "touch",
           touchAction: "pan-y",
+          boxShadow: "18px 0 60px -24px rgba(0, 0, 0, 0.72)",
         }}
       >
-        {/* Topo: LOGO OFICIAL DO APP */}
-        <div className="flex items-center justify-between gap-3 mb-5 sm:mb-7">
+        {/* Aura radial sutil no topo do painel de credenciais */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-56 opacity-70"
+          style={{
+            background:
+              "radial-gradient(ellipse 80% 60% at 18% 0%, rgba(254, 84, 11, 0.085) 0%, transparent 72%)",
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-[#FE540B]/35 to-transparent"
+        />
+
+        {/* Topo: Logo Oficial + Indicador Limpo de Conexão Segura */}
+        <div className="relative z-10 flex items-center justify-between gap-3 mb-5 sm:mb-6">
           {customLoginTopLogo ? (
             <div className="flex items-center min-h-[42px] min-w-0">
               <img
@@ -567,69 +450,196 @@ export default function Login() {
               />
             </div>
           ) : (
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-[9px] flex items-center justify-center overflow-hidden shrink-0 shadow-none bg-[#333333] border border-[#26262A] p-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-[11px] flex items-center justify-center overflow-hidden shrink-0 bg-[#1C1D24] border border-white/[0.10] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
                 <img
                   src={OFFICIAL_APP_LOGO_URL}
                   alt="Logo Oficial CardDigital GM"
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover scale-[1.06] transform block"
                 />
               </div>
               <div className="flex flex-col min-w-0">
-                <div className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-1 leading-tight">
-                  CardDigital <span className="text-[#FE540B] font-black" style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 800 }}>GM</span>
+                <div className="text-[17px] sm:text-[18px] font-black tracking-[-0.025em] text-white flex items-center gap-1 leading-tight whitespace-nowrap">
+                  <span>CardDigital</span>
+                  <span
+                    className="text-[#FE540B] font-black"
+                    style={{ fontFamily: "'Funnel Display', sans-serif", fontWeight: 800 }}
+                  >
+                    GM
+                  </span>
                 </div>
-                <div className="text-[11px] font-bold text-[#8B8B92] uppercase tracking-widest mt-0.5">
+                <div className="text-[10.5px] font-semibold text-zinc-400 tracking-[0.06em] mt-0.5 truncate">
                   Plataforma de Orçamentos
                 </div>
               </div>
             </div>
           )}
 
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[11px] font-mono uppercase shrink-0">
-            <ShieldCheck size={12} className="shrink-0" />
-            <span>Conexão Segura</span>
+          <div className="hidden sm:inline-flex items-center gap-1.5 text-emerald-400/95 text-[11.5px] font-semibold shrink-0 whitespace-nowrap">
+            <ShieldCheck size={14} className="shrink-0" />
+            <span>Conexão segura</span>
           </div>
         </div>
 
-        {/* Centro: Formulário de Login */}
-        <div className="my-auto py-2 max-w-[420px] w-full mx-auto">
+        {/* VITRINE MOBILE (Formato exato 2:1, exibida apenas em telas < lg) */}
+        <div className="lg:hidden relative z-10 mb-5 w-full max-w-[420px] mx-auto">
+          <div className="relative w-full aspect-[2/1] rounded-[20px] overflow-hidden bg-[#06070A] border border-white/[0.09] shadow-[0_18px_40px_-16px_rgba(0,0,0,0.8)] select-none">
+            {activeHeroUrl ? (
+              <>
+                {isActiveHeroVideo ? (
+                  <video
+                    key={activeHeroUrl}
+                    src={activeHeroUrl}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    onError={() => setHeroMediaFailed(true)}
+                    className="w-full h-full object-cover absolute inset-0"
+                    style={{
+                      objectPosition: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                      transform: `scale(${activeHeroVariant?.zoom ?? 1})`,
+                      transformOrigin: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                    }}
+                  />
+                ) : (
+                  <img
+                    src={activeHeroUrl}
+                    alt="Vitrine CardDigital GM"
+                    referrerPolicy="no-referrer"
+                    onError={() => setHeroMediaFailed(true)}
+                    className="w-full h-full object-cover absolute inset-0"
+                    style={{
+                      objectPosition: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                      transform: `scale(${activeHeroVariant?.zoom ?? 1})`,
+                      transformOrigin: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                    }}
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      "linear-gradient(180deg, rgba(6,7,10,0.16) 0%, rgba(6,7,10,0.08) 45%, rgba(6,7,10,0.68) 100%)",
+                  }}
+                />
+              </>
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div
+                  className="absolute inset-0 opacity-[0.14]"
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)",
+                    backgroundSize: "28px 28px",
+                  }}
+                />
+                <div className="absolute w-44 h-44 rounded-full bg-[#FE540B]/24 blur-3xl pointer-events-none" />
+                <div className="relative z-10 flex items-center gap-3.5 px-4">
+                  <motion.div
+                    animate={{ y: [0, -4, 0] }}
+                    transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                    className="w-14 h-14 rounded-[18px] p-[1.5px] bg-gradient-to-br from-[#FE540B]/85 via-[#FE540B]/25 to-white/15 shadow-lg shrink-0"
+                  >
+                    <div className="w-full h-full rounded-[16.5px] overflow-hidden bg-[#24262E] flex items-center justify-center">
+                      <img
+                        src={customHeroLogo || OFFICIAL_APP_LOGO_URL}
+                        alt="Logo Oficial do App"
+                        referrerPolicy="no-referrer"
+                        className={
+                          customHeroLogo
+                            ? "w-full h-full object-contain p-1.5 block"
+                            : "w-full h-full object-cover scale-[1.06] block"
+                        }
+                      />
+                    </div>
+                  </motion.div>
+                  <div className="min-w-0">
+                    <div
+                      className="text-[17px] font-extrabold tracking-tight leading-tight text-white"
+                      style={{ fontFamily: "'Funnel Display', sans-serif" }}
+                    >
+                      CardDigital <span className="text-[#FE540B]">GM</span>
+                    </div>
+                    <p className="text-[11.5px] text-zinc-300/90 mt-0.5 leading-snug">
+                      Seu estúdio criativo em um clique.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Lápis de edição ADM no canto superior direito da vitrine mobile */}
+            {canShowAdminEditPencil && (
+              <button
+                type="button"
+                onClick={handleOpenLoginBannerEditor}
+                title="Editar vitrine do login (Banner, GIF ou Vídeo Loop)"
+                aria-label="Editar vitrine do login"
+                className="absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-full bg-black/55 hover:bg-[#FE540B] text-white/85 hover:text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition-all duration-150 active:scale-95 cursor-pointer"
+              >
+                <Pencil size={13.5} strokeWidth={2} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Centro: Formulário de Login Refinado */}
+        <div className="relative z-10 my-auto py-1 max-w-[420px] w-full mx-auto">
           <div className="mb-5">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              {showSavedAvatarPreview ? "Bem-vindo de volta" : "Entrar na plataforma"}
+            <h1
+              className="text-[26px] sm:text-[31px] font-extrabold text-white tracking-[-0.03em] leading-[1.12]"
+              style={{ textWrap: "balance" }}
+            >
+              {isForgotPassword
+                ? "Recuperar acesso"
+                : showSavedAvatarPreview
+                  ? "Bem-vindo de volta"
+                  : "Entrar na plataforma"}
             </h1>
-            <p className="text-xs sm:text-sm text-[#8B8B92] mt-1.5 font-normal">
-              {showSavedAvatarPreview
-                ? "Entre na sua conta para continuar criando."
-                : "Digite seu e-mail e senha para acessar o sistema."}
+            <p className="text-[13px] sm:text-[13.5px] text-zinc-400 mt-1.5 leading-relaxed">
+              {isForgotPassword
+                ? "Informe seu e-mail cadastrado para receber o link de redefinição."
+                : showSavedAvatarPreview
+                  ? "Entre na sua conta para continuar criando com agilidade."
+                  : "Digite seu e-mail e senha para acessar seu estúdio."}
             </p>
           </div>
 
-          {/* AVATAR DO USUÁRIO SALVO: Exibido APENAS se já fez login antes e deixou credenciais salvas */}
+          {/* Card do Usuário Salvo (Refinado) */}
           {showSavedAvatarPreview && (
-            <div className="mb-4 p-3 rounded-md bg-[#131315] border border-[#26262A] flex items-center justify-between gap-3">
+            <div className="mb-4 p-3 rounded-[14px] bg-[#12141B] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] flex items-center justify-between gap-3 transition-colors hover:border-white/[0.14]">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative shrink-0">
-                  <div className="w-11 h-11 rounded-md overflow-hidden bg-[#0B0B0C] border border-[var(--gm-primary)]/40 flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-[11px] overflow-hidden bg-[#0A0B0F] border border-[#FE540B]/45 flex items-center justify-center">
                     {savedProfile.logo ? (
-                      <img src={savedProfile.logo} alt="Avatar" className="w-full h-full object-cover" />
+                      <img
+                        src={savedProfile.logo}
+                        alt="Avatar da conta"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
-                      <div className="text-[var(--gm-primary)] font-black text-sm uppercase">
+                      <div className="text-[var(--gm-primary,#FE540B)] font-black text-sm uppercase">
                         {savedProfile.companyName
                           ? savedProfile.companyName.substring(0, 2)
-                          : (savedProfile.email ? savedProfile.email.substring(0, 2) : "GM")}
+                          : savedProfile.email
+                            ? savedProfile.email.substring(0, 2)
+                            : "GM"}
                       </div>
                     )}
                   </div>
-                  <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#0B0B0C] flex items-center justify-center">
-                    <Check size={9} strokeWidth={3} className="text-black" />
+                  <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#12141B] flex items-center justify-center">
+                    <Check size={9} strokeWidth={3.2} className="text-[#052E16]" />
                   </div>
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <span className="text-white font-bold text-sm truncate">
+                  <span className="text-white font-bold text-[13.5px] tracking-[-0.01em] truncate">
                     {savedProfile.companyName || savedProfile.email.split("@")[0]}
                   </span>
-                  <span className="text-[#8B8B92] text-xs truncate">
+                  <span className="text-zinc-400 text-[12px] truncate">
                     {savedProfile.email}
                   </span>
                 </div>
@@ -638,74 +648,60 @@ export default function Login() {
               <button
                 type="button"
                 onClick={handleSwitchAccount}
-                className="text-xs font-semibold text-[var(--gm-primary,#FE540B)] hover:underline shrink-0 flex items-center gap-1 cursor-pointer px-2.5 py-1.5 rounded-[4px] hover:bg-[#1B1B1E] transition-colors whitespace-nowrap"
+                className="text-[12px] font-semibold text-[#FE540B] hover:text-[#FF7838] shrink-0 inline-flex items-center gap-1.5 cursor-pointer px-2.5 py-1.5 rounded-[9px] bg-[#FE540B]/10 hover:bg-[#FE540B]/18 border border-[#FE540B]/20 transition-all whitespace-nowrap"
                 title="Entrar com outro usuário"
               >
-                <RefreshCw size={11} />
+                <RefreshCw size={11.5} />
                 <span>Trocar</span>
               </button>
             </div>
           )}
 
-          {/* BOTÃO GOOGLE NO TOPO (Padrão visual Designers Hub) */}
+          {/* BOTÃO GOOGLE PREMIUM COM LOGO OFICIAL 4 CORES */}
           {!isForgotPassword && (
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={isLoading || isGoogleLoading}
-              className="w-full h-11 sm:h-12 rounded-[6px] border border-[#26262A] bg-[#131315] hover:bg-[#1B1B1E] hover:border-[#3F3F46] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group touch-manipulation mb-3.5"
+              className="w-full h-12 rounded-[13px] border border-white/[0.11] bg-[#151720] hover:bg-[#1C1F2B] hover:border-white/[0.22] active:scale-[0.99] text-white font-semibold text-[13.5px] tracking-[-0.01em] transition-all duration-150 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed touch-manipulation mb-4 shadow-[0_6px_20px_-10px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.08)]"
             >
               {isGoogleLoading ? (
                 <Loader2 size={18} className="animate-spin text-white" />
               ) : (
-                <svg className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                  />
-                </svg>
+                <span className="w-7 h-7 rounded-full bg-white flex items-center justify-center shrink-0 shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
+                  <GoogleOfficialLogo className="w-[17px] h-[17px]" />
+                </span>
               )}
-              <span>{isGoogleLoading ? "Conectando ao Google..." : "Continuar com Google"}</span>
+              <span className="whitespace-nowrap">
+                {isGoogleLoading ? "Conectando ao Google..." : "Continuar com Google"}
+              </span>
             </button>
           )}
 
-          {/* DIVISOR FORGE */}
+          {/* Divisor Editorial Limpo */}
           {!isForgotPassword && (
-            <div className="relative my-3 flex items-center justify-center">
-              <div className="border-t border-[#26262A] w-full" />
-              <span className="bg-[#0B0B0C] px-3 text-[11px] font-mono uppercase tracking-widest text-[#8B8B92] shrink-0">
-                ou com e-mail
+            <div className="relative my-3.5 flex items-center justify-center">
+              <div className="border-t border-white/[0.08] w-full" />
+              <span className="bg-[#0A0B0F] px-3.5 text-[11px] font-medium tracking-[0.06em] text-zinc-500 shrink-0">
+                ou entre com e-mail
               </span>
-              <div className="border-t border-[#26262A] w-full" />
+              <div className="border-t border-white/[0.08] w-full" />
             </div>
           )}
 
           {errorMessage && (
-            <div className="bg-red-500/10 border border-red-500/25 rounded-md p-2.5 text-red-200 text-xs sm:text-sm mb-3">
+            <div className="bg-rose-500/12 border border-rose-500/30 rounded-[12px] px-3.5 py-2.5 text-rose-200 text-xs sm:text-[13px] mb-3.5 leading-snug">
               {errorMessage}
             </div>
           )}
 
           {successMessage && (
-            <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-md p-2.5 text-emerald-200 text-xs sm:text-sm mb-3">
+            <div className="bg-emerald-500/12 border border-emerald-500/30 rounded-[12px] px-3.5 py-2.5 text-emerald-200 text-xs sm:text-[13px] mb-3.5 leading-snug">
               {successMessage}
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-3">
-            {/* CAMPO DE E-MAIL COM ESTILO FORGE-FIELD */}
+          <form onSubmit={handleLogin} className="space-y-3.5">
             <AnimatedInputField
               id="login-email"
               name="email"
@@ -721,14 +717,13 @@ export default function Login() {
               strokeColor="#10b981"
               icon={
                 isReturningUser && savedProfile.email ? (
-                  <UserCheck size={16} className="text-[var(--gm-primary)]" />
+                  <UserCheck size={16} className="text-[var(--gm-primary,#FE540B)]" />
                 ) : (
                   <Mail size={16} />
                 )
               }
             />
 
-            {/* CAMPO DE SENHA COM ESTILO FORGE-FIELD */}
             {!isForgotPassword && (
               <AnimatedInputField
                 id="login-password"
@@ -752,7 +747,7 @@ export default function Login() {
                       setErrorMessage("");
                       setSuccessMessage("");
                     }}
-                    className="text-[11px] font-mono uppercase tracking-wider text-[var(--gm-primary)] hover:underline font-medium cursor-pointer"
+                    className="text-[11.5px] font-semibold text-[#FE540B] hover:text-[#FF7838] hover:underline cursor-pointer transition-colors"
                     tabIndex={-1}
                   >
                     Esqueceu a senha?
@@ -762,7 +757,7 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="text-[#8b8b92] hover:text-[#f2f2f3] transition-colors focus:outline-none p-1 cursor-pointer touch-manipulation flex items-center justify-center rounded"
+                    className="text-zinc-400 hover:text-white transition-colors focus:outline-none p-1 cursor-pointer touch-manipulation flex items-center justify-center rounded"
                     tabIndex={-1}
                     title={showPassword ? "Ocultar senha" : "Ver senha"}
                   >
@@ -773,26 +768,25 @@ export default function Login() {
             )}
 
             {!isForgotPassword && (
-              <label className="flex items-center gap-2.5 px-1 py-1 cursor-pointer select-none text-xs text-zinc-300 hover:text-white transition-colors">
+              <label className="flex items-center gap-2.5 px-0.5 py-0.5 cursor-pointer select-none text-[12.5px] text-zinc-300 hover:text-white transition-colors">
                 <input
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-white/20 bg-[#13151b] text-[var(--gm-primary,#FE540B)] focus:ring-0 focus:ring-offset-0 accent-[var(--gm-primary,#FE540B)] cursor-pointer"
+                  className="w-4 h-4 rounded border-white/20 bg-[#14151B] text-[var(--gm-primary,#FE540B)] focus:ring-0 focus:ring-offset-0 accent-[var(--gm-primary,#FE540B)] cursor-pointer"
                 />
-                <span className="font-medium tracking-wide">Salvar credenciais neste navegador</span>
+                <span className="font-medium">Salvar credenciais neste navegador</span>
               </label>
             )}
 
-            {/* Verificador de Segurança */}
             <div>
               <SecurityVerifier onVerifyChange={setIsVerified} />
             </div>
 
-            {/* Botão de Entrar (Padrão Forge High-Contrast) */}
+            {/* CTA Primário Premium */}
             <button
               type="submit"
-              className="login-submit-btn w-full h-11 sm:h-12 rounded-[6px] bg-[var(--gm-btn-bg,var(--gm-primary,#FE540B))] text-white font-bold text-sm hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center mt-1 uppercase tracking-wider disabled:cursor-not-allowed"
+              className="login-submit-btn w-full h-12 rounded-[13px] bg-gradient-to-b from-[#FF6520] to-[#EA4804] text-white font-bold text-[13.5px] tracking-[0.02em] hover:brightness-110 active:scale-[0.99] transition-all duration-150 cursor-pointer flex items-center justify-center mt-1 disabled:cursor-not-allowed shadow-[0_12px_28px_-10px_rgba(254,84,11,0.58),inset_0_1px_0_rgba(255,255,255,0.28)]"
               disabled={!canSubmit || isLoading || isGoogleLoading}
             >
               {isLoading ? (
@@ -801,7 +795,9 @@ export default function Login() {
                   <span>{isForgotPassword ? "Enviando..." : "Entrando..."}</span>
                 </span>
               ) : (
-                <span>{isForgotPassword ? "Enviar link de recuperação" : "Entrar na plataforma"}</span>
+                <span>
+                  {isForgotPassword ? "Enviar link de recuperação" : "Entrar na plataforma"}
+                </span>
               )}
             </button>
 
@@ -813,160 +809,259 @@ export default function Login() {
                   setErrorMessage("");
                   setSuccessMessage("");
                 }}
-                className="w-full text-center text-xs sm:text-sm text-[#CBD5E1] hover:text-white transition-colors mt-2 py-1 font-medium cursor-pointer"
+                className="w-full text-center text-xs sm:text-sm text-zinc-300 hover:text-white transition-colors mt-2 py-1 font-medium cursor-pointer"
               >
                 Voltar para o login
               </button>
             )}
 
             {!isForgotPassword && (
-              <div className="pt-2 text-center">
+              <div className="pt-1 text-center">
                 <Link
                   to="/register"
-                  className="w-full inline-flex items-center justify-center h-11 sm:h-12 rounded-[6px] border border-[#26262A] bg-[#131315] hover:bg-[#1B1B1E] hover:border-[#3F3F46] transition-colors font-semibold text-xs tracking-wide text-[#CBD5E1] hover:text-white active:scale-[0.99]"
+                  className="w-full inline-flex items-center justify-center h-11 rounded-[13px] border border-white/[0.08] bg-[#12141B]/80 hover:bg-[#171A23] hover:border-white/[0.16] transition-all font-medium text-[12.5px] text-zinc-300 hover:text-white active:scale-[0.99]"
                 >
-                  Ainda não tem conta? <span className="text-[var(--gm-primary,#FE540B)] ml-1.5 font-bold underline underline-offset-4">Criar conta</span>
+                  <span>Ainda não tem conta?</span>
+                  <span className="text-[#FE540B] ml-1.5 font-bold underline underline-offset-4">
+                    Criar conta
+                  </span>
                 </Link>
               </div>
             )}
           </form>
         </div>
 
-        {/* Rodapé da esquerda: Termos */}
-        <div className="pt-4 text-center text-[11px] text-zinc-500 font-normal">
+        {/* Rodapé discreto */}
+        <div className="relative z-10 pt-5 text-center text-[11px] text-zinc-500 font-normal">
           Ao continuar você concorda com nossos{" "}
-          <span className="underline hover:text-zinc-400 cursor-pointer">Termos</span> e{" "}
-          <span className="underline hover:text-zinc-400 cursor-pointer">Política de Privacidade</span>.
+          <span className="underline hover:text-zinc-300 cursor-pointer transition-colors">
+            Termos
+          </span>{" "}
+          e{" "}
+          <span className="underline hover:text-zinc-300 cursor-pointer transition-colors">
+            Política de Privacidade
+          </span>
+          .
         </div>
       </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* LADO DIREITO: Vitrine Animada com Logo Oficial do Aplicativo  */}
+      {/* LADO DIREITO (DESKTOP): Vitrine Cinematográfica Editável      */}
+      {/* Suporta Banner Imagem, GIF Animado ou Vídeo em Loop           */}
       {/* ------------------------------------------------------------- */}
-      <div className="hidden lg:flex flex-1 relative h-full overflow-hidden bg-[#07080A] flex-col justify-between p-10 xl:p-14 2xl:p-16 select-none">
-        {/* Camada de fundo técnica Forge + aura laranja central animada */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-          <div
-            className="absolute inset-0 opacity-[0.14]"
-            style={{
-              backgroundImage:
-                "linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)",
-              backgroundSize: "48px 48px",
-            }}
-          />
-          <motion.div
-            animate={{
-              scale: [1, 1.12, 1],
-              opacity: [0.45, 0.72, 0.45],
-            }}
-            transition={{
-              duration: 5.5,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }}
-            className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[480px] bg-gradient-to-br from-[#FE540B]/30 via-orange-600/10 to-transparent rounded-full blur-3xl pointer-events-none"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/45 pointer-events-none" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0B0B0C] via-transparent to-black/40 pointer-events-none" />
-        </div>
-
-        {/* Topo do painel direito: Badge */}
-        <div className="relative z-10 flex justify-end w-full">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#13141A]/90 border border-white/10 text-[#CBD5E1] text-xs font-semibold">
-            <ShieldCheck size={14} className="text-[#FE540B]" />
-            <span>App Oficial</span>
+      <div className="hidden lg:flex flex-1 relative h-full overflow-hidden bg-[#06070A] flex-col justify-between p-10 xl:p-14 2xl:p-16 select-none">
+        {/* Fundo: Mídia Personalizada (Vídeo Loop / GIF / Banner) OU Cenário Cinematográfico Padrão */}
+        {activeHeroUrl ? (
+          <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+            {isActiveHeroVideo ? (
+              <video
+                key={activeHeroUrl}
+                src={activeHeroUrl}
+                autoPlay
+                muted
+                loop
+                playsInline
+                onError={() => setHeroMediaFailed(true)}
+                className="w-full h-full object-cover will-change-transform"
+                style={{
+                  objectPosition: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                  transform: `scale(${activeHeroVariant?.zoom ?? 1})`,
+                  transformOrigin: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                }}
+              />
+            ) : (
+              <img
+                src={activeHeroUrl}
+                alt="Vitrine da Tela de Login"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroMediaFailed(true)}
+                className="w-full h-full object-cover will-change-transform"
+                style={{
+                  objectPosition: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                  transform: `scale(${activeHeroVariant?.zoom ?? 1})`,
+                  transformOrigin: `${activeHeroVariant?.posX ?? 50}% ${activeHeroVariant?.posY ?? 50}%`,
+                }}
+              />
+            )}
+            {/* Scrim editorial calibrado para contrastar tipografia na base e manter a mídia vibrante */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(180deg, rgba(6,7,10,0.28) 0%, rgba(6,7,10,0.06) 38%, rgba(6,7,10,0.72) 76%, rgba(6,7,10,0.94) 100%)",
+              }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#0A0B0F]/60 via-transparent to-black/25" />
           </div>
-        </div>
-
-        {/* Centro do painel direito: Miniatura do Logo Oficial do App em Animação */}
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center py-6">
-          <div className="relative flex items-center justify-center">
-            {/* Anel orbital externo */}
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ duration: 16, repeat: Infinity, ease: "linear" }}
-              className="absolute -inset-6 rounded-[40px] border border-dashed border-[#FE540B]/25 pointer-events-none"
+        ) : (
+          <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
+            {/* Grade arquitetônica refinada */}
+            <div
+              className="absolute inset-0 opacity-[0.11]"
+              style={{
+                backgroundImage:
+                  "linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)",
+                backgroundSize: "52px 52px",
+                maskImage:
+                  "radial-gradient(ellipse 75% 70% at 50% 45%, #000 25%, transparent 100%)",
+                WebkitMaskImage:
+                  "radial-gradient(ellipse 75% 70% at 50% 45%, #000 25%, transparent 100%)",
+              }}
             />
-            <motion.div
-              animate={{ rotate: -360 }}
-              transition={{ duration: 24, repeat: Infinity, ease: "linear" }}
-              className="absolute -inset-12 rounded-[52px] border border-white/[0.06] pointer-events-none"
-            />
-
-            {/* Caixa da Miniatura Oficial Animada (sem vazados internos) */}
+            {/* Aura ember principal suave */}
             <motion.div
               animate={{
-                y: [0, -10, 0],
-                scale: [1, 1.04, 1],
+                scale: [1, 1.1, 1],
+                opacity: [0.42, 0.68, 0.42],
               }}
               transition={{
-                duration: 4.5,
+                duration: 6,
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
-              className="relative w-36 h-36 xl:w-44 xl:h-44 rounded-[30px] p-[2px] bg-gradient-to-br from-[#FE540B]/80 via-[#FE540B]/25 to-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
-            >
-              <div className="w-full h-full rounded-[28px] overflow-hidden bg-[#333333] flex items-center justify-center border border-white/15">
-                <img
-                  src={customHeroLogo || OFFICIAL_APP_LOGO_URL}
-                  alt="Logo Oficial do App"
-                  referrerPolicy="no-referrer"
-                  className={
-                    customHeroLogo
-                      ? "w-full h-full object-contain p-3 block"
-                      : "w-full h-full object-cover scale-[1.06] transform block"
-                  }
-                />
-              </div>
-            </motion.div>
+              className="absolute top-[42%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[540px] h-[540px] rounded-full blur-3xl pointer-events-none"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(254,84,11,0.28) 0%, rgba(254,84,11,0.07) 48%, transparent 74%)",
+              }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#06070A] via-transparent to-black/40" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#0A0B0F]/75 via-transparent to-black/30" />
+          </div>
+        )}
+
+        {/* Topo do painel direito: Botão Voltar (em modo preview) à esquerda + App Oficial e Lápis de Edição ADM no canto superior direito */}
+        <div className="relative z-20 flex items-center justify-between gap-3 w-full">
+          <div>
+            {isAdminPreview && (
+              <button
+                type="button"
+                onClick={() => navigate("/admin/banners?tab=login&slot=login_hero")}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-md text-white text-xs font-semibold transition-all cursor-pointer"
+              >
+                <ArrowLeft size={14} />
+                <span>Voltar ao Editor</span>
+              </button>
+            )}
           </div>
 
-          <motion.div
-            animate={{ opacity: [0.75, 1, 0.75] }}
-            transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-            className="mt-8 flex items-center gap-1.5 text-xl xl:text-2xl font-extrabold tracking-wide"
-            style={{ fontFamily: "'Funnel Display', sans-serif" }}
-          >
-            <span className="text-white">CardDigital</span>
-            <span className="font-black text-[#FE540B]">GM</span>
-          </motion.div>
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 border border-white/[0.12] backdrop-blur-md text-zinc-200 text-xs font-semibold">
+              <ShieldCheck size={13.5} className="text-[#FE540B]" />
+              <span>App Oficial</span>
+            </div>
+
+            {canShowAdminEditPencil && (
+              <button
+                type="button"
+                onClick={handleOpenLoginBannerEditor}
+                title="Editar vitrine do login (Banner, GIF animado ou Vídeo em loop)"
+                aria-label="Editar vitrine do login"
+                className="w-9 h-9 rounded-full bg-black/50 hover:bg-[#FE540B] text-white/85 hover:text-white border border-white/18 hover:border-[#FE540B] backdrop-blur-md inline-flex items-center justify-center transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer shadow-[0_8px_20px_-6px_rgba(0,0,0,0.65)]"
+              >
+                <Pencil size={14.5} strokeWidth={2} />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Rodapé do painel direito: Tipografia de impacto e tags */}
-        <div className="relative z-10 flex items-end justify-between w-full">
+        {/* Centro do painel direito: Logo Oficial Animado (visível quando não há mídia personalizada) */}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center py-6">
+          {!activeHeroUrl && (
+            <>
+              <div className="relative flex items-center justify-center">
+                {/* Anéis orbitais de precisão */}
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
+                  className="absolute -inset-7 rounded-[42px] border border-dashed border-[#FE540B]/28 pointer-events-none"
+                />
+                <motion.div
+                  animate={{ rotate: -360 }}
+                  transition={{ duration: 30, repeat: Infinity, ease: "linear" }}
+                  className="absolute -inset-14 rounded-[56px] border border-white/[0.06] pointer-events-none"
+                />
+
+                {/* Caixa Esculpida do Logo Oficial Animado */}
+                <motion.div
+                  animate={{
+                    y: [0, -10, 0],
+                    scale: [1, 1.03, 1],
+                  }}
+                  transition={{
+                    duration: 4.8,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                  className="relative w-36 h-36 xl:w-44 xl:h-44 rounded-[32px] p-[2px] bg-gradient-to-br from-[#FE540B]/90 via-[#FE540B]/25 to-white/20 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.85),0_0_48px_-12px_rgba(254,84,11,0.28)]"
+                >
+                  <div className="w-full h-full rounded-[30px] overflow-hidden bg-[#272830] flex items-center justify-center border border-white/15">
+                    <img
+                      src={customHeroLogo || OFFICIAL_APP_LOGO_URL}
+                      alt="Logo Oficial do App"
+                      referrerPolicy="no-referrer"
+                      className={
+                        customHeroLogo
+                          ? "w-full h-full object-contain p-3 block"
+                          : "w-full h-full object-cover scale-[1.06] transform block"
+                      }
+                    />
+                  </div>
+                </motion.div>
+              </div>
+
+              <motion.div
+                animate={{ opacity: [0.82, 1, 0.82] }}
+                transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
+                className="mt-8 flex items-center gap-1.5 text-xl xl:text-2xl font-extrabold tracking-tight"
+                style={{ fontFamily: "'Funnel Display', sans-serif" }}
+              >
+                <span className="text-white">CardDigital</span>
+                <span className="font-black text-[#FE540B]">GM</span>
+              </motion.div>
+            </>
+          )}
+        </div>
+
+        {/* Rodapé do painel direito: Tipografia Editorial de Impacto */}
+        <div className="relative z-10 flex items-end justify-between gap-6 w-full">
           <div className="max-w-xl">
-            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#FE540B] font-bold mb-2">
-              CARD DIGITAL GM • PLATAFORMA
+            <div className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#FE540B] mb-2.5">
+              CardDigital GM · Plataforma
             </div>
-            <h2 className="text-3xl xl:text-4xl 2xl:text-5xl font-black text-white tracking-tight leading-[1.1] mb-3">
+            <h2
+              className="text-3xl xl:text-[42px] 2xl:text-[48px] font-black text-white tracking-[-0.03em] leading-[1.08] mb-3.5"
+              style={{ textWrap: "balance" }}
+            >
               Seu estúdio criativo, de volta em um clique.
             </h2>
-            <p className="text-zinc-300/90 text-sm xl:text-base font-normal leading-relaxed mb-6 max-w-lg">
+            <p className="text-zinc-300/90 text-sm xl:text-[15px] font-normal leading-relaxed mb-5 max-w-lg">
               Geração de propostas comerciais, controle financeiro, gestão de clientes e produção gráfica numa única plataforma.
             </p>
 
-            {/* Tags */}
-            <div className="flex flex-wrap items-center gap-2">
-              {["Orçamentos", "Propostas", "Gráfica", "Financeiro", "Clientes", "Contratos"].map((tag) => (
-                <span
-                  key={tag}
-                  className="px-3 py-1 rounded-[4px] text-xs font-semibold bg-[#131315]/90 hover:bg-[#1B1B1E] text-[#CBD5E1] border border-[#26262A] transition-colors"
-                >
-                  {tag}
-                </span>
+            {/* Capacidades em tipografia limpa sem excesso de caixas */}
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-medium text-zinc-300/90">
+              {capabilities.map((cap, idx) => (
+                <React.Fragment key={cap}>
+                  <span>{cap}</span>
+                  {idx < capabilities.length - 1 && (
+                    <span aria-hidden="true" className="text-[#FE540B]/70">
+                      ·
+                    </span>
+                  )}
+                </React.Fragment>
               ))}
             </div>
           </div>
 
-          {/* Botão de suporte flutuante */}
-          <div className="hidden xl:block mb-10">
+          <div className="hidden xl:block mb-10 shrink-0">
             <a
               href="https://wa.me/5598984242784"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[6px] bg-[#131315]/95 border border-[#26262A] text-[#CBD5E1] hover:text-white hover:border-[#3F3F46] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-black/50 hover:bg-black/70 border border-white/[0.12] hover:border-white/[0.24] backdrop-blur-md text-zinc-200 hover:text-white text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
             >
-              <HelpCircle size={14} className="text-[#8B8B92]" />
+              <HelpCircle size={14} className="text-[#FE540B]" />
               <span>Suporte</span>
             </a>
           </div>
@@ -986,7 +1081,6 @@ export default function Login() {
           onCancel={() => setShowPinVerifyModal(false)}
         />
       )}
-
     </div>
   );
 }

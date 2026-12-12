@@ -13,6 +13,7 @@ const routeLoaders: Record<string, LoaderFn> = {
   "/planos": () => import("../pages/Plans"),
   "/configuracoes": () => import("../pages/Configuracoes"),
   "/admin/usuarios": () => import("../pages/AdminUsersManager"),
+  "/admin/banners": () => import("../pages/AdminBannersPage"),
   "/register": () => import("../pages/Register"),
   "/admin/login": () => import("../pages/AdminLogin"),
   "/pix": () => import("../pages/PixCopy"),
@@ -48,11 +49,11 @@ export function preloadCoreRoutesIdle(): void {
   const coreRoutes = [
     "/budgets",
     "/clients",
+    "/financial",
+    "/configuracoes",
     "/expenses",
     "/market",
     "/notes",
-    "/financial",
-    "/configuracoes",
     "/planos",
     "/minha-bio",
   ];
@@ -63,18 +64,18 @@ export function preloadCoreRoutesIdle(): void {
     const nextPath = coreRoutes[idx++];
     const run = () => {
       preloadRoute(nextPath);
-      window.setTimeout(scheduleNext, 140);
+      window.setTimeout(scheduleNext, 80);
     };
 
     const idleCb = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
     if (typeof idleCb === "function") {
-      idleCb(run, { timeout: 1200 });
+      idleCb(run, { timeout: 800 });
     } else {
-      globalThis.setTimeout(run, 180);
+      globalThis.setTimeout(run, 100);
     }
   };
 
-  window.setTimeout(scheduleNext, 600);
+  window.setTimeout(scheduleNext, 250);
 }
 
 export const LazyBudgets = lazy(routeLoaders["/budgets"]);
@@ -87,6 +88,7 @@ export const LazyBio = lazy(routeLoaders["/minha-bio"]);
 export const LazyPlans = lazy(routeLoaders["/planos"]);
 export const LazyConfiguracoes = lazy(routeLoaders["/configuracoes"]);
 export const LazyAdminUsersManager = lazy(routeLoaders["/admin/usuarios"]);
+export const LazyAdminBannersPage = lazy(routeLoaders["/admin/banners"]);
 export const LazyRegister = lazy(routeLoaders["/register"]);
 export const LazyAdminLogin = lazy(routeLoaders["/admin/login"]);
 export const LazyPixCopy = lazy(routeLoaders["/pix"]);

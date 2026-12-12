@@ -40,28 +40,17 @@ export async function forceSavePushToken(tenantId: string, userId: string) {
 
     if (!("serviceWorker" in navigator)) return { ok: false, reason: "no_sw_api" };
 
-    // Unregister only conflicting/legacy service workers, preserving active /sw.js?v=9
-    const registrations = await navigator.serviceWorker.getRegistrations();
-    let existingSwReg: ServiceWorkerRegistration | undefined;
-    for (const registration of registrations) {
-      const scriptUrl =
-        registration.active?.scriptURL ||
-        registration.waiting?.scriptURL ||
-        registration.installing?.scriptURL ||
-        "";
-      if (scriptUrl.includes("/sw.js?v=9")) {
-        existingSwReg = registration;
-      } else {
-        await registration.unregister().catch(() => {});
-        console.log("[PushFCM] Unregistered legacy service worker:", registration.scope);
-      }
+    // Reutiliza o Service Worker unificado (/sw.js) sem nunca desregistrar ou sobrescrever a assinatura Web Push VAPID ativa
+    let swReg = await navigator.serviceWorker.getRegistration("/");
+    if (!swReg) {
+      swReg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
     }
-
-    const swReg = existingSwReg || (await navigator.serviceWorker.register("/sw.js?v=9"));
-    await swReg.update().catch(() => {});
-    
-    // Wait for the service worker to be ready
     const readySwReg = await navigator.serviceWorker.ready;
+    const existingWebPush = await readySwReg.pushManager?.getSubscription?.().catch(() => null);
+    if (existingWebPush) {
+      // Web Push VAPID real já está ativo e gerenciado pelo notificationEngine — evita conflito de applicationServerKey
+      return { ok: true };
+    }
 
     // Tenta registrar Background Sync (para Android/Chrome)
     try {

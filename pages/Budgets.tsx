@@ -115,10 +115,10 @@ type BudgetRow = {
 
 // ✅ Status oficiais
 const STATUS_OPTIONS = [
-  { value: "AGUARDANDO", label: "AGUARDANDO" },
-  { value: "APROVADO", label: "APROVADO" },
-  { value: "CONCLUIDO", label: "CONCLUÍDOS" },
-  { value: "CANCELADO", label: "CANCELADOS" },
+  { value: "AGUARDANDO", label: "AGUARDANDO", shortLabel: "AGUARD." },
+  { value: "APROVADO", label: "APROVADO", shortLabel: "APROV." },
+  { value: "CONCLUIDO", label: "CONCLUÍDOS", shortLabel: "CONCL." },
+  { value: "CANCELADO", label: "CANCELADOS", shortLabel: "CANC." },
 ];
 
 type TabKey = "AGUARDANDO" | "APROVADO" | "CONCLUIDOS" | "CANCELADOS" | "LIXEIRA";
@@ -371,7 +371,7 @@ function VirtualizedBudgetList({
                           e.stopPropagation();
                           updateStatusInstant(r.id, opt.value);
                         }}
-                        className={`gm-status-capsule h-7 px-2.5 rounded-[8px] text-[11px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer shrink-0 text-center whitespace-nowrap ${
+                        className={`gm-status-capsule h-7 px-3 rounded-full text-[11px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer shrink-0 text-center whitespace-nowrap ${
                           isActive ? activeCls : inactiveCls
                         }`}
                         title={`Alterar status para ${opt.label}`}
@@ -747,11 +747,13 @@ function VirtualizedBudgetGrid({
                           e.stopPropagation();
                           updateStatusInstant(r.id, opt.value);
                         }}
-                        className={`gm-status-capsule w-full h-9 sm:h-8 min-h-[36px] sm:min-h-[34px] px-1 rounded-[10px] text-[9.5px] sm:text-[10.5px] font-extrabold tracking-tight transition-all truncate flex items-center justify-center border cursor-pointer ${
+                        className={`gm-status-capsule w-full h-9 sm:h-8 min-h-[36px] sm:min-h-[34px] px-2 rounded-full text-[10px] sm:text-[10.5px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer whitespace-nowrap ${
                           isActive ? activeCls : inactiveCls
                         }`}
+                        title={opt.label}
                       >
-                        {opt.label}
+                        <span className="sm:hidden">{opt.shortLabel}</span>
+                        <span className="hidden sm:inline">{opt.label}</span>
                       </button>
                     );
                   })}
@@ -1060,11 +1062,36 @@ export default function Budgets() {
     });
   };
 
+  const openNewBudgetRef = React.useRef(openNewBudgetWithCheck);
+  openNewBudgetRef.current = openNewBudgetWithCheck;
+
+  useEffect(() => {
+    const onOpenNewBudgetEvent = () => {
+      openNewBudgetRef.current();
+    };
+    window.addEventListener("gm:open-new-budget", onOpenNewBudgetEvent);
+    return () => {
+      window.removeEventListener("gm:open-new-budget", onOpenNewBudgetEvent);
+    };
+  }, []);
+
   useEffect(() => {
     const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
     const params = new URLSearchParams(location.search || window.location.search || hashQuery);
-    if (params.get("new") === "true") {
-      openNewBudgetWithCheck();
+    const shouldOpenFromState = Boolean((location.state as { openNew?: unknown } | null)?.openNew);
+    if (params.get("new") === "true" || shouldOpenFromState) {
+      openNewBudgetRef.current();
+      if (params.has("new")) {
+        params.delete("new");
+      }
+      const remaining = params.toString();
+      navigate(
+        {
+          pathname: location.pathname,
+          search: remaining ? `?${remaining}` : "",
+        },
+        { replace: true, state: null }
+      );
     }
     const viewParam = (params.get("view") || params.get("mode") || "").toLowerCase();
     if (viewParam === "list" || viewParam === "lista" || viewParam === "listas") {
@@ -1072,7 +1099,7 @@ export default function Budgets() {
     } else if (viewParam === "grid" || viewParam === "grade") {
       handleSetViewMode("grid");
     }
-  }, [location.search]);
+  }, [location.pathname, location.search, location.key, location.state, navigate]);
 
   // Interrompe a sinalização quando o usuário passa o mouse ou clica no orçamento
   const stopSignal = (budgetId: string) => {
@@ -1678,6 +1705,18 @@ export default function Budgets() {
                 )}
               </div>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={openNewBudgetWithCheck}
+              className="h-11 sm:h-12 px-5 sm:px-6 rounded-full bg-white text-[#0F172A] hover:bg-white/92 active:scale-[0.97] font-extrabold text-[13.5px] sm:text-[14px] tracking-[-0.015em] inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-10px_rgba(0,0,0,0.45)] transition-all cursor-pointer whitespace-nowrap w-full sm:w-auto"
+              title="Criar novo orçamento"
+            >
+              <Plus size={17} strokeWidth={2.7} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <span>Novo Orçamento</span>
+            </button>
           </div>
         </div>
       </section>

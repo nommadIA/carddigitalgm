@@ -3,6 +3,8 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from "react-route
 import {
   ArrowLeft,
   Check,
+  ExternalLink,
+  Film,
   Image as ImageIcon,
   Loader2,
   Minus,
@@ -11,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  ShieldCheck,
   Smartphone,
   Upload,
   X,
@@ -24,11 +27,14 @@ import {
   CAROUSEL_BANNER_SLOTS,
   DEFAULT_VARIANT,
   FramingPreset,
+  LOGIN_BANNER_SLOTS,
   PLAN_BANNER_SLOTS,
   PLAN_FULL_BANNER_SLOTS,
   PLAN_MINI_BANNER_SLOTS,
   TOP_BANNER_SLOTS,
   createEmptySlotConfig,
+  isBannerGifUrl,
+  isBannerVideoUrl,
   normalizeSlotConfig,
   uploadGlobalBannerImage,
 } from "../lib/globalBanners";
@@ -118,11 +124,14 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
         zoom: 1,
         preset: "center",
       });
+      const isVid = isBannerVideoUrl(publicUrl) || file.type.startsWith("video/");
+      const isGifFile = isBannerGifUrl(publicUrl) || file.type === "image/gif";
+      const kindLabel = isVid ? "Vídeo em loop" : isGifFile ? "GIF animado" : "Imagem";
       onNotify(
-        `Imagem (${device === "desktop" ? "Desktop" : "Smartphone"}) enviada para ${meta.title}. Clique em "Salvar no banco de dados" para publicar.`
+        `${kindLabel} (${device === "desktop" ? "Desktop" : "Smartphone"}) enviado para ${meta.title}. Clique em "Salvar no banco de dados" para publicar.`
       );
     } catch (err: any) {
-      onNotify(err?.message || "Erro ao enviar imagem.", true);
+      onNotify(err?.message || "Erro ao enviar mídia.", true);
     } finally {
       setUploading(false);
     }
@@ -237,7 +246,10 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
 
   const isCarousel = meta.group === "carousel";
   const isPlan = meta.group === "plans";
+  const isLogin = meta.group === "login";
   const isFullPlan = meta.id.startsWith("plan_full_");
+  const isVideoVariant = isBannerVideoUrl(variant.url);
+  const isGifVariant = isBannerGifUrl(variant.url);
   const hasDesktop = Boolean(config.desktop?.url);
   const hasMobile = Boolean(config.mobile?.url);
   const recommendedText =
@@ -355,7 +367,7 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
             {meta.title}
           </h3>
           <p className="gm-banner-card-sub text-[11.5px] sm:text-[12px] font-medium mt-0.5 truncate">
-            {recommendedText} · Máx. 4 MB
+            {recommendedText} · {isLogin ? "Imagem/GIF até 8 MB · Vídeo Loop até 25 MB" : "Máx. 8 MB"}
           </p>
         </div>
 
@@ -406,7 +418,163 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
 
       {/* Pré-visualização Interativa */}
       <div className="flex justify-center">
-        {isCarousel ? (
+        {isLogin ? (
+          <div
+            ref={previewRef}
+            onPointerDown={handlePreviewPointerDown}
+            onPointerMove={handlePreviewPointerMove}
+            onPointerUp={handlePreviewPointerUp}
+            onPointerCancel={handlePreviewPointerUp}
+            onWheel={handlePreviewWheel}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            className={`relative overflow-hidden rounded-[22px] border border-white/14 select-none touch-none flex flex-col justify-between transition-all bg-[#07080B] ${
+              device === "mobile"
+                ? "w-full max-w-[360px] aspect-[2/1] p-4"
+                : "w-full aspect-[16/10] sm:aspect-[4/3] max-h-[420px] p-6 sm:p-7"
+            } ${
+              variant.url
+                ? dragging
+                  ? "cursor-grabbing"
+                  : "cursor-grab"
+                : "cursor-default"
+            }`}
+          >
+            {/* Mídia personalizada (Vídeo Loop, GIF animado ou Imagem Banner) */}
+            {variant.url ? (
+              <>
+                {isVideoVariant ? (
+                  <video
+                    key={variant.url}
+                    src={variant.url}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    className="w-full h-full object-cover absolute inset-0 pointer-events-none select-none"
+                    style={{
+                      objectPosition: `${variant.posX}% ${variant.posY}%`,
+                      transform: `scale(${variant.zoom})`,
+                      transformOrigin: `${variant.posX}% ${variant.posY}%`,
+                    }}
+                  />
+                ) : (
+                  <img
+                    src={variant.url}
+                    alt={meta.title}
+                    draggable={false}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover absolute inset-0 pointer-events-none select-none"
+                    style={{
+                      objectPosition: `${variant.posX}% ${variant.posY}%`,
+                      transform: `scale(${variant.zoom})`,
+                      transformOrigin: `${variant.posX}% ${variant.posY}%`,
+                    }}
+                  />
+                )}
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      device === "mobile"
+                        ? "linear-gradient(180deg, rgba(6,7,10,0.16) 0%, rgba(6,7,10,0.68) 100%)"
+                        : "linear-gradient(180deg, rgba(6,7,10,0.22) 0%, rgba(6,7,10,0.15) 45%, rgba(6,7,10,0.88) 100%)",
+                  }}
+                />
+              </>
+            ) : (
+              <div className="absolute inset-0 pointer-events-none">
+                <div
+                  className="absolute inset-0 opacity-[0.14]"
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)",
+                    backgroundSize: "36px 36px",
+                  }}
+                />
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full bg-[#FE540B]/20 blur-3xl" />
+              </div>
+            )}
+
+            {/* Topo da prévia */}
+            <div className="relative z-10 flex items-center justify-between gap-2 pointer-events-none">
+              <span className="px-2.5 py-1 rounded-full bg-black/60 border border-white/15 text-[10px] font-bold text-white/90 uppercase tracking-wider inline-flex items-center gap-1.5">
+                {isVideoVariant ? (
+                  <>
+                    <Film size={11} className="text-[var(--gm-primary,#FE540B)]" />
+                    <span>Vídeo Loop</span>
+                  </>
+                ) : isGifVariant ? (
+                  <>
+                    <ImageIcon size={11} className="text-[var(--gm-primary,#FE540B)]" />
+                    <span>GIF Animado</span>
+                  </>
+                ) : variant.url ? (
+                  <>
+                    <ImageIcon size={11} className="text-[var(--gm-primary,#FE540B)]" />
+                    <span>Banner Personalizado</span>
+                  </>
+                ) : (
+                  <span>Logo Animado Padrão</span>
+                )}
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#13141A]/85 border border-white/12 text-[10px] font-semibold text-white/85">
+                <ShieldCheck size={11} className="text-[#FE540B]" />
+                <span>App Oficial</span>
+              </span>
+            </div>
+
+            {/* Centro da prévia quando vazio (simula logo animado padrão) */}
+            {!variant.url && (
+              <div className="relative z-10 flex-1 flex flex-col items-center justify-center pointer-events-none my-1">
+                <div
+                  className={`${
+                    device === "mobile" ? "w-12 h-12 rounded-2xl" : "w-20 h-20 rounded-[22px]"
+                  } bg-gradient-to-br from-[#FE540B]/70 via-[#FE540B]/20 to-white/15 p-[1.5px] shadow-xl`}
+                >
+                  <div className="w-full h-full rounded-[inherit] bg-[#222328] flex items-center justify-center font-black text-white text-lg">
+                    GM
+                  </div>
+                </div>
+                {device === "desktop" && (
+                  <span className="mt-2.5 text-sm font-extrabold text-white tracking-tight">
+                    CardDigital <span className="text-[#FE540B]">GM</span>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Base da prévia (simula tipografia do painel de login) */}
+            <div className="relative z-10 flex items-end justify-between gap-3 pointer-events-none">
+              <div className="min-w-0">
+                {device === "desktop" ? (
+                  <>
+                    <span className="text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#FE540B] font-bold block">
+                      CARD DIGITAL GM · PLATAFORMA
+                    </span>
+                    <span className="text-[17px] sm:text-[20px] font-black text-white tracking-tight leading-tight block mt-0.5">
+                      Seu estúdio criativo, de volta em um clique.
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[11.5px] font-bold text-white/95 block truncate">
+                    Vitrine Mobile · Formato exato 2:1
+                  </span>
+                )}
+              </div>
+
+              {variant.url && (
+                <div className="px-2.5 py-1 rounded-full bg-[#0B0C10]/82 border border-white/15 text-[10.5px] font-bold text-white tabular-nums inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <Move size={10.5} className="text-[var(--gm-primary,#FE540B)]" />
+                  <span>
+                    X {variant.posX.toFixed(1)}% · Y {variant.posY.toFixed(1)}%
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : isCarousel ? (
           <div
             className={`w-full rounded-[18px] overflow-hidden border border-white/10 grid transition-all ${
               device === "mobile"
@@ -825,8 +993,16 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
           Atual:{" "}
           <strong className="gm-banner-card-title font-semibold">
             {variant.url
-              ? `Imagem personalizada (${device === "desktop" ? "Desktop" : "Smartphone"})`
-              : "Cor padrão do tema"}
+              ? `${
+                  isVideoVariant
+                    ? "Vídeo em loop"
+                    : isGifVariant
+                      ? "GIF animado"
+                      : "Imagem personalizada"
+                } (${device === "desktop" ? "Desktop" : "Smartphone"})`
+              : isLogin
+                ? "Logo animado padrão do aplicativo"
+                : "Cor padrão do tema"}
           </strong>
         </span>
         <span className="gm-banner-card-meta shrink-0">
@@ -837,12 +1013,16 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
         </span>
       </div>
 
-      {/* Botões Enviar imagem + Usar padrão */}
+      {/* Botões Enviar mídia + Usar padrão */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={
+            isLogin
+              ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+              : "image/jpeg,image/png,image/webp,image/gif"
+          }
           onChange={handleFileChange}
           className="hidden"
         />
@@ -857,7 +1037,13 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
           ) : (
             <Upload size={15} />
           )}
-          <span>{uploading ? "Enviando..." : "Enviar imagem"}</span>
+          <span>
+            {uploading
+              ? "Enviando..."
+              : isLogin
+                ? "Enviar imagem, GIF ou vídeo"
+                : "Enviar imagem"}
+          </span>
         </button>
 
         <button
@@ -879,13 +1065,13 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
       {/* Link Direto HTTPS */}
       <div className="space-y-1.5">
         <label className="gm-banner-card-meta text-[12px] font-medium block">
-          Ou colar link direto (HTTPS)
+          {isLogin ? "Ou colar link direto da imagem, GIF ou vídeo (HTTPS)" : "Ou colar link direto (HTTPS)"}
         </label>
         <input
           type="url"
           value={urlInput}
           onChange={(e) => handleUrlCommit(e.target.value)}
-          placeholder="https://exemplo.com/imagem.webp"
+          placeholder={isLogin ? "https://exemplo.com/vitrine.mp4 ou .gif / .webp" : "https://exemplo.com/imagem.webp"}
           className="gm-banner-url-input w-full h-10 px-3.5 rounded-[12px] text-[13px] outline-none transition-colors"
         />
       </div>
@@ -994,7 +1180,9 @@ export default function AdminBannersPage({
       ? "carousel"
       : rawTabParam === "plans"
         ? "plans"
-        : "top";
+        : rawTabParam === "login"
+          ? "login"
+          : "top";
   const focusSlotParam = embedded
     ? null
     : ((searchParams.get("slot") || null) as BannerSlotId | null);
@@ -1013,7 +1201,7 @@ export default function AdminBannersPage({
   useEffect(() => {
     if (embedded) return;
     const tabParam = searchParams.get("tab");
-    if (tabParam === "carousel" || tabParam === "top" || tabParam === "plans") {
+    if (tabParam === "carousel" || tabParam === "top" || tabParam === "plans" || tabParam === "login") {
       setActiveTab(tabParam);
     }
   }, [searchParams, embedded]);
@@ -1028,6 +1216,7 @@ export default function AdminBannersPage({
   const visibleSlots = useMemo(() => {
     if (activeTab === "carousel") return CAROUSEL_BANNER_SLOTS;
     if (activeTab === "plans") return PLAN_BANNER_SLOTS;
+    if (activeTab === "login") return LOGIN_BANNER_SLOTS;
     return TOP_BANNER_SLOTS;
   }, [activeTab]);
 
@@ -1184,19 +1373,35 @@ export default function AdminBannersPage({
 
       {/* Título & Subtítulo */}
       <div className="space-y-2">
-        <h1 className="gm-banner-card-title text-[clamp(1.65rem,2.6vw,2.2rem)] font-extrabold tracking-[-0.03em] leading-tight">
-          {activeTab === "carousel"
-            ? "Imagens dos Cards Iniciais"
-            : activeTab === "plans"
-              ? "Imagens de Fundo dos Planos"
-              : "Banners de Fundo do Topo"}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="gm-banner-card-title text-[clamp(1.65rem,2.6vw,2.2rem)] font-extrabold tracking-[-0.03em] leading-tight">
+            {activeTab === "carousel"
+              ? "Imagens dos Cards Iniciais"
+              : activeTab === "plans"
+                ? "Imagens de Fundo dos Planos"
+                : activeTab === "login"
+                  ? "Vitrine da Tela de Login"
+                  : "Banners de Fundo do Topo"}
+          </h1>
+          {activeTab === "login" && (
+            <button
+              type="button"
+              onClick={() => navigate("/login?preview=1")}
+              className="gm-banner-secondary-btn h-9 px-4 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
+            >
+              <ExternalLink size={13.5} />
+              <span>Visualizar Tela de Login</span>
+            </button>
+          )}
+        </div>
         <p className="gm-banner-card-meta text-[14px] leading-relaxed max-w-3xl">
           {activeTab === "carousel"
             ? "Personalize a imagem visual (Desktop e Smartphone) de cada um dos 4 containers animados da página inicial. Ao salvar, a atualização vai direto para o banco de dados e aparece automaticamente para todas as contas."
             : activeTab === "plans"
               ? "Personalize separadamente as imagens das Miniaturas dos Planos (carrossel animado na página inicial) e dos Cards de Planos em Tamanho Real (página Planos). Ao salvar, a atualização vai direto para o banco de dados para todas as contas."
-              : "Personalize a imagem de plano de fundo (Desktop e Smartphone) dos banners do topo de cada página do aplicativo. Ao salvar, a atualização vai direto para o banco de dados e aparece automaticamente para todas as contas."}
+              : activeTab === "login"
+                ? "Substitua a área do logo animado na tela de login por uma imagem banner, GIF animado ou vídeo em loop, com enquadramento independente para Desktop e Smartphone. Ao salvar, a vitrine é publicada globalmente para todos os acessos."
+                : "Personalize a imagem de plano de fundo (Desktop e Smartphone) dos banners do topo de cada página do aplicativo. Ao salvar, a atualização vai direto para o banco de dados e aparece automaticamente para todas as contas."}
         </p>
       </div>
 
@@ -1220,7 +1425,7 @@ export default function AdminBannersPage({
         </div>
       )}
 
-      {/* Alternador entre Banners do Topo, Cards Animados e Planos */}
+      {/* Alternador entre Banners do Topo, Cards Animados, Planos e Tela de Login */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           className="gm-banner-device-switch grid grid-cols-1 sm:inline-flex items-center p-1 rounded-[16px] sm:rounded-full border gap-1 w-full sm:w-auto"
@@ -1260,10 +1465,21 @@ export default function AdminBannersPage({
           >
             Cards de Planos ({PLAN_BANNER_SLOTS.length})
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "login"}
+            onClick={() => handleTabSwitch("login")}
+            className={`gm-banner-device-btn h-9.5 sm:h-9 px-4 rounded-[12px] sm:rounded-full text-[13px] font-bold inline-flex items-center justify-center w-full sm:w-auto transition-all cursor-pointer ${
+              activeTab === "login" ? "is-active" : ""
+            }`}
+          >
+            Tela de Login ({LOGIN_BANNER_SLOTS.length})
+          </button>
         </div>
       </div>
 
-      {/* Faixa de Especificações (3 colunas, igual ao ANEXO 2) */}
+      {/* Faixa de Especificações (3 colunas) */}
       <div className="gm-banner-specs-bar rounded-[18px] border px-4 sm:px-5 py-3.5 sm:py-4 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div>
           <span className="gm-banner-card-meta text-[11px] font-bold tracking-[0.04em] uppercase block">
@@ -1274,7 +1490,9 @@ export default function AdminBannersPage({
               ? "800 × 600 px (4:3) · Mobile 800 × 480 px"
               : activeTab === "plans"
                 ? "Miniaturas 900 × 600 px · Tamanho Real 760 × 1200 px"
-                : "Desktop 1600 × 440 px · Mobile 900 × 520 px"}
+                : activeTab === "login"
+                  ? "Desktop 1440 × 1080 px (4:3) · Mobile 1080 × 540 px (2:1)"
+                  : "Desktop 1600 × 440 px · Mobile 900 × 520 px"}
           </span>
         </div>
         <div>
@@ -1282,7 +1500,9 @@ export default function AdminBannersPage({
             Peso máximo por arquivo
           </span>
           <span className="gm-banner-card-title text-[13.5px] sm:text-[14px] font-bold mt-0.5 block">
-            Até 4 MB (otimização automática)
+            {activeTab === "login"
+              ? "Imagem/GIF até 8 MB · Vídeo Loop até 25 MB"
+              : "Até 8 MB (otimização automática)"}
           </span>
         </div>
         <div>
@@ -1290,7 +1510,9 @@ export default function AdminBannersPage({
             Formatos aceitos
           </span>
           <span className="gm-banner-card-title text-[13.5px] sm:text-[14px] font-bold mt-0.5 block">
-            JPG, PNG, WEBP ou GIF
+            {activeTab === "login"
+              ? "JPG, PNG, WEBP, GIF animado, MP4, WEBM ou MOV"
+              : "JPG, PNG, WEBP ou GIF"}
           </span>
         </div>
       </div>
@@ -1363,6 +1585,19 @@ export default function AdminBannersPage({
               ))}
             </div>
           </div>
+        </div>
+      ) : activeTab === "login" ? (
+        <div className="max-w-3xl">
+          {visibleSlots.map((meta) => (
+            <BannerSlotEditorCard
+              key={meta.id}
+              meta={meta}
+              config={draftSlots[meta.id] || createEmptySlotConfig()}
+              highlighted={focusSlotParam === meta.id}
+              onChange={handleSlotChange}
+              onNotify={showNotice}
+            />
+          ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">

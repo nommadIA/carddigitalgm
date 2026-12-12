@@ -31,10 +31,13 @@ export interface MediaFormatOption {
 
 export interface IdmSegmentThread {
   id: number;
+  start?: number;
+  cursor?: number;
+  end?: number;
   percentage: number;
   speed: string;
   rangeText: string;
-  status: 'connecting' | 'downloading' | 'complete';
+  status: 'connecting' | 'downloading' | 'retrying' | 'complete';
 }
 
 export interface IdmDownloadProgressReport {
@@ -48,6 +51,8 @@ export interface IdmDownloadProgressReport {
   transferRate: string;
   timeRemaining: string;
   threadsCount: number;
+  activeConnections?: number;
+  engineMode?: 'mdm-segmented' | 'mdm-stream' | 'yt-dlp';
   segments: IdmSegmentThread[];
   isComplete: boolean;
   blob?: Blob;
@@ -331,15 +336,44 @@ export interface BatchDownloadTask {
   transferRate: string;
   downloadedSize: string;
   totalSize: string;
+  connections?: number;
+  activeConnections?: number;
+  eta?: string;
+  engineMode?: 'mdm-segmented' | 'mdm-stream' | 'yt-dlp';
+  segments?: IdmSegmentThread[];
   error?: string;
   completedAt?: string;
 }
 
-function buildSegmentsFromProgress(percentage: number, speedText: string, totalSizeText: string): IdmSegmentThread[] {
+function formatEtaShort(etaSeconds?: number | null): string {
+  if (etaSeconds === null || etaSeconds === undefined || !Number.isFinite(etaSeconds) || etaSeconds < 0) {
+    return '';
+  }
+  const secs = Math.round(etaSeconds);
+  if (secs <= 0) return '00:00';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function buildSegmentsFromProgress(
+  percentage: number,
+  speedText: string,
+  totalSizeText: string,
+  threadsCount = 8
+): IdmSegmentThread[] {
+  const count = Math.max(1, Math.min(16, threadsCount || 8));
   const numericMb = parseFloat(totalSizeText) || 20;
-  const chunkSize = (numericMb / 8).toFixed(1);
-  return Array.from({ length: 8 }, (_, i) => {
-    const segPct = percentage >= 100 ? 100 : Math.min(99, Math.max(0, Math.floor(percentage * (0.9 + i * 0.015))));
+  const chunkSize = (numericMb / count).toFixed(1);
+  return Array.from({ length: count }, (_, i) => {
+    const segPct =
+      percentage >= 100
+        ? 100
+        : Math.min(99, Math.max(0, Math.floor(percentage * (0.9 + (i / count) * 0.12))));
     return {
       id: i + 1,
       percentage: segPct,
@@ -350,7 +384,7 @@ function buildSegmentsFromProgress(percentage: number, speedText: string, totalS
   });
 }
 
-async function pauseServerJob(jobId: string): Promise<void> {
+export async function pauseServerJob(jobId: string): Promise<void> {
   try {
     await fetch(mediaApiUrl('/api/media-job-pause'), {
       method: 'POST',
@@ -373,11 +407,12 @@ export async function downloadMediaItem(
   format: MediaFormatOption,
   onProgress?: (report: IdmDownloadProgressReport) => void,
   abortSignal?: AbortSignal,
-  options?: { existingJobId?: string; onJobCreated?: (jobId: string) => void }
+  options?: { existingJobId?: string; connections?: number; onJobCreated?: (jobId: string) => void }
 ): Promise<{ success: boolean; blob?: Blob; filename: string; jobId?: string; error?: string }> {
   const safeTitle = sanitizeFilename(media.title);
   const finalFilename = `${safeTitle}.${format.extension}`;
   const targetStreamUrl = format.directUrl || (format.type === 'image' ? media.thumbnail || media.url : media.url);
+  const requestedConnections = Math.max(1, Math.min(16, Math.round(options?.connections || 8)));
 
   if (onProgress) {
     onProgress({
@@ -385,13 +420,14 @@ export async function downloadMediaItem(
       filename: finalFilename,
       formatLabel: format.label,
       percentage: 2,
-      statusText: 'Iniciando tarefa no motor de extração...',
+      statusText: `Iniciando motor MDM (${requestedConnections}x conexões)...`,
       totalSize: format.filesizeApprox || '-- MB',
       downloadedSize: '0.0 MB',
       transferRate: '0.0 MB/s',
-      timeRemaining: 'Calculando...',
-      threadsCount: 8,
-      segments: buildSegmentsFromProgress(2, '0.0 MB/s', format.filesizeApprox || '20'),
+      timeRemaining: '',
+      threadsCount: requestedConnections,
+      activeConnections: 0,
+      segments: [],
       isComplete: false,
     });
   }
@@ -410,7 +446,7 @@ export async function downloadMediaItem(
       throw new Error('Download pausado pelo usuário');
     }
 
-    // 1. Cria ou retoma job assíncrono no servidor
+    // 1. Cria ou retoma job assíncrono no servidor (MDM Engine)
     const createRes = await fetch(mediaApiUrl('/api/media-job'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -421,6 +457,7 @@ export async function downloadMediaItem(
         quality: format.quality,
         filename: finalFilename,
         jobId: createdJobId || undefined,
+        connections: requestedConnections,
       }),
       signal: abortSignal,
     });
@@ -439,6 +476,15 @@ export async function downloadMediaItem(
         throw new Error(errBody?.error || `Falha ao transferir mídia (${streamRes.status})`);
       }
 
+      const rawCt = (streamRes.headers.get('content-type') || '').toLowerCase();
+      if (rawCt.includes('text/html') || rawCt.includes('application/json')) {
+        const errBody = await streamRes.json().catch(() => null);
+        throw new Error(
+          errBody?.error ||
+            'O servidor de origem retornou uma página web em vez de mídia direta (conteúdo privado ou protegido).'
+        );
+      }
+
       const contentType =
         streamRes.headers.get('content-type') ||
         (format.type === 'image'
@@ -450,6 +496,11 @@ export async function downloadMediaItem(
             ? 'audio/mp4'
             : 'audio/mpeg'
           : 'video/mp4');
+
+      const resolvedFilename =
+        format.type === 'audio' && rawCt.includes('audio/mp4') && finalFilename.endsWith('.mp3')
+          ? finalFilename.replace(/\.mp3$/i, '.m4a')
+          : finalFilename;
 
       const totalBytes = parseInt(streamRes.headers.get('content-length') || '0', 10) || 0;
       const chunks: BlobPart[] = [];
@@ -533,7 +584,7 @@ export async function downloadMediaItem(
       return {
         success: true,
         blob: completeBlob,
-        filename: finalFilename,
+        filename: resolvedFilename,
         jobId: createData.jobId ? String(createData.jobId) : undefined,
       };
     }
@@ -582,6 +633,18 @@ export async function downloadMediaItem(
           ? 92
           : Math.min(91, Math.max(3, Math.floor((jobStatus.percentage || 0) * 0.92)));
 
+      const serverSegments: IdmSegmentThread[] =
+        Array.isArray(jobStatus.segments) && jobStatus.segments.length > 0
+          ? jobStatus.segments
+          : buildSegmentsFromProgress(
+              mappedPct,
+              jobStatus.transferRate || '0.0 MB/s',
+              jobStatus.totalSize || '20',
+              jobStatus.connections || requestedConnections
+            );
+
+      const etaFormatted = formatEtaShort(jobStatus.etaSeconds);
+
       if (onProgress) {
         onProgress({
           active: true,
@@ -592,9 +655,14 @@ export async function downloadMediaItem(
           totalSize: jobStatus.totalSize || format.filesizeApprox || '-- MB',
           downloadedSize: jobStatus.downloadedSize || '0.0 MB',
           transferRate: jobStatus.transferRate || '0.0 MB/s',
-          timeRemaining: jobStatus.status === 'ready' ? '00:00:01' : 'Processando...',
-          threadsCount: 8,
-          segments: buildSegmentsFromProgress(mappedPct, jobStatus.transferRate || '0.0 MB/s', jobStatus.totalSize || '20'),
+          timeRemaining: etaFormatted || (jobStatus.status === 'ready' ? '00:01' : ''),
+          threadsCount: jobStatus.connections || requestedConnections,
+          activeConnections:
+            typeof jobStatus.activeConnections === 'number'
+              ? jobStatus.activeConnections
+              : requestedConnections,
+          engineMode: jobStatus.engineMode,
+          segments: serverSegments,
           isComplete: false,
         });
       }
@@ -655,7 +723,8 @@ export async function downloadMediaItem(
       parts.length = chunkDescriptors.length;
 
       let cursor = 0;
-      const concurrency = Math.min(6, chunkDescriptors.length);
+      const concurrency = Math.min(Math.max(4, requestedConnections), chunkDescriptors.length);
+      const chunkDone = new Array<boolean>(chunkDescriptors.length).fill(false);
 
       const rangeWorker = async () => {
         while (true) {
@@ -691,6 +760,7 @@ export async function downloadMediaItem(
           }
 
           parts[desc.index] = chunkBuf;
+          chunkDone[desc.index] = true;
           receivedBytes += chunkBuf.byteLength;
 
           const now = Date.now();
@@ -705,19 +775,32 @@ export async function downloadMediaItem(
             const dlMb = (receivedBytes / (1024 * 1024)).toFixed(1);
             const totMb = (totalBytes / (1024 * 1024)).toFixed(1);
 
+            const realChunkSegments: IdmSegmentThread[] = chunkDescriptors.map((d, idx2) => ({
+              id: idx2 + 1,
+              start: d.offset,
+              cursor: chunkDone[idx2] ? d.end + 1 : d.offset,
+              end: d.end + 1,
+              percentage: chunkDone[idx2] ? 100 : idx2 < cursor ? 50 : 0,
+              speed: chunkDone[idx2] ? '0.0 MB/s' : `${speedMb.toFixed(1)} MB/s`,
+              rangeText: `${(d.offset / (1024 * 1024)).toFixed(1)}MB - ${((d.end + 1) / (1024 * 1024)).toFixed(1)}MB`,
+              status: chunkDone[idx2] ? 'complete' : idx2 < cursor ? 'downloading' : 'connecting',
+            }));
+
             if (onProgress) {
               onProgress({
                 active: true,
                 filename: finalFilename,
                 formatLabel: format.label,
                 percentage: pct,
-                statusText: `Transferindo 6-Threads IDM (${dlMb} MB / ${totMb} MB)...`,
+                statusText: `Transferindo MDM ${concurrency}x (${dlMb} MB / ${totMb} MB)...`,
                 totalSize: `${totMb} MB`,
                 downloadedSize: `${dlMb} MB`,
                 transferRate: `${speedMb.toFixed(1)} MB/s`,
-                timeRemaining: '00:00:01',
-                threadsCount: 8,
-                segments: buildSegmentsFromProgress(pct, `${speedMb.toFixed(1)} MB/s`, totMb),
+                timeRemaining: '00:01',
+                threadsCount: requestedConnections,
+                activeConnections: concurrency,
+                engineMode: 'mdm-segmented',
+                segments: realChunkSegments,
                 isComplete: false,
               });
             }

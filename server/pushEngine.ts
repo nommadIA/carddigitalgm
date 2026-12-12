@@ -1,5 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "http";
 import { createRequire } from "module";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
 
 const require = createRequire(import.meta.url);
 const webpush = require("web-push") as typeof import("web-push");
@@ -10,6 +13,7 @@ export interface StoredPushSubscription {
   auth: string;
   userId: string | null;
   tenantId: string | null;
+  userEmail: string | null;
   timezone: string;
   platform: string;
   userAgent: string;
@@ -17,8 +21,61 @@ export interface StoredPushSubscription {
 }
 
 const MAX_BODY_BYTES = 64 * 1024;
-const MAX_STORED_SUBS = 2000;
+const MAX_STORED_SUBS = 4000;
 const subscriptionsByEndpoint = new Map<string, StoredPushSubscription>();
+
+const DATA_DIR = path.join(os.tmpdir(), "carddigital-gm-push");
+const SUBS_CACHE_FILE = path.join(DATA_DIR, "subscriptions.json");
+const VAPID_CACHE_FILE = path.join(DATA_DIR, "vapid-keys.json");
+
+let diskCacheLoaded = false;
+
+function ensureDataDir() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  } catch {}
+}
+
+function loadDiskSubscriptionsOnce() {
+  if (diskCacheLoaded) return;
+  diskCacheLoaded = true;
+  try {
+    if (!fs.existsSync(SUBS_CACHE_FILE)) return;
+    const raw = fs.readFileSync(SUBS_CACHE_FILE, "utf-8");
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item.endpoint === "string" && item.p256dh && item.auth) {
+          subscriptionsByEndpoint.set(item.endpoint, {
+            endpoint: item.endpoint,
+            p256dh: item.p256dh,
+            auth: item.auth,
+            userId: item.userId || null,
+            tenantId: item.tenantId || null,
+            userEmail: item.userEmail ? String(item.userEmail).toLowerCase() : null,
+            timezone: item.timezone || "America/Sao_Paulo",
+            platform: item.platform || "web",
+            userAgent: item.userAgent || "unknown",
+            updatedAt: Number(item.updatedAt) || Date.now(),
+          });
+        }
+      }
+    }
+  } catch {}
+}
+
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleDiskFlush() {
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    try {
+      ensureDataDir();
+      const arr = Array.from(subscriptionsByEndpoint.values());
+      fs.writeFileSync(SUBS_CACHE_FILE, JSON.stringify(arr), "utf-8");
+    } catch {}
+  }, 400);
+}
 
 let vapidState: {
   publicKey: string;
@@ -30,7 +87,7 @@ let vapidState: {
 function ensureVapidConfigured() {
   if (vapidState) return vapidState;
 
-  const envPub = (process.env.VAPID_PUBLIC_KEY || "").trim();
+  const envPub = (process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || "").trim();
   const envPriv = (process.env.VAPID_PRIVATE_KEY || "").trim();
   const envSubj = (process.env.VAPID_SUBJECT || "mailto:suporte@carddigitalgm.com.br").trim();
 
@@ -42,14 +99,41 @@ function ensureVapidConfigured() {
       persistent: true,
     };
   } else {
-    // Ephemeral fallback for dev/preview when VAPID env vars are not yet provisioned
-    const generated = webpush.generateVAPIDKeys();
-    vapidState = {
-      publicKey: generated.publicKey,
-      privateKey: generated.privateKey,
-      subject: envSubj,
-      persistent: false,
-    };
+    // Tenta reutilizar chaves salvas em disco para não invalidar inscrições existentes ao reiniciar o servidor
+    let loaded: { publicKey: string; privateKey: string } | null = null;
+    try {
+      if (fs.existsSync(VAPID_CACHE_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(VAPID_CACHE_FILE, "utf-8"));
+        if (parsed?.publicKey && parsed?.privateKey) {
+          loaded = { publicKey: String(parsed.publicKey), privateKey: String(parsed.privateKey) };
+        }
+      }
+    } catch {}
+
+    if (loaded) {
+      vapidState = {
+        publicKey: loaded.publicKey,
+        privateKey: loaded.privateKey,
+        subject: envSubj,
+        persistent: false,
+      };
+    } else {
+      const generated = webpush.generateVAPIDKeys();
+      vapidState = {
+        publicKey: generated.publicKey,
+        privateKey: generated.privateKey,
+        subject: envSubj,
+        persistent: false,
+      };
+      try {
+        ensureDataDir();
+        fs.writeFileSync(
+          VAPID_CACHE_FILE,
+          JSON.stringify({ publicKey: generated.publicKey, privateKey: generated.privateKey }),
+          "utf-8"
+        );
+      } catch {}
+    }
   }
 
   try {
@@ -61,11 +145,213 @@ function ensureVapidConfigured() {
   return vapidState;
 }
 
+function getSupabaseServerConfig(req?: IncomingMessage) {
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || "").trim();
+  const reqAuthHeader = typeof req?.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
+
+  if (!url) return null;
+
+  if (serviceKey) {
+    return {
+      url,
+      apiKey: serviceKey,
+      bearer: `Bearer ${serviceKey}`,
+      isServiceRole: true,
+    };
+  }
+
+  if (anonKey) {
+    return {
+      url,
+      apiKey: anonKey,
+      bearer: reqAuthHeader && reqAuthHeader.startsWith("Bearer ") ? reqAuthHeader : `Bearer ${anonKey}`,
+      isServiceRole: false,
+    };
+  }
+
+  return null;
+}
+
+async function fetchSubscriptionsFromSupabase(
+  filters: { userId?: string; tenantId?: string; userEmail?: string },
+  req?: IncomingMessage
+): Promise<StoredPushSubscription[]> {
+  const cfg = getSupabaseServerConfig(req);
+  if (!cfg) return [];
+
+  const orParts: string[] = [];
+  if (filters.userId && /^[0-9a-f-]{36}$/i.test(filters.userId)) {
+    orParts.push(`user_id.eq.${filters.userId}`);
+  }
+  if (filters.tenantId && /^[0-9a-f-]{36}$/i.test(filters.tenantId)) {
+    orParts.push(`tenant_id.eq.${filters.tenantId}`);
+  }
+  if (filters.userEmail && filters.userEmail.includes("@")) {
+    orParts.push(`user_email.ilike.${encodeURIComponent(filters.userEmail.toLowerCase())}`);
+  }
+
+  if (orParts.length === 0) return [];
+
+  const query = `${cfg.url}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth,user_id,tenant_id,user_email,timezone,platform,user_agent,updated_at&active=eq.true&or=(${orParts.join(",")})&limit=200`;
+
+  try {
+    const res = await fetch(query, {
+      method: "GET",
+      headers: {
+        apikey: cfg.apiKey,
+        Authorization: cfg.bearer,
+        Accept: "application/json",
+      },
+    });
+
+    if (!res.ok) {
+      // Fallback caso a coluna user_email ainda não tenha sido adicionada no Supabase
+      const fallbackOr = orParts.filter((p) => !p.startsWith("user_email."));
+      if (fallbackOr.length === 0) return [];
+      const fallbackUrl = `${cfg.url}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth,user_id,tenant_id,timezone,platform,user_agent,updated_at&active=eq.true&or=(${fallbackOr.join(",")})&limit=200`;
+      const fbRes = await fetch(fallbackUrl, {
+        method: "GET",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      });
+      if (!fbRes.ok) return [];
+      const fbRows = (await fbRes.json()) as any[];
+      return mapSupabaseRows(fbRows);
+    }
+
+    const rows = (await res.json()) as any[];
+    return mapSupabaseRows(rows);
+  } catch {
+    return [];
+  }
+}
+
+function mapSupabaseRows(rows: any[]): StoredPushSubscription[] {
+  if (!Array.isArray(rows)) return [];
+  const out: StoredPushSubscription[] = [];
+  for (const r of rows) {
+    if (!r || !isValidPushEndpoint(r.endpoint) || !isValidBase64Key(r.p256dh) || !isValidBase64Key(r.auth)) {
+      continue;
+    }
+    const sub: StoredPushSubscription = {
+      endpoint: String(r.endpoint).trim(),
+      p256dh: String(r.p256dh).trim(),
+      auth: String(r.auth).trim(),
+      userId: r.user_id ? String(r.user_id) : null,
+      tenantId: r.tenant_id ? String(r.tenant_id) : null,
+      userEmail: r.user_email ? String(r.user_email).toLowerCase() : null,
+      timezone: r.timezone ? String(r.timezone) : "America/Sao_Paulo",
+      platform: r.platform ? String(r.platform) : "web",
+      userAgent: r.user_agent ? String(r.user_agent) : "unknown",
+      updatedAt: r.updated_at ? Date.parse(r.updated_at) || Date.now() : Date.now(),
+    };
+    out.push(sub);
+    upsertMemorySubscription(sub);
+  }
+  return out;
+}
+
+async function upsertSubscriptionToSupabase(sub: StoredPushSubscription, req?: IncomingMessage) {
+  const cfg = getSupabaseServerConfig(req);
+  if (!cfg || !sub.userId) return;
+
+  const vapid = ensureVapidConfigured();
+  const row: Record<string, unknown> = {
+    endpoint: sub.endpoint,
+    p256dh: sub.p256dh,
+    auth: sub.auth,
+    user_id: sub.userId,
+    tenant_id: sub.tenantId,
+    user_email: sub.userEmail,
+    timezone: sub.timezone,
+    platform: sub.platform,
+    user_agent: sub.userAgent.slice(0, 300),
+    vapid_public_key: vapid.publicKey,
+    active: true,
+    updated_at: new Date().toISOString(),
+  };
+
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/push_subscriptions?on_conflict=endpoint`, {
+      method: "POST",
+      headers: {
+        apikey: cfg.apiKey,
+        Authorization: cfg.bearer,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      body: JSON.stringify(row),
+    });
+
+    if (!res.ok) {
+      // Retry sem user_email caso a coluna ainda não exista no banco do usuário
+      delete row.user_email;
+      await fetch(`${cfg.url}/rest/v1/push_subscriptions?on_conflict=endpoint`, {
+        method: "POST",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify(row),
+      }).catch(() => {});
+    }
+  } catch {}
+}
+
+async function removeEndpointFromSupabase(endpoint: string, req?: IncomingMessage) {
+  const cfg = getSupabaseServerConfig(req);
+  if (!cfg || !endpoint) return;
+  try {
+    await fetch(
+      `${cfg.url}/rest/v1/push_subscriptions?endpoint=eq.${encodeURIComponent(endpoint)}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Prefer: "return=minimal",
+        },
+      }
+    );
+  } catch {}
+}
+
+function normalizeAppUrl(raw: unknown, fallback = "/"): string {
+  const cleaned = sanitizeShortText(raw, fallback, 220);
+  if (cleaned.startsWith("/#/")) {
+    const legacy = cleaned.slice(2);
+    if (legacy === "/despesas") return "/expenses";
+    if (legacy === "/notas") return "/notes";
+    if (legacy === "/orcamentos") return "/budgets";
+    return legacy || "/";
+  }
+  if (cleaned === "/despesas") return "/expenses";
+  if (cleaned === "/notas") return "/notes";
+  if (cleaned === "/orcamentos") return "/budgets";
+  return cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
+}
+
 function sendJson(res: ServerResponse, statusCode: number, payload: Record<string, unknown>) {
   res.statusCode = statusCode;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Access-Control-Allow-Origin", "*");
   res.end(JSON.stringify(payload));
+}
+
+function setCorsOptions(res: ServerResponse) {
+  res.statusCode = 204;
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.end();
 }
 
 function readJsonBody(req: IncomingMessage): Promise<Record<string, any>> {
@@ -139,8 +425,8 @@ function sanitizeShortText(val: unknown, fallback: string, maxLen = 220): string
 }
 
 function upsertMemorySubscription(sub: StoredPushSubscription) {
+  loadDiskSubscriptionsOnce();
   if (!subscriptionsByEndpoint.has(sub.endpoint) && subscriptionsByEndpoint.size >= MAX_STORED_SUBS) {
-    // Evict oldest entry
     let oldestKey: string | null = null;
     let oldestTs = Infinity;
     for (const [key, item] of subscriptionsByEndpoint.entries()) {
@@ -152,6 +438,7 @@ function upsertMemorySubscription(sub: StoredPushSubscription) {
     if (oldestKey) subscriptionsByEndpoint.delete(oldestKey);
   }
   subscriptionsByEndpoint.set(sub.endpoint, sub);
+  scheduleDiskFlush();
 }
 
 export function handleGetVapidPublicKey(_req: IncomingMessage, res: ServerResponse) {
@@ -165,6 +452,7 @@ export function handleGetVapidPublicKey(_req: IncomingMessage, res: ServerRespon
 
 export async function handlePushSubscribe(req: IncomingMessage, res: ServerResponse) {
   try {
+    loadDiskSubscriptionsOnce();
     ensureVapidConfigured();
     const body = await readJsonBody(req);
     const endpoint = body.endpoint || body.subscription?.endpoint;
@@ -184,6 +472,10 @@ export async function handlePushSubscribe(req: IncomingMessage, res: ServerRespo
       auth: auth.trim(),
       userId: typeof body.userId === "string" && body.userId.trim() ? body.userId.trim().slice(0, 128) : null,
       tenantId: typeof body.tenantId === "string" && body.tenantId.trim() ? body.tenantId.trim().slice(0, 128) : null,
+      userEmail:
+        typeof body.userEmail === "string" && body.userEmail.trim()
+          ? body.userEmail.trim().toLowerCase().slice(0, 160)
+          : null,
       timezone: sanitizeShortText(body.timezone, "America/Sao_Paulo", 80),
       platform: sanitizeShortText(body.platform, "web", 40),
       userAgent: sanitizeShortText(body.userAgent || req.headers["user-agent"], "unknown", 280),
@@ -191,6 +483,7 @@ export async function handlePushSubscribe(req: IncomingMessage, res: ServerRespo
     };
 
     upsertMemorySubscription(record);
+    void upsertSubscriptionToSupabase(record, req);
 
     return sendJson(res, 200, {
       ok: true,
@@ -207,12 +500,15 @@ export async function handlePushSubscribe(req: IncomingMessage, res: ServerRespo
 
 export async function handlePushUnsubscribe(req: IncomingMessage, res: ServerResponse) {
   try {
+    loadDiskSubscriptionsOnce();
     const body = await readJsonBody(req);
     const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
     if (!endpoint) {
       return sendJson(res, 400, { ok: false, error: "Endpoint obrigatório." });
     }
     const deleted = subscriptionsByEndpoint.delete(endpoint);
+    if (deleted) scheduleDiskFlush();
+    void removeEndpointFromSupabase(endpoint, req);
     return sendJson(res, 200, { ok: true, deleted });
   } catch (err: any) {
     return sendJson(res, 400, { ok: false, error: err?.message || "Falha ao remover assinatura." });
@@ -222,7 +518,8 @@ export async function handlePushUnsubscribe(req: IncomingMessage, res: ServerRes
 async function sendToSubscription(
   sub: { endpoint: string; p256dh: string; auth: string },
   payload: Record<string, unknown>,
-  priority: "normal" | "critical"
+  priority: "normal" | "critical",
+  req?: IncomingMessage
 ) {
   ensureVapidConfigured();
   const pushSub = {
@@ -243,6 +540,8 @@ async function sendToSubscription(
     const statusCode = Number(err?.statusCode || 0);
     if (statusCode === 404 || statusCode === 410) {
       subscriptionsByEndpoint.delete(sub.endpoint);
+      scheduleDiskFlush();
+      void removeEndpointFromSupabase(sub.endpoint, req);
     }
     return {
       ok: false as const,
@@ -254,6 +553,7 @@ async function sendToSubscription(
 
 export async function handlePushSendTest(req: IncomingMessage, res: ServerResponse) {
   try {
+    loadDiskSubscriptionsOnce();
     ensureVapidConfigured();
     const body = await readJsonBody(req);
 
@@ -276,11 +576,26 @@ export async function handlePushSendTest(req: IncomingMessage, res: ServerRespon
     } else if (typeof body.endpoint === "string" && subscriptionsByEndpoint.has(body.endpoint.trim())) {
       const found = subscriptionsByEndpoint.get(body.endpoint.trim())!;
       target = { endpoint: found.endpoint, p256dh: found.p256dh, auth: found.auth };
-    } else if (typeof body.userId === "string" && body.userId.trim()) {
+    } else {
+      const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+      const tenantId = typeof body.tenantId === "string" ? body.tenantId.trim() : "";
+      const userEmail = typeof body.userEmail === "string" ? body.userEmail.trim().toLowerCase() : "";
+
       for (const item of subscriptionsByEndpoint.values()) {
-        if (item.userId === body.userId.trim()) {
+        if (
+          (userId && item.userId === userId) ||
+          (tenantId && item.tenantId === tenantId) ||
+          (userEmail && item.userEmail === userEmail)
+        ) {
           target = { endpoint: item.endpoint, p256dh: item.p256dh, auth: item.auth };
           break;
+        }
+      }
+
+      if (!target && (userId || tenantId || userEmail)) {
+        const dbSubs = await fetchSubscriptionsFromSupabase({ userId, tenantId, userEmail }, req);
+        if (dbSubs.length > 0) {
+          target = { endpoint: dbSubs[0].endpoint, p256dh: dbSubs[0].p256dh, auth: dbSubs[0].auth };
         }
       }
     }
@@ -304,7 +619,7 @@ export async function handlePushSendTest(req: IncomingMessage, res: ServerRespon
         : "Web Push real entregue pelo servidor! Funciona em Windows, macOS, Android e iPhone PWA.",
       320
     );
-    const url = sanitizeShortText(body.url, "/#/configuracoes", 180);
+    const url = normalizeAppUrl(body.url, "/configuracoes");
 
     const payload = {
       title,
@@ -339,7 +654,7 @@ export async function handlePushSendTest(req: IncomingMessage, res: ServerRespon
       });
     }
 
-    const result = await sendToSubscription(target, payload, priority);
+    const result = await sendToSubscription(target, payload, priority, req);
     if (!result.ok) {
       return sendJson(res, 502, {
         ok: false,
@@ -363,34 +678,53 @@ export async function handlePushSendTest(req: IncomingMessage, res: ServerRespon
 
 export async function handlePushDispatch(req: IncomingMessage, res: ServerResponse) {
   try {
+    loadDiskSubscriptionsOnce();
     ensureVapidConfigured();
     const body = await readJsonBody(req);
     const userId = typeof body.userId === "string" ? body.userId.trim() : "";
     const tenantId = typeof body.tenantId === "string" ? body.tenantId.trim() : "";
-    if (!userId && !tenantId) {
-      return sendJson(res, 400, { ok: false, error: "userId ou tenantId é obrigatório." });
+    const userEmail = typeof body.userEmail === "string" ? body.userEmail.trim().toLowerCase() : "";
+    const excludeEndpoint = typeof body.excludeEndpoint === "string" ? body.excludeEndpoint.trim() : "";
+
+    if (!userId && !tenantId && !userEmail) {
+      return sendJson(res, 400, { ok: false, error: "userId, tenantId ou userEmail é obrigatório." });
     }
 
-    const targets: StoredPushSubscription[] = [];
+    // Combina dispositivos persistidos no Supabase + cache local/memória (sem duplicar endpoint)
+    const targetMap = new Map<string, StoredPushSubscription>();
+
+    const dbSubs = await fetchSubscriptionsFromSupabase({ userId, tenantId, userEmail }, req);
+    for (const sub of dbSubs) {
+      if (excludeEndpoint && sub.endpoint === excludeEndpoint) continue;
+      targetMap.set(sub.endpoint, sub);
+    }
+
     for (const sub of subscriptionsByEndpoint.values()) {
-      if ((userId && sub.userId === userId) || (tenantId && sub.tenantId === tenantId)) {
-        targets.push(sub);
+      if (excludeEndpoint && sub.endpoint === excludeEndpoint) continue;
+      const matches =
+        (userId && sub.userId === userId) ||
+        (tenantId && sub.tenantId === tenantId) ||
+        (userEmail && sub.userEmail === userEmail);
+      if (matches && !targetMap.has(sub.endpoint)) {
+        targetMap.set(sub.endpoint, sub);
       }
     }
 
+    const targets = Array.from(targetMap.values());
     if (targets.length === 0) {
-      return sendJson(res, 200, { ok: true, sent: 0, failed: 0 });
+      return sendJson(res, 200, { ok: true, sent: 0, failed: 0, devices: 0 });
     }
 
     const priority: "normal" | "critical" = body.priority === "critical" ? "critical" : "normal";
     const payload = {
       title: sanitizeShortText(body.title, "CardDigital GM", 140),
-      body: sanitizeShortText(body.body, "Você tem um novo lembrete.", 320),
+      body: sanitizeShortText(body.body, "Você tem uma nova notificação.", 320),
       priority,
       critical: priority === "critical",
       silent: Boolean(body.silent) && priority !== "critical",
       tag: sanitizeShortText(body.tag, `gm-dispatch-${Date.now()}`, 90),
-      url: sanitizeShortText(body.url, "/", 180),
+      url: normalizeAppUrl(body.url, "/"),
+      icon: typeof body.icon === "string" && body.icon.startsWith("http") ? body.icon.slice(0, 500) : undefined,
       reminderId: typeof body.reminderId === "string" ? body.reminderId.slice(0, 120) : "",
       reminderType: typeof body.reminderType === "string" ? body.reminderType.slice(0, 40) : "ALERT",
       firedKey: typeof body.firedKey === "string" ? body.firedKey.slice(0, 140) : "",
@@ -402,19 +736,21 @@ export async function handlePushDispatch(req: IncomingMessage, res: ServerRespon
     let failed = 0;
     await Promise.all(
       targets.map(async (sub) => {
-        const r = await sendToSubscription(sub, payload, priority);
+        const r = await sendToSubscription(sub, payload, priority, req);
         if (r.ok) sent++;
         else failed++;
       })
     );
 
-    return sendJson(res, 200, { ok: true, sent, failed });
+    return sendJson(res, 200, { ok: true, sent, failed, devices: targets.length });
   } catch (err: any) {
     return sendJson(res, 400, { ok: false, error: err?.message || "Erro ao despachar push." });
   }
 }
 
 export function attachPushMiddlewares(server: any) {
+  loadDiskSubscriptionsOnce();
+
   // Garante cabeçalhos obrigatórios para /sw.js (sempre atualizado + escopo raiz)
   server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const pathname = (req.url || "").split("?")[0];
@@ -426,6 +762,7 @@ export function attachPushMiddlewares(server: any) {
   });
 
   server.middlewares.use("/api/push/vapid-public-key", (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === "OPTIONS") return setCorsOptions(res);
     if (req.method === "GET") {
       handleGetVapidPublicKey(req, res);
     } else {
@@ -435,6 +772,7 @@ export function attachPushMiddlewares(server: any) {
   });
 
   server.middlewares.use("/api/push/subscribe", (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === "OPTIONS") return setCorsOptions(res);
     if (req.method === "POST") {
       void handlePushSubscribe(req, res);
     } else {
@@ -444,6 +782,7 @@ export function attachPushMiddlewares(server: any) {
   });
 
   server.middlewares.use("/api/push/unsubscribe", (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === "OPTIONS") return setCorsOptions(res);
     if (req.method === "POST" || req.method === "DELETE") {
       void handlePushUnsubscribe(req, res);
     } else {
@@ -453,6 +792,7 @@ export function attachPushMiddlewares(server: any) {
   });
 
   server.middlewares.use("/api/push/send-test", (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === "OPTIONS") return setCorsOptions(res);
     if (req.method === "POST") {
       void handlePushSendTest(req, res);
     } else {
@@ -462,6 +802,7 @@ export function attachPushMiddlewares(server: any) {
   });
 
   server.middlewares.use("/api/push/dispatch", (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === "OPTIONS") return setCorsOptions(res);
     if (req.method === "POST") {
       void handlePushDispatch(req, res);
     } else {

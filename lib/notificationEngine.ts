@@ -102,9 +102,10 @@ const VIBRATE_INFO = [300, 120, 300, 120, 300];
 const RECURRING_DEFAULT_SLOTS = ["09:00", "14:00", "19:00"];
 
 let engineStarted = false;
-let currentContext: { userId: string | null; tenantId: string | null } = {
+let currentContext: { userId: string | null; tenantId: string | null; userEmail?: string | null } = {
   userId: null,
   tenantId: null,
+  userEmail: null,
 };
 let tickWorker: Worker | null = null;
 let fallbackIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -404,7 +405,7 @@ export function collectAllReminders(): SyncedReminder[] {
         preStartEnabled: Boolean(a.date && a.time),
         preStartTitle: `⏳ Em 30 min: ${a.clientName}`,
         preStartBody: `Agendado para ${a.time}.`,
-        url: isNote ? "/#/notas" : isExpense ? "/#/despesas" : "/#/orcamentos",
+        url: isNote ? "/notes" : isExpense ? "/expenses" : "/budgets",
         active: true,
         completed: false,
         actionable: true,
@@ -587,6 +588,38 @@ function dispatchForegroundAlert(
           ]
         : undefined,
   });
+
+  // 6. Espelha via Web Push real para todos os outros dispositivos logados (mesmo fechados)
+  if (currentContext.tenantId || currentContext.userId || currentContext.userEmail) {
+    let excludeEndpoint = "";
+    try {
+      excludeEndpoint = localStorage.getItem(PUSH_ENDPOINT_STORAGE) || "";
+    } catch {}
+    void getAuthHeaders()
+      .then((headers) =>
+        fetch("/api/push/dispatch", {
+          method: "POST",
+          headers,
+          keepalive: true,
+          body: JSON.stringify({
+            userId: currentContext.userId || undefined,
+            tenantId: currentContext.tenantId || undefined,
+            userEmail: currentContext.userEmail || undefined,
+            excludeEndpoint: excludeEndpoint || undefined,
+            title,
+            body,
+            priority: isCritical ? "critical" : "normal",
+            silent: muted && !isCritical,
+            tag: `gm-fg-${reminder.type}-${reminder.id}`,
+            url: reminder.url || "/",
+            reminderId: reminder.id,
+            reminderType: reminder.type,
+            firedKey,
+          }),
+        })
+      )
+      .catch(() => {});
+  }
 }
 
 export function rtAlarmTick(bypassThrottle = false): void {
@@ -783,9 +816,28 @@ export async function fetchServerVapidPublicKey(): Promise<string> {
   return cachedVapidPublicKey;
 }
 
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+  } catch {}
+  return headers;
+}
+
+function resolveUserEmail(ctx: { userEmail?: string | null }): string | null {
+  if (ctx.userEmail && ctx.userEmail.includes("@")) return ctx.userEmail.trim().toLowerCase();
+  try {
+    const stored = localStorage.getItem("gm_last_email") || localStorage.getItem("gm.last_email") || "";
+    if (stored.includes("@")) return stored.trim().toLowerCase();
+  } catch {}
+  return null;
+}
+
 async function persistPushSubscription(
   subJson: PushSubscriptionJSON,
-  ctx: { userId: string | null; tenantId: string | null },
+  ctx: { userId: string | null; tenantId: string | null; userEmail?: string | null },
   vapidKey: string
 ): Promise<boolean> {
   const endpoint = String(subJson.endpoint || "").trim();
@@ -796,23 +848,26 @@ async function persistPushSubscription(
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo";
   const platform = detectNotificationPlatform();
   const userAgent = navigator.userAgent || "unknown";
+  const userEmail = resolveUserEmail(ctx);
 
   try {
     localStorage.setItem(PUSH_ENDPOINT_STORAGE, endpoint);
   } catch {}
 
   let serverOk = false;
-  // 1. Persiste no servidor Web Push (/api/push/subscribe)
+  // 1. Persiste no servidor Web Push (/api/push/subscribe) com token do usuário para espelhar no Supabase
   try {
+    const headers = await getAuthHeaders();
     const res = await fetch("/api/push/subscribe", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         endpoint,
         p256dh,
         auth,
         userId: ctx.userId,
         tenantId: ctx.tenantId,
+        userEmail,
         timezone,
         platform,
         userAgent,
@@ -824,22 +879,29 @@ async function persistPushSubscription(
   // 2. Persiste por dispositivo no Supabase (tabela push_subscriptions)
   if (ctx.userId) {
     try {
-      await supabase.from("push_subscriptions").upsert(
-        {
-          endpoint,
-          p256dh,
-          auth,
-          user_id: ctx.userId,
-          tenant_id: ctx.tenantId,
-          timezone,
-          platform,
-          user_agent: userAgent.slice(0, 300),
-          vapid_public_key: vapidKey || null,
-          active: true,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "endpoint" }
-      );
+      const upsertRow: Record<string, any> = {
+        endpoint,
+        p256dh,
+        auth,
+        user_id: ctx.userId,
+        tenant_id: ctx.tenantId,
+        user_email: userEmail,
+        timezone,
+        platform,
+        user_agent: userAgent.slice(0, 300),
+        vapid_public_key: vapidKey || null,
+        active: true,
+        updated_at: new Date().toISOString(),
+      };
+      const { error } = await supabase
+        .from("push_subscriptions")
+        .upsert(upsertRow, { onConflict: "endpoint" });
+
+      if (error) {
+        // Fallback caso a coluna user_email ainda não tenha sido adicionada no Supabase
+        delete upsertRow.user_email;
+        await supabase.from("push_subscriptions").upsert(upsertRow, { onConflict: "endpoint" });
+      }
     } catch {
       // Tabela pode ainda não ter sido criada pelo usuário via SQL; não bloqueia o fluxo local/API
     }
@@ -853,7 +915,7 @@ async function persistPushSubscription(
  * e solicita navigator.storage.persist() para proteger reminders-cache.
  */
 export async function subscribeRealWebPush(
-  ctx: { userId: string | null; tenantId: string | null },
+  ctx: { userId: string | null; tenantId: string | null; userEmail?: string | null },
   requestPermissionIfNeeded = false
 ): Promise<{ ok: boolean; endpoint?: string; reason?: string }> {
   const platform = detectNotificationPlatform();
@@ -927,7 +989,11 @@ export async function subscribeRealWebPush(
   }
 }
 
-async function processPendingRotatedSub(ctx: { userId: string | null; tenantId: string | null }) {
+async function processPendingRotatedSub(ctx: {
+  userId: string | null;
+  tenantId: string | null;
+  userEmail?: string | null;
+}) {
   try {
     const reg = await getActiveSwRegistration();
     const sw = reg?.active || navigator.serviceWorker?.controller;
@@ -1018,6 +1084,15 @@ function bindServiceWorkerMessageListener() {
         window.dispatchEvent(new CustomEvent("gm_critical_alarm_dismissed"));
       }
     }
+    // 4. Clique no corpo da notificação: navega imediatamente para a rota correta
+    if (msg.t === "notif_open" && typeof msg.url === "string" && msg.url.trim()) {
+      const target = msg.url.trim().startsWith("/") ? msg.url.trim() : `/${msg.url.trim()}`;
+      if (window.location.pathname !== target) {
+        window.history.pushState({}, "", target);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
+      return;
+    }
   });
 }
 
@@ -1027,8 +1102,13 @@ function bindServiceWorkerMessageListener() {
 export async function startNotificationEngine(ctx: {
   userId: string | null;
   tenantId: string | null;
+  userEmail?: string | null;
 }): Promise<void> {
-  currentContext = { userId: ctx.userId, tenantId: ctx.tenantId };
+  currentContext = {
+    userId: ctx.userId,
+    tenantId: ctx.tenantId,
+    userEmail: resolveUserEmail(ctx),
+  };
 
   bindServiceWorkerMessageListener();
   startForegroundWorker();
@@ -1203,6 +1283,7 @@ export async function getNotificationEngineStatus(): Promise<NotificationEngineS
 export async function runTestNotification(ctx: {
   userId: string | null;
   tenantId: string | null;
+  userEmail?: string | null;
 }): Promise<{ ok: boolean; via: "server_push" | "sw_local" | "foreground"; message: string }> {
   await unlockAudioContext();
 
@@ -1223,19 +1304,21 @@ export async function runTestNotification(ctx: {
     try {
       const reg = await getActiveSwRegistration();
       const sub = await reg?.pushManager?.getSubscription?.();
+      const headers = await getAuthHeaders();
       const res = await fetch("/api/push/send-test", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           endpoint: subResult.endpoint,
           subscription: sub?.toJSON?.(),
           userId: ctx.userId,
           tenantId: ctx.tenantId,
+          userEmail: resolveUserEmail(ctx),
           priority: "normal",
           silent: isUserMuted(),
           title: "🔔 CardDigital GM · Teste de Push Real",
           body: "Entrega confirmada via servidor Web Push! Funciona em 1º plano, 2º plano e app fechado.",
-          url: "/#/configuracoes",
+          url: "/configuracoes",
         }),
       });
       if (res.ok) {
@@ -1254,7 +1337,7 @@ export async function runTestNotification(ctx: {
     body: "Notificação entregue via Service Worker (fallback ativo).",
     priority: "normal",
     silent: isUserMuted(),
-    url: "/#/configuracoes",
+    url: "/configuracoes",
   });
 
   if (!isUserMuted()) playNotificationSound();
@@ -1282,6 +1365,7 @@ export async function runTestNotification(ctx: {
 export async function runTestAlarm5s(ctx: {
   userId: string | null;
   tenantId: string | null;
+  userEmail?: string | null;
 }): Promise<{ ok: boolean; via: "native" | "server_push" | "sw_scheduled"; message: string }> {
   await unlockAudioContext();
 
@@ -1306,19 +1390,21 @@ export async function runTestAlarm5s(ctx: {
     try {
       const reg = await getActiveSwRegistration();
       const sub = await reg?.pushManager?.getSubscription?.();
+      const headers = await getAuthHeaders();
       const res = await fetch("/api/push/send-test", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           endpoint: subResult.endpoint,
           subscription: sub?.toJSON?.(),
           userId: ctx.userId,
           tenantId: ctx.tenantId,
+          userEmail: resolveUserEmail(ctx),
           priority: "critical",
           delaySeconds: 5,
           title: "⏰ Alarme de Teste (5s) · CardDigital GM",
           body: "Alarme crítico disparado! Use Concluir ou Adiar 10 min direto na notificação.",
-          url: "/#/configuracoes",
+          url: "/configuracoes",
         }),
       });
       if (res.ok) {
@@ -1343,7 +1429,7 @@ export async function runTestAlarm5s(ctx: {
     badge: OFFICIAL_APP_FAVICON,
     critical: true,
     silent: false,
-    url: "/#/configuracoes",
+    url: "/configuracoes",
   });
 
   if (!swOk) {
@@ -1356,7 +1442,7 @@ export async function runTestAlarm5s(ctx: {
           body: "Alarme crítico disparado em tempo real!",
           priority: "critical",
           active: true,
-          url: "/#/configuracoes",
+          url: "/configuracoes",
           actionable: true,
         },
         `TEST5S|${Date.now()}`

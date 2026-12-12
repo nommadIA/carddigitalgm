@@ -310,14 +310,24 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
   const handleGsbItemEnter = (e: React.MouseEvent<HTMLElement>, tipText: string) => {
     const el = e.currentTarget;
     if (gsbHlRef.current) {
-      gsbHlRef.current.style.height = `${el.offsetHeight}px`;
-      gsbHlRef.current.style.transform = `translateY(${el.offsetTop}px)`;
-      gsbHlRef.current.style.opacity = !collapsed ? "1" : "0";
+      gsbHlRef.current.style.opacity = "0";
     }
+    const navEl = gsbNavRef.current;
+    if (navEl) {
+      const navRect = navEl.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const pad = 8;
+      if (elRect.bottom > navRect.bottom - pad) {
+        navEl.scrollTop += elRect.bottom - (navRect.bottom - pad);
+      } else if (elRect.top < navRect.top + pad) {
+        navEl.scrollTop -= navRect.top + pad - elRect.top;
+      }
+    }
+    gsbSymbRef.current?.glideTo(el, true);
     el.classList.remove("pop");
     void el.offsetWidth;
     el.classList.add("pop");
-    if (collapsed) {
+    if (collapsed && el.classList.contains("gm-gsb-item")) {
       const r = el.getBoundingClientRect();
       setGsbTip({
         text: tipText,
@@ -328,15 +338,41 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     }
   };
 
+  const handleGsbNavMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(".gm-gsb-item, .gm-gsb-sub");
+    if (!target || !gsbSymbRef.current) return;
+    const r = target.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const xPct = ((e.clientX - r.left) / r.width) * 100;
+    const yPct = ((e.clientY - r.top) / r.height) * 100;
+    gsbSymbRef.current.setSheen(xPct, yPct);
+  };
+
+  const handleGsbNavClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(".gm-gsb-item, .gm-gsb-sub");
+    if (!target || !gsbSymbRef.current) return;
+    if (target.tagName === "A" || target.classList.contains("on")) {
+      gsbSymbRef.current.settle(target);
+    }
+  };
+
   const handleGsbNavLeave = () => {
     if (gsbHlRef.current) gsbHlRef.current.style.opacity = "0";
     setGsbTip((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+    const navEl = gsbNavRef.current;
+    if (navEl && gsbSymbRef.current) {
+      const activeEl =
+        navEl.querySelector<HTMLElement>(".gm-gsb-item.on") ||
+        navEl.querySelector<HTMLElement>(".gm-gsb-sub.on");
+      gsbSymbRef.current.glideTo(activeEl, false);
+    }
   };
 
-  const { branding, resolvedLogos, refreshBranding } = useOfficialBranding();
+  const { branding: officialBranding, resolvedLogos, refreshBranding } = useOfficialBranding();
   const customMenuLogo = resolvedLogos.menuLogo;
-  const officialIconFallback = isRenderableLogoUrl(branding.favicon_url)
-    ? branding.favicon_url!
+  const officialTopbarLogo = resolvedLogos.menuLogo || resolvedLogos.footerLogo || null;
+  const officialFallbackIcon = isRenderableLogoUrl(officialBranding.favicon_url)
+    ? officialBranding.favicon_url!
     : DEFAULT_OFFICIAL_APP_LOGO;
 
   const [showTutorial, setShowTutorial] = useState(false);
@@ -680,6 +716,11 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     return "CardDigital GM";
   }, [appSettings?.company_name, user]);
 
+  const userTopLogo = isRenderableLogoUrl(appSettings?.company_logo_url)
+    ? appSettings!.company_logo_url!
+    : customMenuLogo || "";
+  const userInitials = (userDisplayName || "GM").trim().substring(0, 2).toUpperCase();
+
   const mainRef = useRef<HTMLElement | null>(null);
 
   // Navegação por Gesto de Arrastar (Swipe) e Touch Lateral Esquerda/Direita para mudar de tela
@@ -768,59 +809,41 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     return () => cancelAnimationFrame(rafId);
   }, [location.pathname]);
 
-  // Listener universal de rolagem (Mobile + Desktop) — controla a cápsula do topo, os 2 botões flutuantes do rodapé e as setas laterais em TODAS as páginas
+  // Listener universal de rolagem (Mobile + Desktop) com throttle via rAF para 120Hz fluido
   useEffect(() => {
     let activeScrollElement: HTMLElement | null = null;
+    let scrollRafId = 0;
+    let pendingScrollEl: HTMLElement | null = null;
 
-    const handleGlobalScroll = (e: Event) => {
-      const rawTarget = e.target;
-      const scrollEl: HTMLElement | null =
-        rawTarget === document || rawTarget === window
-          ? ((document.scrollingElement as HTMLElement) || document.documentElement)
-          : rawTarget instanceof HTMLElement
-            ? rawTarget
-            : null;
-
+    const processScroll = () => {
+      scrollRafId = 0;
+      const scrollEl = pendingScrollEl;
+      pendingScrollEl = null;
       if (!scrollEl) return;
-
-      // Ignora rolagem interna de barras horizontais, modais ou menus
-      if (
-        scrollEl.closest(".gm-bottom-nav") ||
-        scrollEl.closest(".gm-smart-search-panel") ||
-        scrollEl.closest('[role="dialog"]') ||
-        scrollEl.closest(".gm-modal")
-      ) {
-        return;
-      }
 
       const isRootScroll =
         scrollEl === document.documentElement ||
         scrollEl === document.body ||
         scrollEl === document.scrollingElement;
       const isMainScroll = scrollEl === mainRef.current || scrollEl.classList.contains("gm-main");
-      const isVerticallyScrollable =
-        isRootScroll || isMainScroll || scrollEl.scrollHeight > scrollEl.clientHeight + 12;
+      const scrollH = scrollEl.scrollHeight;
+      const clientH = isRootScroll ? window.innerHeight : scrollEl.clientHeight;
+      const isVerticallyScrollable = isRootScroll || isMainScroll || scrollH > clientH + 12;
 
       if (!isVerticallyScrollable) return;
 
-      if (scrollEl.scrollHeight > scrollEl.clientHeight + 10) {
-        if (activeScrollElement !== scrollEl) {
-          if (activeScrollElement) {
-            activeScrollElement.removeAttribute("data-active-scroll");
-          }
-          activeScrollElement = scrollEl;
-          activeScrollElement.setAttribute("data-active-scroll", "true");
+      if (scrollH > clientH + 10 && activeScrollElement !== scrollEl) {
+        if (activeScrollElement) {
+          activeScrollElement.removeAttribute("data-active-scroll");
         }
+        activeScrollElement = scrollEl;
+        activeScrollElement.setAttribute("data-active-scroll", "true");
       }
 
       const currentY = isRootScroll
         ? Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0)
         : scrollEl.scrollTop || 0;
-      const maxScroll = Math.max(
-        0,
-        (scrollEl.scrollHeight || document.documentElement.scrollHeight) -
-          (isRootScroll ? window.innerHeight : scrollEl.clientHeight)
-      );
+      const maxScroll = Math.max(0, (scrollH || document.documentElement.scrollHeight) - clientH);
 
       const nextUp = currentY > 60;
       const nextDown = maxScroll > 20 && currentY < maxScroll - 40;
@@ -850,23 +873,69 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       }
     };
 
-    const mainEl = mainRef.current;
+    const handleGlobalScroll = (e: Event) => {
+      const rawTarget = e.target;
+      const scrollEl: HTMLElement | null =
+        rawTarget === document || rawTarget === window
+          ? ((document.scrollingElement as HTMLElement) || document.documentElement)
+          : rawTarget instanceof HTMLElement
+            ? rawTarget
+            : null;
+
+      if (!scrollEl) return;
+
+      // Ignora rolagem interna de barras horizontais, modais ou menus
+      if (
+        scrollEl.closest(".gm-bottom-nav") ||
+        scrollEl.closest(".gm-smart-search-panel") ||
+        scrollEl.closest('[role="dialog"]') ||
+        scrollEl.closest(".gm-modal")
+      ) {
+        return;
+      }
+
+      pendingScrollEl = scrollEl;
+      if (!scrollRafId) {
+        scrollRafId = requestAnimationFrame(processScroll);
+      }
+    };
+
     window.addEventListener("scroll", handleGlobalScroll, { passive: true, capture: true });
-    document.addEventListener("scroll", handleGlobalScroll, { passive: true, capture: true });
-    if (mainEl) {
-      mainEl.addEventListener("scroll", handleGlobalScroll, { passive: true });
-    }
 
     return () => {
       window.removeEventListener("scroll", handleGlobalScroll, { capture: true } as any);
-      document.removeEventListener("scroll", handleGlobalScroll, { capture: true } as any);
-      if (mainEl) {
-        mainEl.removeEventListener("scroll", handleGlobalScroll);
-      }
+      if (scrollRafId) cancelAnimationFrame(scrollRafId);
     };
   }, []);
 
-  // Efeito de Parallax Suave Contínuo no Plano de Fundo (Desktop: Mouse + Scroll)
+  // Estado e sincronização em tempo real dos Efeitos Dinâmicos de Fundo
+  const [bgEffect, setBgEffect] = useState<BgEffectConfig>(() => readBgEffectConfig());
+  const bgEffectRef = useRef<BgEffectConfig>(bgEffect);
+  bgEffectRef.current = bgEffect;
+
+  useEffect(() => {
+    applyBgEffectToRoot(bgEffect);
+
+    const handleBgEffect = (e: any) => {
+      if (e?.detail) {
+        setBgEffect(e.detail);
+        applyBgEffectToRoot(e.detail);
+      } else {
+        const next = readBgEffectConfig();
+        setBgEffect(next);
+        applyBgEffectToRoot(next);
+      }
+    };
+
+    window.addEventListener("gm-bg-effect-changed", handleBgEffect);
+    return () => window.removeEventListener("gm-bg-effect-changed", handleBgEffect);
+  }, []);
+
+  const isDesktopBgEffectActive = isEffectActiveFor("desktop", bgEffect);
+  const isDesktopMouseEffectActive =
+    isDesktopBgEffectActive && getEffectFor("desktop", bgEffect) === "mouse";
+
+  // Efeito de Parallax Suave Contínuo no Plano de Fundo (Desktop: Mouse + Scroll — acoplado só quando ativo)
   useEffect(() => {
     const reduced =
       typeof window !== "undefined" &&
@@ -877,7 +946,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       typeof window !== "undefined" &&
       (window.innerWidth < 768 || ("ontouchstart" in window && window.innerWidth < 1024));
 
-    if (reduced || isMobileDevice) {
+    if (reduced || isMobileDevice || !isDesktopBgEffectActive) {
       document.documentElement.style.setProperty("--gm-app-bg-parallax-y", "0px");
       document.documentElement.style.setProperty("--gm-app-bg-parallax-x", "0px");
       document.documentElement.style.setProperty("--gm-app-bg-parallax-y-mouse", "0px");
@@ -923,23 +992,36 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       targetDepth = BASE_DEPTH + clamp(st * DEPTH_GAIN, 0, MAX_DEPTH_ADD);
     };
 
-    const tick = () => {
-      currentScrollY = lerp(currentScrollY, targetScrollY, 0.045);
-      currentDepth = lerp(currentDepth, targetDepth, 0.045);
-      currentMouseX = lerp(currentMouseX, targetMouseX, 0.04);
-      currentMouseY = lerp(currentMouseY, targetMouseY, 0.04);
+    let bgLayerCache: HTMLElement | null = document.querySelector<HTMLElement>(".gm-main-bg-layer");
+    const getBgLayerEl = () => {
+      if (bgLayerCache && bgLayerCache.isConnected) return bgLayerCache;
+      bgLayerCache = document.querySelector<HTMLElement>(".gm-main-bg-layer");
+      return bgLayerCache;
+    };
 
-      document.documentElement.style.setProperty("--gm-app-bg-parallax-y", `${currentScrollY.toFixed(2)}px`);
-      document.documentElement.style.setProperty("--gm-app-bg-depth-scale", `${currentDepth.toFixed(3)}`);
-      document.documentElement.style.setProperty("--gm-app-bg-parallax-x", `${currentMouseX.toFixed(2)}px`);
-      document.documentElement.style.setProperty("--gm-app-bg-parallax-y-mouse", `${currentMouseY.toFixed(2)}px`);
+    const applyParallaxVars = (sy: number, depth: number, mx: number, my: number) => {
+      const el = getBgLayerEl();
+      if (!el) return;
+      el.style.setProperty("--gm-app-bg-parallax-y", `${sy.toFixed(2)}px`);
+      el.style.setProperty("--gm-app-bg-depth-scale", `${depth.toFixed(3)}`);
+      el.style.setProperty("--gm-app-bg-parallax-x", `${mx.toFixed(2)}px`);
+      el.style.setProperty("--gm-app-bg-parallax-y-mouse", `${my.toFixed(2)}px`);
+    };
+
+    const tick = () => {
+      currentScrollY = lerp(currentScrollY, targetScrollY, 0.08);
+      currentDepth = lerp(currentDepth, targetDepth, 0.08);
+      currentMouseX = lerp(currentMouseX, targetMouseX, 0.075);
+      currentMouseY = lerp(currentMouseY, targetMouseY, 0.075);
+
+      applyParallaxVars(currentScrollY, currentDepth, currentMouseX, currentMouseY);
 
       const diffScroll = Math.abs(currentScrollY - targetScrollY);
       const diffDepth = Math.abs(currentDepth - targetDepth);
       const diffMouseX = Math.abs(currentMouseX - targetMouseX);
       const diffMouseY = Math.abs(currentMouseY - targetMouseY);
 
-      if (diffScroll > 0.02 || diffDepth > 0.0005 || diffMouseX > 0.02 || diffMouseY > 0.02) {
+      if (diffScroll > 0.04 || diffDepth > 0.0008 || diffMouseX > 0.04 || diffMouseY > 0.04) {
         raf = requestAnimationFrame(tick);
       } else {
         isRunning = false;
@@ -954,27 +1036,14 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     };
 
     const onParallaxScroll = () => {
-      const cfg = bgEffectRef.current;
-      if (isEffectActiveFor("desktop", cfg)) {
-        updateScrollTargets();
-        startAnimation();
-      }
+      updateScrollTargets();
+      startAnimation();
     };
 
     const onMouseMove = (e: MouseEvent | PointerEvent) => {
       if ("pointerType" in e && e.pointerType === "touch") return;
 
       const currentCfg = bgEffectRef.current;
-      const isMouseActive = isEffectActiveFor("desktop", currentCfg) && getEffectFor("desktop", currentCfg) === "mouse";
-      if (!isMouseActive) {
-        if (targetMouseX !== 0 || targetMouseY !== 0) {
-          targetMouseX = 0;
-          targetMouseY = 0;
-          startAnimation();
-        }
-        return;
-      }
-
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = (e.clientY / window.innerHeight) * 2 - 1;
       const strength = (getEffectStrength("desktop", "mouse", currentCfg) || 100) / 100;
@@ -995,51 +1064,22 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       }
     };
 
-    const mainEl = mainRef.current;
     window.addEventListener("scroll", onParallaxScroll, { passive: true, capture: true });
-    if (mainEl) {
-      mainEl.addEventListener("scroll", onParallaxScroll, { passive: true });
+    if (isDesktopMouseEffectActive) {
+      window.addEventListener("pointermove", onMouseMove, { passive: true });
+      window.addEventListener("mouseleave", onMouseLeave, { passive: true });
     }
-    window.addEventListener("pointermove", onMouseMove, { passive: true });
-    window.addEventListener("mouseleave", onMouseLeave, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", onParallaxScroll, { capture: true } as any);
-      if (mainEl) {
-        mainEl.removeEventListener("scroll", onParallaxScroll);
+      if (isDesktopMouseEffectActive) {
+        window.removeEventListener("pointermove", onMouseMove as any);
+        window.removeEventListener("mouseleave", onMouseLeave);
       }
-      window.removeEventListener("pointermove", onMouseMove as any);
-      window.removeEventListener("mouseleave", onMouseLeave);
       if (raf) cancelAnimationFrame(raf);
-      document.documentElement.style.setProperty("--gm-app-bg-parallax-y", "0px");
-      document.documentElement.style.setProperty("--gm-app-bg-parallax-x", "0px");
-      document.documentElement.style.setProperty("--gm-app-bg-parallax-y-mouse", "0px");
-      document.documentElement.style.setProperty("--gm-app-bg-depth-scale", `${BASE_DEPTH}`);
+      applyParallaxVars(0, BASE_DEPTH, 0, 0);
     };
-  }, []);
-
-  // Estado e sincronização em tempo real dos Efeitos Dinâmicos de Fundo
-  const [bgEffect, setBgEffect] = useState<BgEffectConfig>(() => readBgEffectConfig());
-  const bgEffectRef = useRef<BgEffectConfig>(bgEffect);
-  bgEffectRef.current = bgEffect;
-
-  useEffect(() => {
-    applyBgEffectToRoot(bgEffect);
-
-    const handleBgEffect = (e: any) => {
-      if (e?.detail) {
-        setBgEffect(e.detail);
-        applyBgEffectToRoot(e.detail);
-      } else {
-        const next = readBgEffectConfig();
-        setBgEffect(next);
-        applyBgEffectToRoot(next);
-      }
-    };
-
-    window.addEventListener("gm-bg-effect-changed", handleBgEffect);
-    return () => window.removeEventListener("gm-bg-effect-changed", handleBgEffect);
-  }, []);
+  }, [isDesktopBgEffectActive, isDesktopMouseEffectActive]);
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [uiSoundsActive, setUiSoundsActive] = useState(() => !isUiSoundMuted());
@@ -1317,14 +1357,14 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           }}
           className={
             mobileScrollCompact
-              ? "fixed inset-x-0 mx-auto w-fit z-[100] flex md:hidden items-center justify-center px-2.5 h-[28px] rounded-full gm-mobile-header gm-mobile-header--capsule liquid-glass select-none cursor-pointer active:scale-95"
+              ? "fixed inset-x-0 mx-auto w-fit z-[100] flex md:hidden items-center justify-center px-3.5 h-[36px] rounded-full gm-mobile-header gm-mobile-header--capsule liquid-glass select-none cursor-pointer active:scale-95"
               : "fixed top-0 left-0 right-0 w-full z-[100] flex md:hidden items-center justify-between gap-2 px-3.5 sm:px-4 gm-mobile-header liquid-glass select-none"
           }
           style={
             mobileScrollCompact
               ? {
                   zIndex: 100,
-                  top: "calc(12px + env(safe-area-inset-top, 0px))",
+                  top: "calc(14px + env(safe-area-inset-top, 0px))",
                   left: 0,
                   right: 0,
                   marginLeft: "auto",
@@ -1333,68 +1373,50 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
               : {
                   zIndex: 100,
                   paddingTop: "env(safe-area-inset-top, 0px)",
-                  height: "calc(54px + env(safe-area-inset-top, 0px))",
+                  height: "calc(56px + env(safe-area-inset-top, 0px))",
                 }
           }
           title={mobileScrollCompact ? "Toque para voltar ao topo" : undefined}
         >
-          <div className={`flex items-center min-w-0 ${mobileScrollCompact ? "gap-1" : "gap-1.5"}`}>
-            {customMenuLogo ? (
-              <div className="flex items-center min-w-0">
-                <img
-                  src={customMenuLogo}
-                  alt="Logo Oficial do App"
-                  referrerPolicy="no-referrer"
-                  className={
-                    mobileScrollCompact
-                      ? "gm-topbar-capsule-logo-img object-contain object-center block"
-                      : "gm-topbar-logo-img object-contain object-left block"
-                  }
-                />
-              </div>
-            ) : (
-              <>
-                <div className="relative flex items-center justify-center shrink-0">
-                  <div
-                    className={
-                      mobileScrollCompact
-                        ? "w-[12.6px] h-[12.6px] rounded-[3.5px] border border-white/20 flex items-center justify-center overflow-hidden bg-[#333333] p-0"
-                        : "w-[19px] h-[19px] rounded-[6px] border border-white/25 flex items-center justify-center overflow-hidden bg-[#333333] p-0"
-                    }
-                  >
-                    <img
-                      src={officialIconFallback}
-                      alt="Logo CardDigital GM"
-                      className="w-full h-full object-cover scale-[1.06] transform block"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center gap-0.5 leading-none min-w-0">
-                  <span
-                    className={`${
-                      mobileScrollCompact ? "text-[9.5px]" : "text-[11.5px] sm:text-[12px]"
-                    } font-extrabold tracking-[-0.02em] select-none flex items-center gap-0.5 truncate gm-mobile-brand-wrap`}
-                  >
-                    <span className="gm-mobile-brand-card text-white truncate">
-                      CardDigital
-                    </span>
-                    <span
-                      className={`gm-mobile-brand-gm font-black ${
-                        mobileScrollCompact ? "text-[10px]" : "text-[12px] sm:text-[12.6px]"
-                      } inline-block shrink-0`}
-                      style={{ fontWeight: 900, color: "var(--gm-primary, #FE540B)" }}
-                    >
-                      GM
-                    </span>
+          <div className={`flex items-center min-w-0 ${mobileScrollCompact ? "gap-1.5" : "gap-2"}`}>
+            <div className="relative flex items-center justify-center shrink-0">
+              <div
+                className={
+                  mobileScrollCompact
+                    ? "w-[22px] h-[22px] rounded-full border border-[var(--gm-primary,#FE540B)]/75 flex items-center justify-center overflow-hidden bg-white p-0 shadow-xs"
+                    : "w-[28px] h-[28px] rounded-full border border-[var(--gm-primary,#FE540B)]/80 flex items-center justify-center overflow-hidden bg-white p-0 shadow-xs"
+                }
+              >
+                {userTopLogo ? (
+                  <img
+                    src={userTopLogo}
+                    alt={userDisplayName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover block"
+                  />
+                ) : (
+                  <span className="w-full h-full flex items-center justify-center bg-[var(--gm-primary,#FE540B)] text-white text-[10px] font-black">
+                    {userInitials}
                   </span>
-                </div>
-              </>
-            )}
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 leading-none min-w-0">
+              <span
+                className={`${
+                  mobileScrollCompact ? "text-[11.5px]" : "text-[13px] sm:text-[13.5px]"
+                } font-extrabold tracking-[-0.02em] select-none flex items-center gap-1 truncate gm-mobile-brand-wrap`}
+              >
+                <span className="gm-mobile-brand-card text-white truncate max-w-[165px]">
+                  {userDisplayName}
+                </span>
+              </span>
+            </div>
             {mobileScrollCompact && (
               <ChevronDown
-                size={11}
-                strokeWidth={2.4}
-                className="text-white/65 shrink-0"
+                size={13}
+                strokeWidth={2.5}
+                className="gm-mobile-brand-chevron text-white/75 shrink-0"
                 aria-hidden="true"
               />
             )}
@@ -1412,44 +1434,42 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           aria-label="Barra superior desktop"
           className="gm-desktop-topbar liquid-glass hidden md:flex fixed top-0 left-0 right-0 h-[62px] z-[95] items-center justify-between gap-4 px-5 lg:px-6 select-none"
         >
-          {/* Esquerda: Marca Oficial + Breadcrumb */}
+          {/* Esquerda: Logo Oficial CardDigital GM + Breadcrumb */}
           <div className="flex items-center gap-3.5 min-w-0">
             <NavLink
               to="/"
               className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
-              title="Ir para o Início"
+              title="CardDigital GM — Ir para o Início"
             >
-              {customMenuLogo ? (
+              {officialTopbarLogo ? (
                 <img
-                  src={customMenuLogo}
+                  src={officialTopbarLogo}
                   alt="CardDigital GM"
                   referrerPolicy="no-referrer"
-                  className="gm-desktop-topbar-logo-img object-contain object-left block"
+                  className="h-[28px] max-w-[168px] w-auto object-contain block shrink-0 transition-opacity duration-200 group-hover:opacity-90"
                 />
               ) : (
                 <>
-                  <span className="w-[21px] h-[21px] rounded-[6px] bg-[var(--gm-primary,#FE540B)]/18 border border-[var(--gm-primary,#FE540B)]/45 flex items-center justify-center overflow-hidden shrink-0">
+                  <span className="w-[30px] h-[30px] rounded-[9px] bg-white/[0.08] border border-[var(--gm-primary,#FE540B)]/50 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
                     <img
-                      src={officialIconFallback}
+                      src={officialFallbackIcon}
                       alt="CardDigital GM"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover scale-[1.06] block"
+                      className="w-full h-full object-contain block p-0.5"
                     />
                   </span>
-                  <span className="text-[12px] font-bold tracking-[-0.02em] text-white whitespace-nowrap flex items-center gap-0.5">
+                  <span className="gm-desktop-brand-name text-[14.5px] font-extrabold tracking-[-0.025em] text-white whitespace-nowrap flex items-center gap-1">
                     <span>CardDigital</span>
-                    <span className="text-[var(--gm-primary,#FE540B)] font-extrabold">GM</span>
+                    <span className="text-[var(--gm-primary,#FE540B)] font-black">GM</span>
                   </span>
                 </>
               )}
             </NavLink>
 
-            <span aria-hidden="true" className="h-4.5 w-px bg-white/15 shrink-0" />
+            <span aria-hidden="true" className="gm-desktop-topbar-divider h-4.5 w-px bg-white/15 shrink-0" />
 
             <nav aria-label="Localização atual" className="flex items-center gap-2 text-[13.5px] min-w-0">
-              <span className="text-[var(--color-text-secondary,#a1a1aa)] truncate">CardDigital GM</span>
-              <span className="text-white/30">/</span>
-              <span className="font-semibold text-white truncate">
+              <span className="gm-desktop-page-label font-semibold text-white truncate">
                 {currentPageLabel}
               </span>
             </nav>
@@ -1474,7 +1494,13 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
 
             <button
               type="button"
-              onClick={() => navigate("/budgets?new=true")}
+              onClick={() => {
+                if (location.pathname === "/budgets") {
+                  window.dispatchEvent(new CustomEvent("gm:open-new-budget"));
+                } else {
+                  navigate("/budgets?new=true", { state: { openNew: Date.now() } });
+                }
+              }}
               className="gm-primary-solid-btn h-[40px] px-5 rounded-full bg-[var(--gm-primary,#FE540B)] hover:brightness-110 active:scale-[0.97] text-white font-bold text-[13.5px] tracking-[-0.01em] inline-flex items-center gap-2 transition-all cursor-pointer shrink-0"
               title="Criar novo orçamento"
             >
@@ -1498,26 +1524,36 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
             <div className="gm-gsb-views">
               {/* PANE 1: NAVEGAÇÃO PRINCIPAL */}
               <div className="gm-gsb-pane">
-                <NavLink to="/" className="gm-gsb-head" title="CardDigital GM">
+                <NavLink to="/" className="gm-gsb-head" title={userDisplayName}>
                   <div className="gm-gsb-logo">
-                    <img
-                      src={officialIconFallback}
-                      alt="CardDigital GM"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover scale-[1.06] block"
-                    />
+                    {userTopLogo ? (
+                      <img
+                        src={userTopLogo}
+                        alt={userDisplayName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover block"
+                      />
+                    ) : (
+                      <span className="text-[15px] font-black text-white select-none">
+                        {userInitials}
+                      </span>
+                    )}
                   </div>
                   <div className="gm-gsb-fade">
-                    <div className="gm-gsb-head-title">
-                      CardDigital <span className="text-[var(--gm-primary,#FE540B)]">GM</span>
+                    <div className="gm-gsb-head-title truncate">
+                      {userDisplayName}
                     </div>
-                    <p className="gm-gsb-head-sub">{userDisplayName}</p>
+                    <p className="gm-gsb-head-sub">
+                      {isSuperAdmin ? "Master" : subscription.planName || "Ativo"}
+                    </p>
                   </div>
                 </NavLink>
 
                 <div
                   className="gm-gsb-nav symb-wrap symb-wrap--vertical"
                   ref={gsbNavRef}
+                  onMouseMove={handleGsbNavMove}
+                  onClick={handleGsbNavClick}
                   onMouseLeave={handleGsbNavLeave}
                 >
                   <span className="symb-trail" aria-hidden="true" />
@@ -1656,6 +1692,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                               key={sub.to}
                               to={sub.to}
                               onPointerEnter={() => preloadRoute(sub.to)}
+                              onMouseEnter={(e) => handleGsbItemEnter(e, sub.label)}
                               className={`gm-gsb-sub${subActive ? " on" : ""}`}
                             >
                               <i style={{ background: sub.color }} aria-hidden="true" />
@@ -1821,26 +1858,6 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                     </button>
                   </div>
                 </div>
-
-                {/* Rodapé de Perfil */}
-                <NavLink
-                  to="/configuracoes"
-                  onPointerEnter={() => preloadRoute("/configuracoes")}
-                  className="gm-gsb-foot"
-                  title={`${userDisplayName} · Configurações`}
-                >
-                  <div className="gm-gsb-av">
-                    {appSettings?.company_logo_url ? (
-                      <img src={appSettings.company_logo_url} alt={userDisplayName} />
-                    ) : (
-                      userDisplayName.substring(0, 2).toUpperCase()
-                    )}
-                  </div>
-                  <div className="gm-gsb-fade">
-                    <b>{userDisplayName}</b>
-                    <span>{isSuperAdmin ? "Master" : subscription.planName || "Ativo"}</span>
-                  </div>
-                </NavLink>
               </div>
 
               {/* PANE 2: SUB-VIEW DE NOTIFICAÇÕES */}
@@ -1939,7 +1956,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         ref={setMainRefs}
         className="gm-main flex-1 min-w-0 flex flex-col items-center justify-start h-full min-h-0 overflow-y-auto w-full p-0 relative"
       >
-        <div className="gm-container w-full max-w-[1600px] mx-auto flex flex-col items-stretch pl-[max(14px,env(safe-area-inset-left,0px))] pr-[max(14px,env(safe-area-inset-right,0px))] sm:px-5 lg:px-7 xl:px-8 pt-[calc(66px+env(safe-area-inset-top,0px))] md:pt-[76px] lg:pt-[80px] pb-[calc(118px+env(safe-area-inset-bottom,0px))] md:pb-20 relative z-10">
+        <div className="gm-container w-full max-w-[1600px] mx-auto flex flex-col items-stretch pl-[max(14px,env(safe-area-inset-left,0px))] pr-[max(14px,env(safe-area-inset-right,0px))] sm:px-5 lg:px-7 xl:px-8 pt-[calc(68px+env(safe-area-inset-top,0px))] md:pt-[76px] lg:pt-[80px] pb-[calc(124px+env(safe-area-inset-bottom,0px))] md:pb-20 relative z-10">
           {children}
           {/* Barra Oficial de Créditos consistente no final de todas as páginas no mobile */}
           <OfficialFooterBar variant="inline" className="md:hidden pt-4 pb-1" />
@@ -1960,8 +1977,8 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 transition={{ type: "spring", damping: 32, stiffness: 580, mass: 0.55 }}
                 className={`fixed right-3.5 md:right-7 z-[10002] pointer-events-auto transition-[bottom] duration-250 ${
                   mobileScrollCompact
-                    ? "bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:bottom-[68px]"
-                    : "bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-[68px]"
+                    ? "bottom-[calc(max(env(safe-area-inset-bottom,0px),14px)+74px)] md:bottom-[68px]"
+                    : "bottom-[calc(max(env(safe-area-inset-bottom,0px),14px)+86px)] md:bottom-[68px]"
                 }`}
               >
                 <button

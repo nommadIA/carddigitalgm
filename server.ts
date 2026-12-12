@@ -24,11 +24,15 @@ const PORT = Number(process.env.PORT || 3000);
 type MiddlewareFn = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 const registeredMiddlewares: Array<{ prefix: string; handler: MiddlewareFn }> = [];
 
-// Adapter compatível com attachPushMiddlewares (interface Connect/Vite)
+// Adapter compatível com attachPushMiddlewares (interface Connect/Vite, 1 ou 2 argumentos)
 const middlewareRegistry = {
   middlewares: {
-    use(prefix: string, handler: MiddlewareFn) {
-      registeredMiddlewares.push({ prefix, handler });
+    use(prefixOrHandler: string | MiddlewareFn, maybeHandler?: MiddlewareFn) {
+      if (typeof prefixOrHandler === "function") {
+        registeredMiddlewares.push({ prefix: "", handler: prefixOrHandler });
+      } else if (typeof maybeHandler === "function") {
+        registeredMiddlewares.push({ prefix: prefixOrHandler, handler: maybeHandler });
+      }
     },
   },
 };
@@ -79,6 +83,10 @@ function runRegisteredMiddlewares(
   const next = () => {
     while (idx < registeredMiddlewares.length) {
       const entry = registeredMiddlewares[idx++];
+      if (!entry.prefix) {
+        entry.handler(req, res, next);
+        return;
+      }
       if (pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`) || pathname.startsWith(`${entry.prefix}?`)) {
         const originalUrl = req.url || "/";
         const stripped = originalUrl.slice(entry.prefix.length) || "/";
@@ -116,7 +124,7 @@ async function handleMediaRoutes(
 
   if (pathname === "/api/media-auth-cookies") {
     if (req.method === "POST") {
-      handleMediaAuthCookies(req, res);
+      await handleMediaAuthCookies(req, res);
     } else {
       res.statusCode = 405;
       res.end("Method Not Allowed");
@@ -131,10 +139,23 @@ async function handleMediaRoutes(
       return true;
     }
     let body = "";
+    let bodyBytes = 0;
+    let aborted = false;
     req.on("data", (chunk) => {
+      if (aborted) return;
+      bodyBytes += Buffer.byteLength(chunk);
+      if (bodyBytes > 64 * 1024) {
+        aborted = true;
+        res.statusCode = 413;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(JSON.stringify({ success: false, error: "Payload muito grande." }));
+        req.destroy();
+        return;
+      }
       body += chunk;
     });
     req.on("end", async () => {
+      if (aborted) return;
       try {
         const { url } = JSON.parse(body || "{}");
         const result = await extractMediaEngine(url);
@@ -142,9 +163,9 @@ async function handleMediaRoutes(
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.end(JSON.stringify(result));
       } catch (err: any) {
-        res.statusCode = 500;
+        res.statusCode = 400;
         res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.end(JSON.stringify({ success: false, error: err?.message || "Erro interno" }));
+        res.end(JSON.stringify({ success: false, error: err?.message || "Erro na requisição" }));
       }
     });
     return true;
@@ -167,7 +188,7 @@ async function handleMediaRoutes(
 
   if (pathname === "/api/media-job-pause") {
     if (req.method === "POST") {
-      handleMediaJobPause(req, res);
+      await handleMediaJobPause(req, res);
     } else {
       res.statusCode = 405;
       res.end("Method Not Allowed");
@@ -243,7 +264,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/health") {
       res.statusCode = 200;
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ ok: true, mediaEngine: true }));
+      res.end(JSON.stringify({ ok: true, mediaEngine: true, pushEngine: true }));
       return;
     }
 

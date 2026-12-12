@@ -174,17 +174,20 @@ export const OfficialBrandingProvider = ({ children }: PropsWithChildren) => {
     ]
   );
 
+  const contextValue = useMemo<OfficialBrandingContextValue>(
+    () => ({
+      branding,
+      colorMode,
+      resolvedLogos,
+      loading,
+      refreshBranding,
+      setBrandingState: applyAndStore,
+    }),
+    [branding, colorMode, resolvedLogos, loading, refreshBranding, applyAndStore]
+  );
+
   return (
-    <OfficialBrandingContext.Provider
-      value={{
-        branding,
-        colorMode,
-        resolvedLogos,
-        loading,
-        refreshBranding,
-        setBrandingState: applyAndStore,
-      }}
-    >
+    <OfficialBrandingContext.Provider value={contextValue}>
       {children}
     </OfficialBrandingContext.Provider>
   );

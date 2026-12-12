@@ -232,6 +232,72 @@ async function sendChannelBroadcast(
 }
 
 /**
+ * Dispara Web Push real pelo servidor (/api/push/dispatch) para TODOS os dispositivos
+ * logados da conta (inclusive com o app 100% fechado em Android, iPhone PWA, Windows e macOS).
+ */
+async function dispatchServerWebPush(params: {
+  tenantId?: string | null;
+  userId?: string | null;
+  userEmail?: string | null;
+  title: string;
+  body: string;
+  url?: string;
+  priority?: "normal" | "critical";
+  tag?: string;
+  firedKey?: string;
+  icon?: string;
+  excludeCurrentDevice?: boolean;
+}): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (!params.tenantId && !params.userId && !params.userEmail) return false;
+
+  try {
+    let authToken = "";
+    try {
+      const { data } = await supabase.auth.getSession();
+      authToken = data?.session?.access_token || "";
+    } catch {}
+
+    let excludeEndpoint = "";
+    if (params.excludeCurrentDevice) {
+      try {
+        excludeEndpoint = localStorage.getItem("gm_push_endpoint_v2") || "";
+      } catch {}
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (authToken) {
+      headers["Authorization"] = `Bearer ${authToken}`;
+    }
+
+    const res = await fetch("/api/push/dispatch", {
+      method: "POST",
+      headers,
+      keepalive: true,
+      body: JSON.stringify({
+        tenantId: params.tenantId || undefined,
+        userId: params.userId || undefined,
+        userEmail: params.userEmail || undefined,
+        excludeEndpoint: excludeEndpoint || undefined,
+        title: params.title,
+        body: params.body,
+        url: params.url || "/",
+        priority: params.priority || "normal",
+        tag: params.tag,
+        firedKey: params.firedKey,
+        icon: params.icon,
+      }),
+    });
+
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Transmite uma notificação para TODOS os dispositivos do mesmo usuário / tenant logado
  */
 export async function broadcastAppNotification(
@@ -296,6 +362,22 @@ export async function broadcastAppNotification(
         supabase.removeChannel(transient);
       }
     } catch {}
+  }
+
+  // 4. Dispara Web Push REAL pelo servidor para todos os outros dispositivos logados (mesmo com o app 100% fechado!)
+  if (tenantId || currentUserEmail) {
+    void dispatchServerWebPush({
+      tenantId: tenantId || currentTenantId,
+      userEmail: currentUserEmail,
+      title: finalNotification.title,
+      body: finalNotification.message,
+      url: finalNotification.url || "/",
+      priority: isAlarm ? "critical" : "normal",
+      tag: `gm-sync-${finalNotification.id}`,
+      firedKey: finalNotification.id,
+      icon: finalNotification.icon,
+      excludeCurrentDevice: true,
+    });
   }
 }
 
@@ -444,10 +526,23 @@ export async function sendRemoteUserNotification(
     }
   }
 
+  // 3. Dispara Web Push REAL pelo servidor para TODOS os dispositivos logados do usuário alvo (mesmo com o app fechado!)
+  const pushSent = await dispatchServerWebPush({
+    tenantId: cleanTenantId,
+    userEmail: cleanEmail,
+    title: finalNotification.title,
+    body: finalNotification.message,
+    url: finalNotification.url || "/planos",
+    priority: payload.type === "alarm" ? "critical" : "normal",
+    tag: `gm-remote-${notifId}`,
+    firedKey: notifId,
+    excludeCurrentDevice: !targetsCurrentSession,
+  });
+
   return {
-    ok: dbSaved || realtimeSent,
+    ok: dbSaved || realtimeSent || pushSent,
     dbSaved,
-    realtimeSent,
+    realtimeSent: realtimeSent || pushSent,
     id: notifId,
   };
 }

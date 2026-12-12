@@ -28,12 +28,15 @@ export type PlanBannerSlotId =
   | "plan_full_intermediario"
   | "plan_full_avancado";
 
+export type LoginBannerSlotId = "login_hero";
+
 export type BannerSlotId =
   | TopBannerSlotId
   | CarouselBannerSlotId
-  | PlanBannerSlotId;
+  | PlanBannerSlotId
+  | LoginBannerSlotId;
 
-export type BannerGroup = "top" | "carousel" | "plans";
+export type BannerGroup = "top" | "carousel" | "plans" | "login";
 
 export type FramingPreset = "center" | "top" | "bottom" | "left" | "right" | "free";
 
@@ -308,6 +311,19 @@ export const PLAN_FULL_BANNER_SLOTS: BannerSlotMeta[] = [
   },
 ];
 
+export const LOGIN_BANNER_SLOTS: BannerSlotMeta[] = [
+  {
+    id: "login_hero",
+    group: "login",
+    title: "Vitrine da Tela de Login",
+    subtitle: "Área do logo animado na tela de entrada (Banner, GIF animado ou Vídeo em loop)",
+    route: "/login",
+    desktopRecommended: "1440 × 1080 px (4:3 Amplo)",
+    mobileRecommended: "1080 × 540 px (2:1 Topo Mobile)",
+    aspectLabel: "Desktop 4:3 · Mobile 2:1",
+  },
+];
+
 export const PLAN_BANNER_SLOTS: BannerSlotMeta[] = [
   ...PLAN_MINI_BANNER_SLOTS,
   ...PLAN_FULL_BANNER_SLOTS,
@@ -317,7 +333,27 @@ export const ALL_BANNER_SLOTS: BannerSlotMeta[] = [
   ...TOP_BANNER_SLOTS,
   ...CAROUSEL_BANNER_SLOTS,
   ...PLAN_BANNER_SLOTS,
+  ...LOGIN_BANNER_SLOTS,
 ];
+
+export function isBannerVideoUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
+  const clean = url.trim().toLowerCase().split("?")[0].split("#")[0];
+  return (
+    clean.endsWith(".mp4") ||
+    clean.endsWith(".webm") ||
+    clean.endsWith(".mov") ||
+    clean.endsWith(".m4v") ||
+    clean.endsWith(".ogg") ||
+    url.trim().toLowerCase().startsWith("data:video/")
+  );
+}
+
+export function isBannerGifUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
+  const clean = url.trim().toLowerCase().split("?")[0].split("#")[0];
+  return clean.endsWith(".gif") || url.trim().toLowerCase().startsWith("data:image/gif");
+}
 
 export function getBannerSlotMeta(slotId: BannerSlotId): BannerSlotMeta {
   return (
@@ -644,7 +680,14 @@ export async function saveGlobalBanners(
   return payload;
 }
 
-const ALLOWED_BANNER_EXTS = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
+const ALLOWED_BANNER_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
+const ALLOWED_BANNER_VIDEO_EXTS = new Set(["mp4", "webm", "mov"]);
+
+const VIDEO_CONTENT_TYPES: Record<string, string> = {
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+};
 
 async function optimizeBannerImage(
   file: File,
@@ -654,6 +697,16 @@ async function optimizeBannerImage(
   // Mantém GIF animado intacto
   if (ext === "gif" || file.type === "image/gif") {
     return { file, ext: "gif", contentType: "image/gif" };
+  }
+
+  // Mantém vídeos em loop intactos (sem conversão em canvas)
+  if (ALLOWED_BANNER_VIDEO_EXTS.has(ext) || file.type.startsWith("video/")) {
+    const safeExt = ALLOWED_BANNER_VIDEO_EXTS.has(ext) ? ext : "mp4";
+    return {
+      file,
+      ext: safeExt,
+      contentType: file.type || VIDEO_CONTENT_TYPES[safeExt] || "video/mp4",
+    };
   }
 
   if (typeof document === "undefined" || typeof window === "undefined") {
@@ -737,12 +790,28 @@ export async function uploadGlobalBannerImage(
   file: File
 ): Promise<string> {
   const rawExt = (file.name.split(".").pop() || "").toLowerCase().trim();
-  if (!ALLOWED_BANNER_EXTS.has(rawExt)) {
-    throw new Error("Formato não suportado. Envie JPG, PNG, WEBP ou GIF.");
+  const allowVideo = slotId === "login_hero";
+  const isVideoFile = ALLOWED_BANNER_VIDEO_EXTS.has(rawExt) || file.type.startsWith("video/");
+
+  if (isVideoFile && !allowVideo) {
+    throw new Error("Vídeos são aceitos na Vitrine da Tela de Login. Para este slot, envie JPG, PNG, WEBP ou GIF.");
   }
 
-  if (file.size > 4 * 1024 * 1024) {
-    throw new Error("O arquivo excede o limite de 4 MB.");
+  if (!ALLOWED_BANNER_IMAGE_EXTS.has(rawExt) && !(allowVideo && ALLOWED_BANNER_VIDEO_EXTS.has(rawExt))) {
+    throw new Error(
+      allowVideo
+        ? "Formato não suportado. Envie JPG, PNG, WEBP, GIF, MP4, WEBM ou MOV."
+        : "Formato não suportado. Envie JPG, PNG, WEBP ou GIF."
+    );
+  }
+
+  const maxBytes = isVideoFile ? 25 * 1024 * 1024 : 8 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error(
+      isVideoFile
+        ? "O vídeo excede o limite de 25 MB."
+        : "O arquivo excede o limite de 8 MB."
+    );
   }
 
   const maxDim = variant === "desktop" ? 1920 : 1080;
@@ -750,7 +819,7 @@ export async function uploadGlobalBannerImage(
   const stamp = Date.now();
   const filePath = `${MASTER_TENANT_ID}/global-banners/${slotId}_${variant}_${stamp}.${optimized.ext}`;
 
-  // 1. Envia para o bucket principal público 'tenant-assets' (aceita webp/png/jpg/gif)
+  // 1. Envia para o bucket principal público 'tenant-assets' (aceita imagem, gif e vídeo)
   const primary = await supabase.storage
     .from("tenant-assets")
     .upload(filePath, optimized.file, {
@@ -779,5 +848,5 @@ export async function uploadGlobalBannerImage(
     return `${data.publicUrl}?v=${stamp}`;
   }
 
-  throw primary.error || fallback.error || new Error("Não foi possível enviar a imagem.");
+  throw primary.error || fallback.error || new Error("Não foi possível enviar o arquivo.");
 }

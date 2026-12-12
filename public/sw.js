@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-globals */
 // CardDigital GM — Service Worker Camada 2 & 3 (2º Plano + Web Push App Fechado)
-const SW_VERSION = "v11-4layer";
-const STATIC_CACHE = "carddigital-gm-pwa-v11";
+const SW_VERSION = "v13-realtime-push";
+const STATIC_CACHE = "carddigital-gm-pwa-v13";
 const REMINDERS_CACHE = "reminders-cache";
 
 const REMINDERS_STATE_URL = "/__reminders_state.json";
@@ -9,8 +9,24 @@ const FIRED_KEYS_URL = "/__fired_keys.json";
 const VAPID_KEY_URL = "/__vapid_key.json";
 const PENDING_SUB_URL = "/__pending_sub.json";
 
-const DEFAULT_ICON = "/assets/favicon-32x32.png";
-const DEFAULT_BADGE = "/assets/favicon-32x32.png";
+const DEFAULT_ICON = "/icon-192.png";
+const DEFAULT_BADGE = "/badge.png";
+
+function normalizeAppUrl(raw) {
+  const s = typeof raw === "string" ? raw.trim() : "/";
+  if (!s) return "/";
+  if (s.startsWith("/#/")) {
+    const clean = s.slice(2);
+    if (clean === "/despesas") return "/expenses";
+    if (clean === "/notas") return "/notes";
+    if (clean === "/orcamentos") return "/budgets";
+    return clean || "/";
+  }
+  if (s === "/despesas") return "/expenses";
+  if (s === "/notas") return "/notes";
+  if (s === "/orcamentos") return "/budgets";
+  return s.startsWith("/") || s.startsWith("http") ? s : "/" + s;
+}
 
 const BATTERY_TOLERANCE_MS = 90 * 60 * 1000; // 90 minutos de tolerância contra economia de bateria
 const FIRED_KEY_TTL_MS = 10 * 24 * 60 * 60 * 1000; // 10 dias de histórico
@@ -29,7 +45,13 @@ self.addEventListener("install", (event) => {
       .open(STATIC_CACHE)
       .then((cache) => cache.addAll(STATIC_ASSETS))
       .catch(() => {})
-      .then(() => self.skipWaiting())
+      .then(() => {
+        // Na primeira instalação ativa imediatamente; em atualizações aguarda confirmação do usuário (SKIP_WAITING)
+        if (!self.registration || !self.registration.active) {
+          return self.skipWaiting();
+        }
+        return undefined;
+      })
   );
 });
 
@@ -534,12 +556,14 @@ self.addEventListener("push", (event) => {
       const state = await readReminderJson(REMINDERS_STATE_URL, { muted: false });
       const isCritical = Boolean(data.critical || data.priority === "critical");
 
+      const normalizedUrl = normalizeAppUrl(data.url || (data.data && data.data.url) || "/");
+
       await showNotifSafe(title, {
         body,
         icon: data.icon || notif.icon || DEFAULT_ICON,
         badge: data.badge || DEFAULT_BADGE,
         tag: data.tag || `gm-push-${Date.now()}`,
-        url: data.url || (data.data && data.data.url) || "/",
+        url: normalizedUrl,
         reminderId: data.reminderId || "",
         reminderType: data.reminderType || "PUSH",
         firedKey,
@@ -558,7 +582,7 @@ self.addEventListener("push", (event) => {
           title,
           body,
           priority: isCritical ? "critical" : "normal",
-          url: data.url || "/",
+          url: normalizedUrl,
           reminderId: data.reminderId || "",
           reminderType: data.reminderType || "PUSH",
           firedKey,
@@ -613,7 +637,7 @@ self.addEventListener("notificationclick", (event) => {
   const data = notification.data || {};
   const reminderId = data.reminderId || "";
   const reminderType = data.reminderType || "";
-  const targetUrl = data.url || "/";
+  const targetUrl = normalizeAppUrl(data.url || "/");
 
   notification.close();
 
@@ -834,7 +858,7 @@ self.addEventListener("message", (event) => {
             icon: msg.icon || DEFAULT_ICON,
             badge: msg.badge || DEFAULT_BADGE,
             tag: msg.tag || `gm-test-5s-${Date.now()}`,
-            url: msg.url || "/#/configuracoes",
+            url: normalizeAppUrl(msg.url || "/configuracoes"),
             critical: Boolean(msg.critical !== false),
             silent: Boolean(msg.silent),
             actions: Array.isArray(msg.actions)

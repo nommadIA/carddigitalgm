@@ -43,10 +43,23 @@ function attachMediaMiddlewares(server: any) {
   server.middlewares.use("/api/media-extract", async (req: any, res: any) => {
     if (req.method === "POST") {
       let body = "";
+      let bodyBytes = 0;
+      let aborted = false;
       req.on("data", (chunk: any) => {
+        if (aborted) return;
+        bodyBytes += Buffer.byteLength(chunk);
+        if (bodyBytes > 64 * 1024) {
+          aborted = true;
+          res.statusCode = 413;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ success: false, error: "Payload muito grande." }));
+          req.destroy();
+          return;
+        }
         body += chunk;
       });
       req.on("end", async () => {
+        if (aborted) return;
         try {
           const { url } = JSON.parse(body || "{}");
           const result = await extractMediaEngine(url);
@@ -55,9 +68,9 @@ function attachMediaMiddlewares(server: any) {
           res.setHeader("Access-Control-Allow-Origin", "*");
           res.end(JSON.stringify(result));
         } catch (err: any) {
-          res.statusCode = 500;
+          res.statusCode = 400;
           res.setHeader("Content-Type", "application/json");
-          res.end(JSON.stringify({ success: false, error: err.message }));
+          res.end(JSON.stringify({ success: false, error: err?.message || "Erro na requisição" }));
         }
       });
     } else if (req.method === "OPTIONS") {

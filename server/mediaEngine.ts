@@ -5,9 +5,233 @@ import { promisify } from "util";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
+import dns from "dns/promises";
+import net from "net";
 import { Ytdl, Client } from "@distube/ytdl-core";
+import { downloadWithMdmEngine, type MdmSegmentSnapshot } from "./mdmEngine.ts";
 
 const execFileAsync = promisify(execFile);
+
+const MAX_JSON_BODY_BYTES = 256 * 1024; // 256 KB limit for JSON API payloads
+
+function isPrivateOrBlockedIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/i, "").toLowerCase();
+  if (net.isIPv4(clean)) {
+    const parts = clean.split(".").map((n) => parseInt(n, 10));
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // link-local & cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // multicast / reserved
+    return false;
+  }
+  if (net.isIPv6(clean)) {
+    if (
+      clean === "::1" ||
+      clean === "::" ||
+      clean.startsWith("fc") ||
+      clean.startsWith("fd") ||
+      clean.startsWith("fe8") ||
+      clean.startsWith("fe9") ||
+      clean.startsWith("fea") ||
+      clean.startsWith("feb")
+    ) {
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+export function isSafeExternalUrlSync(rawUrl: string): boolean {
+  try {
+    const trimmed = String(rawUrl || "").trim();
+    if (!trimmed || trimmed.length > 4096) return false;
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (
+      !host ||
+      host === "localhost" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host === "metadata.google.internal" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host.endsWith(".localhost")
+    ) {
+      return false;
+    }
+    if (net.isIP(host) && isPrivateOrBlockedIp(host)) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function assertSafeExternalUrl(rawUrl: string): Promise<string> {
+  const trimmed = String(rawUrl || "").trim();
+  if (!isSafeExternalUrlSync(trimmed)) {
+    throw new Error("URL inválida ou bloqueada por política de segurança.");
+  }
+  const parsed = new URL(trimmed);
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!net.isIP(host)) {
+    try {
+      const records = await dns.lookup(host, { all: true });
+      if (records.length > 0 && records.some((r) => isPrivateOrBlockedIp(r.address))) {
+        throw new Error("Endereço interno ou privado não permitido.");
+      }
+    } catch (err: any) {
+      if (err?.message?.includes("não permitido")) throw err;
+      // Ignore transient DNS lookup failures in proxy-egress containers where local DNS is restricted
+    }
+  }
+  return trimmed;
+}
+
+function sanitizeSafeJobId(rawId?: string): string {
+  const clean = String(rawId || "").trim();
+  if (/^[a-f0-9]{12,32}$/i.test(clean)) {
+    return clean;
+  }
+  return crypto.randomBytes(8).toString("hex");
+}
+
+function getConfinedJobDir(jobId: string): string {
+  const root = path.resolve(JOBS_ROOT);
+  const resolved = path.resolve(root, jobId);
+  if (!resolved.startsWith(root + path.sep)) {
+    throw new Error("Identificador de tarefa inválido.");
+  }
+  return resolved;
+}
+
+function sanitizeHeaderFilename(name: string): string {
+  const clean = String(name || "media")
+    .replace(/[\r\n"\\/]+/g, "")
+    .replace(/[^a-zA-Z0-9._\-\u00C0-\u017F ]/g, "")
+    .trim()
+    .slice(0, 100);
+  return clean || "media";
+}
+
+function buildSmartReferer(targetUrl: string, pageUrl?: string): string {
+  try {
+    const host = new URL(targetUrl).hostname.toLowerCase();
+    if (host.includes("instagram") || host.includes("cdninstagram")) {
+      return "https://www.instagram.com/";
+    }
+    if (host.includes("fbcdn") || host.includes("facebook")) {
+      return "https://www.facebook.com/";
+    }
+    if (host.includes("twimg") || host.includes("twitter") || host.includes("x.com")) {
+      return "https://x.com/";
+    }
+    if (host.includes("pinimg") || host.includes("pinterest")) {
+      return "https://www.pinterest.com/";
+    }
+    if (host.includes("tiktok") || host.includes("tikwm")) {
+      return "https://www.tiktok.com/";
+    }
+    if (host.includes("vimeo") || host.includes("vimeocdn") || host.includes("akamaized")) {
+      return "https://vimeo.com/";
+    }
+    if (host.includes("phncdn") || host.includes("pornhub")) {
+      return "https://www.pornhub.com/";
+    }
+    if (host.includes("spankbang") || host.includes("sb-cd")) {
+      return "https://spankbang.com/";
+    }
+    if (host.includes("xvideos") || host.includes("xnxx")) {
+      return "https://www.xvideos.com/";
+    }
+    if (pageUrl && isSafeExternalUrlSync(pageUrl)) {
+      return `${new URL(pageUrl).origin}/`;
+    }
+    return `${new URL(targetUrl).origin}/`;
+  } catch {
+    return "";
+  }
+}
+
+function detectImageMimeFromFile(filePath: string): string | null {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const buf = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, buf, 0, 16, 0);
+    fs.closeSync(fd);
+    if (bytesRead < 4) return null;
+    // JPEG: FF D8 FF
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
+    // PNG: 89 50 4E 47
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
+    // GIF: 47 49 46 38
+    if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return "image/gif";
+    // WebP: RIFF....WEBP
+    if (
+      bytesRead >= 12 &&
+      buf.toString("ascii", 0, 4) === "RIFF" &&
+      buf.toString("ascii", 8, 12) === "WEBP"
+    ) {
+      return "image/webp";
+    }
+    // AVIF / HEIC: ....ftypavif / ftypmif1
+    if (bytesRead >= 12 && buf.toString("ascii", 4, 8) === "ftyp") {
+      const brand = buf.toString("ascii", 8, 12).toLowerCase();
+      if (brand === "avif" || brand === "avis" || brand === "mif1" || brand === "heic") {
+        return "image/avif";
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function extractVimeoId(url: string): string | null {
+  const m = url.match(/vimeo\.com\/(?:video\/|manage\/videos\/|channels\/[^\/]+\/|groups\/[^\/]+\/videos\/)?(\d{5,15})/i);
+  return m ? m[1] : null;
+}
+
+function readJsonBodySafe(req: IncomingMessage, maxBytes = MAX_JSON_BODY_BYTES): Promise<any> {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    let size = 0;
+    let settled = false;
+    req.on("data", (chunk: Buffer | string) => {
+      if (settled) return;
+      size += Buffer.byteLength(chunk);
+      if (size > maxBytes) {
+        settled = true;
+        reject(new Error("Payload excede o tamanho máximo permitido."));
+        req.destroy();
+        return;
+      }
+      body += chunk.toString();
+    });
+    req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      try {
+        resolve(JSON.parse(body || "{}"));
+      } catch {
+        reject(new Error("JSON inválido na requisição."));
+      }
+    });
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
+}
 
 export interface ExtractedMediaFormat {
   id: string;
@@ -51,6 +275,11 @@ export interface MediaJobState {
   totalBytes: number;
   transferRate: string;
   statusText: string;
+  connections: number;
+  activeConnections: number;
+  etaSeconds?: number | null;
+  engineMode?: "mdm-segmented" | "mdm-stream" | "yt-dlp";
+  segments?: MdmSegmentSnapshot[];
   filePath?: string;
   contentType?: string;
   error?: string;
@@ -212,15 +441,11 @@ function getActiveProxyUrl(): string | null {
   try {
     if (fs.existsSync(PROXY_FILE_PATH)) {
       const val = fs.readFileSync(PROXY_FILE_PATH, "utf8").trim();
-      if (/^(https?|socks4|socks5):\/\//i.test(val)) return val;
+      if (/^(https?|socks4|socks5|socks5h):\/\//i.test(val)) return val;
     }
-    const envProxy = (
-      process.env.MEDIA_PROXY_URL ||
-      process.env.HTTPS_PROXY ||
-      process.env.HTTP_PROXY ||
-      ""
-    ).trim();
-    if (/^(https?|socks4|socks5):\/\//i.test(envProxy)) return envProxy;
+    // Somente proxy explícito de mídia (nunca confundir HTTP_PROXY/HTTPS_PROXY local do container)
+    const envProxy = (process.env.MEDIA_PROXY_URL || "").trim();
+    if (/^(https?|socks4|socks5|socks5h):\/\//i.test(envProxy)) return envProxy;
   } catch {}
   return null;
 }
@@ -234,9 +459,40 @@ function formatYtDlpError(rawErr: string): { message: string; needsAuth: boolean
       needsAuth: false,
     };
   }
-  if (/This video is unavailable|removed|deleted|Private video|Unsupported URL/i.test(s)) {
+  if (/HTTP Error 403|403:\s*Forbidden|Cloudflare|Just a moment/i.test(s)) {
+    return {
+      message:
+        "O site de origem bloqueou o acesso automático (HTTP 403 / proteção Cloudflare). Tente novamente ou utilize outro link.",
+      needsAuth: false,
+    };
+  }
+  if (/HTTP Error 429|Too Many Requests|rate.?limit/i.test(s)) {
+    return {
+      message: "Limite temporário de requisições atingido no site de origem. Aguarde alguns segundos e tente novamente.",
+      needsAuth: false,
+    };
+  }
+  if (/geo.?restricted|not available in your country|blocked in your/i.test(s)) {
+    return {
+      message: "Este conteúdo possui restrição regional na plataforma de origem.",
+      needsAuth: false,
+    };
+  }
+  if (/DRM protected|drm/i.test(s)) {
+    return {
+      message: "Este conteúdo possui proteção DRM na plataforma e não pode ser baixado.",
+      needsAuth: false,
+    };
+  }
+  if (/This video is unavailable|has been removed|deleted|Private video|HTTP Error 404/i.test(s)) {
     return {
       message: "Este vídeo foi removido, é privado ou está indisponível na plataforma.",
+      needsAuth: false,
+    };
+  }
+  if (/Unsupported URL/i.test(s)) {
+    return {
+      message: "Este endereço não contém um vídeo ou áudio público compatível para download.",
       needsAuth: false,
     };
   }
@@ -245,6 +501,8 @@ function formatYtDlpError(rawErr: string): { message: string; needsAuth: boolean
     .filter((l) => l.includes("ERROR:") && !l.includes("Deprecated Feature"))
     .slice(-1)[0]
     ?.replace(/^ERROR:\s*/i, "")
+    .replace(/\[[^\]]+\]\s*[^:]+:\s*/i, "")
+    .replace(/\(caused by <[^>]+>\)/gi, "")
     .replace(/See\s+https?:\/\/\S+.*$/i, "")
     .trim();
   return {
@@ -436,25 +694,30 @@ async function fetchUrlViaCurlProxy(
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("aborted"));
 
-    const child = spawn("curl", [
-      "-s",
-      "-L",
-      "--max-redirs",
-      "4",
-      "-m",
-      String(Math.max(3, Math.ceil(timeoutMs / 1000))),
-      "-x",
-      proxyUrl,
-      "-A",
-      USER_AGENT,
-      "-H",
-      `Cookie: ${cookieHeader}`,
-      "-H",
-      "Accept-Language: pt-BR,pt;q=0.9,en-US;q=0.8",
-      "-H",
-      "Referer: https://www.pornhub.com/",
-      targetUrl,
-    ]);
+    const child = spawn(
+      "curl",
+      [
+        "-s",
+        "-L",
+        "--max-redirs",
+        "4",
+        "-m",
+        String(Math.max(3, Math.ceil(timeoutMs / 1000))),
+        "-x",
+        proxyUrl,
+        "-A",
+        USER_AGENT,
+        "-H",
+        `Cookie: ${cookieHeader}`,
+        "-H",
+        "Accept-Language: pt-BR,pt;q=0.9,en-US;q=0.8",
+        "-H",
+        "Referer: https://www.pornhub.com/",
+        "--",
+        targetUrl,
+      ],
+      { shell: false }
+    );
 
     let out = "";
     let settled = false;
@@ -595,15 +858,16 @@ async function racePornhubGeoUnblock(
   }
 
   let unavailableConfirmations = 0;
-  const pool = candidates.slice(fastFirstCount, 65);
+  // Limita corrida para evitar atrasos longos quando nós públicos não respondem
+  const pool = candidates.slice(fastFirstCount, 24);
 
-  for (let i = 0; i < pool.length; i += 20) {
-    const batch = pool.slice(i, i + 20);
+  for (let i = 0; i < pool.length; i += 12) {
+    const batch = pool.slice(i, i + 12);
     const ac = new AbortController();
     try {
       const win = await Promise.any(
         batch.map(async (p) => {
-          const r = await fetchUrlViaCurlProxy(p, targetUrl, 6000, ac.signal);
+          const r = await fetchUrlViaCurlProxy(p, targetUrl, 4500, ac.signal);
           if (r.confirmedUnavailable) {
             unavailableConfirmations++;
             throw new Error("confirmed_unavailable");
@@ -792,11 +1056,21 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
         finalUrl = targetUrl;
         proxyUsed = geo.proxyUrl;
         embedBlockedOrUnavailable = false;
-      } else if (embedBlockedOrUnavailable || geo?.confirmedUnavailable) {
+      } else if (geo?.confirmedUnavailable) {
         return {
           finalUrl,
           unavailable: true,
           unavailableReason: "Este vídeo foi removido, é privado ou está indisponível na plataforma.",
+          videoUrls: [],
+          imageUrls: [],
+          audioUrls: [],
+        };
+      } else if (redirectedHome) {
+        return {
+          finalUrl,
+          unavailable: true,
+          unavailableReason:
+            "A plataforma aplicou restrição regional ou bloqueio de acesso para o IP do servidor.",
           videoUrls: [],
           imageUrls: [],
           audioUrls: [],
@@ -1012,6 +1286,26 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
   const xvLow = html.match(/html5player\.setVideoUrlLow\(\s*['"]([^'"]+)['"]\s*\)/i);
   if (xvLow) pushVideo(xvLow[1], "480p", 480);
 
+  // SpankBang stream_data JSON (4k, 1080p, 720p, 480p, 320p, 240p, m3u8)
+  if (/spankbang\.com/i.test(finalUrl) || html.includes("stream_data")) {
+    const sbMatch = html.match(/stream_data\s*=\s*(\{[\s\S]*?\})\s*;/i);
+    if (sbMatch) {
+      try {
+        const normalizedJson = sbMatch[1]
+          .replace(/'/g, '"')
+          .replace(/,\s*([}\]])/g, "$1");
+        const sbData = JSON.parse(normalizedJson);
+        for (const key of ["4k", "1080p", "720p", "480p", "320p", "240p", "m3u8"]) {
+          const val = sbData[key];
+          const urlCandidate = Array.isArray(val) ? val[0] : typeof val === "string" ? val : "";
+          if (urlCandidate) {
+            pushVideo(urlCandidate, key, parseQualityHeight(key));
+          }
+        }
+      } catch {}
+    }
+  }
+
   // Meta Video & JSON-LD & Kwai / Instagram / Generic video URLs
   const videoPatterns = [
     /<meta[^>]+property=["']og:video(?::secure_url|:url)?["'][^>]+content=["']([^"']+)["']/gi,
@@ -1066,27 +1360,43 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
 
 /**
  * Executa yt-dlp -J para obter metadados reais de qualquer plataforma suportada.
- * Inclui fallback automático de player_client para YouTube e impersonate Chrome para sites web/adultos.
+ * Inclui fallback automático de player_client para YouTube, player.vimeo.com para Vimeo
+ * e múltiplos perfis de impersonação (Chrome, Safari, Firefox) para sites com proteção 403/Cloudflare.
  */
 async function runYtDlpJson(url: string): Promise<any | null> {
   const ytDlpBin = await ensureYtDlpBinary();
-  const cleanUrl = normalizeTargetUrl(url);
+  let cleanUrl = normalizeTargetUrl(url);
+  const vimeoId = extractVimeoId(cleanUrl);
+  const vimeoExtraArgs: string[] = [];
+  if (vimeoId) {
+    cleanUrl = `https://player.vimeo.com/video/${vimeoId}`;
+    vimeoExtraArgs.push("--referer", "https://vimeo.com/");
+  }
+
   const isYt = isYouTubeUrl(cleanUrl);
   const isAdult = isAdultDomain(cleanUrl);
   const cookiesPath = getActiveCookiesPath();
   const proxyUrl = getActiveProxyUrl();
 
-  const attempt = async (extraArgs: string[], timeoutMs: number, useImpersonate = false) => {
+  const attempt = async (
+    extraArgs: string[],
+    timeoutMs: number,
+    impersonateTarget?: string | false
+  ) => {
     const args = [
       "--js-runtimes",
       "node:/usr/local/bin/node",
       "--no-playlist",
       "--no-warnings",
-      ...(useImpersonate ? ["--impersonate", "chrome"] : ["--user-agent", USER_AGENT]),
+      ...(impersonateTarget
+        ? ["--impersonate", impersonateTarget]
+        : ["--user-agent", USER_AGENT]),
       ...(cookiesPath ? ["--cookies", cookiesPath] : []),
       ...(proxyUrl ? ["--proxy", proxyUrl] : []),
+      ...vimeoExtraArgs,
       ...extraArgs,
       "-J",
+      "--",
       cleanUrl,
     ];
     const { stdout } = await execFileAsync(ytDlpBin, args, {
@@ -1097,22 +1407,25 @@ async function runYtDlpJson(url: string): Promise<any | null> {
   };
 
   try {
-    return await attempt([], 16000, isAdult);
+    return await attempt([], 15000, isAdult || Boolean(vimeoId) ? "chrome" : false);
   } catch (err: any) {
     const msg = String(err?.stderr || err?.message || "");
-    if (!isAdult && !isYt) {
-      try {
-        return await attempt([], 16000, true);
-      } catch {}
-    }
     if (isYt && /Sign in to confirm|bot|cookies/i.test(msg)) {
       try {
         return await attempt(
           ["--extractor-args", "youtube:player_client=android_vr,mweb,tv,ios"],
-          16000,
+          15000,
           false
         );
       } catch {}
+    }
+    if (!isYt) {
+      const profiles = isAdult ? ["safari", "firefox"] : ["chrome", "safari"];
+      for (const profile of profiles) {
+        try {
+          return await attempt([], 14000, profile);
+        } catch {}
+      }
     }
     return null;
   }
@@ -1327,6 +1640,22 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
       platformLabel: "Desconhecido",
       formats: [],
       error: "Informe uma URL válida começando com http:// ou https://",
+    };
+  }
+
+  try {
+    await assertSafeExternalUrl(url);
+  } catch (err: any) {
+    return {
+      success: false,
+      url,
+      title: "URL Bloqueada",
+      author: "",
+      thumbnail: "",
+      platform: "unknown",
+      platformLabel: "Desconhecido",
+      formats: [],
+      error: err?.message || "Endereço não permitido por política de segurança.",
     };
   }
 
@@ -1620,9 +1949,22 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
         : undefined);
 
     const itemFormats: any[] = Array.isArray(item.formats) ? item.formats : [];
-    const hasVideo = itemFormats.some((f) => f.vcodec && f.vcodec !== "none") || Boolean(item.duration);
-    const hasAudio =
-      itemFormats.some((f) => f.acodec && f.acodec !== "none") || hasVideo;
+    const itemExt = String(item.ext || "").toLowerCase();
+    const isImageExt = /^(jpg|jpeg|png|webp|gif|avif|bmp)$/i.test(itemExt);
+    const isAudioExt = /^(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(itemExt);
+
+    const hasExplicitVideo = itemFormats.some((f) => f.vcodec && f.vcodec !== "none");
+    const hasExplicitAudio = itemFormats.some((f) => f.acodec && f.acodec !== "none");
+    const hasVideo = isImageExt
+      ? false
+      : itemFormats.length > 0
+      ? hasExplicitVideo
+      : !isAudioExt && (Boolean(item.vcodec && item.vcodec !== "none") || Boolean(item.height && item.height > 0));
+    const hasAudio = isImageExt
+      ? false
+      : itemFormats.length > 0
+      ? hasExplicitAudio || hasVideo
+      : isAudioExt || hasVideo || Boolean(item.acodec && item.acodec !== "none") || Boolean(item.duration);
 
     // Escolhe o stream progressivo de MAIOR resolução e bitrate disponível
     const directProgressive = [...itemFormats]
@@ -1636,9 +1978,21 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
       .sort((a: any, b: any) => (b.height || 0) - (a.height || 0) || (b.tbr || 0) - (a.tbr || 0))[0]
       ?.url;
 
+    const directAudio =
+      !hasVideo && hasAudio
+        ? [...itemFormats]
+            .filter((f: any) => f.url && f.acodec && f.acodec !== "none" && (!f.vcodec || f.vcodec === "none"))
+            .sort((a: any, b: any) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0]?.url ||
+          (isAudioExt && typeof item.url === "string" ? item.url : undefined)
+        : undefined;
+
     const directImage =
       thumb ||
-      (typeof item.url === "string" && /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(item.url)
+      (isImageExt && typeof item.url === "string"
+        ? item.url
+        : !hasVideo && !hasAudio && typeof item.url === "string"
+        ? item.url
+        : typeof item.url === "string" && /\.(jpg|jpeg|png|webp|gif|avif)(\?|$)/i.test(item.url)
         ? item.url
         : undefined);
 
@@ -1649,12 +2003,13 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
       author,
       thumbnail: directImage || "",
       duration,
-      platform: detected.platform,
-      platformLabel: detected.platformLabel,
+      platform: isImageExt ? "image" : detected.platform,
+      platformLabel: isImageExt ? "Imagem Web" : detected.platformLabel,
       detectedMediaKind: hasVideo ? "video" : hasAudio ? "audio" : "image",
       formats: buildFormatsList({
         pageUrl: url,
         directVideoUrl: directProgressive,
+        directAudioUrl: directAudio,
         directImageUrl: directImage || undefined,
         hasVideo,
         hasAudio,
@@ -1735,20 +2090,35 @@ export async function proxyMediaThumbnail(req: IncomingMessage, res: ServerRespo
   try {
     const parsedUrl = new URL(req.url || "", "http://localhost");
     const targetUrl = parsedUrl.searchParams.get("url") || "";
-    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+    if (!targetUrl || !isSafeExternalUrlSync(targetUrl)) {
       res.statusCode = 400;
       res.end("Missing valid url");
       return;
     }
 
-    const remoteOrigin = new URL(targetUrl).origin;
-    const remoteRes = await fetch(targetUrl, {
+    await assertSafeExternalUrl(targetUrl);
+    const smartReferer = buildSmartReferer(targetUrl);
+
+    let remoteRes = await fetch(targetUrl, {
       headers: {
         "User-Agent": USER_AGENT,
-        Referer: remoteOrigin,
-        Accept: "image/*,*/*;q=0.8",
+        ...(smartReferer ? { Referer: smartReferer } : {}),
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
       },
+      redirect: "follow",
+      signal: AbortSignal.timeout(10000),
     });
+
+    if ((remoteRes.status === 403 || remoteRes.status === 401) && smartReferer) {
+      remoteRes = await fetch(targetUrl, {
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(10000),
+      });
+    }
 
     if (!remoteRes.ok || !remoteRes.body) {
       res.statusCode = 404;
@@ -1855,9 +2225,64 @@ function parseYtDlpSizeToBytes(valStr: string, unitStr: string): number {
   return Math.round(val);
 }
 
+function parseYtDlpEtaToSeconds(rawEta?: string): number | null {
+  if (!rawEta) return null;
+  const parts = rawEta.trim().split(":").map((p) => parseInt(p, 10));
+  if (parts.some((n) => !Number.isFinite(n))) return null;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return null;
+}
+
+function buildYtDlpFragmentSnapshots(
+  pct: number,
+  totalBytes: number,
+  speedText: string,
+  connections: number
+): MdmSegmentSnapshot[] {
+  const count = Math.max(1, Math.min(16, connections || 8));
+  const total = Math.max(count, totalBytes || count * 1024 * 1024);
+  const span = Math.floor(total / count);
+  const clampedPct = Math.max(0, Math.min(100, pct));
+  const completedWhole = Math.floor((clampedPct / 100) * count);
+  const activeFrac = (clampedPct / 100) * count - completedWhole;
+
+  return Array.from({ length: count }, (_, i) => {
+    const start = i * span;
+    const end = i === count - 1 ? total : (i + 1) * span;
+    const segSpan = Math.max(1, end - start);
+    let segPct = 0;
+    let status: MdmSegmentSnapshot["status"] = "connecting";
+
+    if (clampedPct >= 100 || i < completedWhole) {
+      segPct = 100;
+      status = "complete";
+    } else if (i === completedWhole) {
+      segPct = Math.min(99, Math.max(5, Math.round(activeFrac * 100)));
+      status = "downloading";
+    } else if (i <= completedWhole + Math.min(2, count - 1)) {
+      segPct = Math.min(90, Math.max(2, Math.round(activeFrac * 55)));
+      status = "downloading";
+    }
+
+    const cursor = start + Math.round((segSpan * segPct) / 100);
+    return {
+      id: i + 1,
+      start,
+      cursor,
+      end,
+      percentage: segPct,
+      speed: status === "downloading" ? speedText || "0.0 MB/s" : "0.0 MB/s",
+      rangeText: `${(start / (1024 * 1024)).toFixed(1)}MB - ${(end / (1024 * 1024)).toFixed(1)}MB`,
+      status,
+    };
+  });
+}
+
 /**
- * Baixa um stream direto HTTP/HTTPS com aceleração multi-conexão (até 6 threads HTTP Range paralelas)
- * para máxima velocidade em CDNs de vídeo/áudio/imagem, com fallback automático para stream contínuo.
+ * Baixa um stream direto HTTP/HTTPS usando o motor MDM adaptado (Mister Download Manager):
+ * segmentação dinâmica com work-stealing (bissecção da maior faixa restante),
+ * retomada persistente via `.mdm.state.json` (ETag/Last-Modified) e telemetria real por segmento.
  */
 async function downloadDirectUrlToFile(
   targetUrl: string,
@@ -1872,204 +2297,61 @@ async function downloadDirectUrlToFile(
   }
 
   try {
-    const origin = new URL(targetUrl).origin;
-    const reqHeaders = {
+    const smartReferer = buildSmartReferer(targetUrl, job.pageUrl);
+    const reqHeaders: Record<string, string> = {
       "User-Agent": USER_AGENT,
-      Referer: origin,
+      ...(smartReferer ? { Referer: smartReferer } : {}),
       ...extraHeaders,
     };
 
-    // Tenta modo multi-conexão paralelo (6 threads) se arquivo >= 3 MB e CDN aceitar Range
-    try {
-      const headRes = await fetch(targetUrl, {
-        method: "HEAD",
-        headers: reqHeaders,
-        redirect: "follow",
-        signal: AbortSignal.timeout(4500),
-      });
-      const contentLen = parseInt(headRes.headers.get("content-length") || "0", 10) || 0;
-      const acceptRanges = (headRes.headers.get("accept-ranges") || "").toLowerCase();
-      const headType = (headRes.headers.get("content-type") || "").toLowerCase();
-
-      if (
-        headRes.ok &&
-        acceptRanges === "bytes" &&
-        contentLen >= 3 * 1024 * 1024 &&
-        !headType.includes("text/html") &&
-        !headType.includes("application/json")
-      ) {
-        const CHUNK = Math.max(1024 * 1024, Math.min(6 * 1024 * 1024, Math.ceil(contentLen / 6)));
-        const ranges: { start: number; end: number }[] = [];
-        for (let off = 0; off < contentLen; off += CHUNK) {
-          ranges.push({ start: off, end: Math.min(contentLen - 1, off + CHUNK - 1) });
-        }
-
-        const fh = await fs.promises.open(destPath, "w+");
-        await fh.truncate(contentLen);
-
-        let received = 0;
-        let lastReportTime = Date.now();
-        let lastBytes = 0;
-        let nextIdx = 0;
-        let abortedError = "";
-
-        const rangeAbort = new AbortController();
-        const onParentAbort = () => rangeAbort.abort();
-        controller.signal.addEventListener("abort", onParentAbort, { once: true });
-
-        const worker = async () => {
-          while (!rangeAbort.signal.aborted) {
-            if ((job.status as string) === "paused") return;
-            const i = nextIdx++;
-            if (i >= ranges.length) return;
-            const r = ranges[i];
-
-            let partOk = false;
-            for (let attempt = 0; attempt < 2; attempt++) {
-              try {
-                const segRes = await fetch(targetUrl, {
-                  signal: rangeAbort.signal,
-                  headers: {
-                    ...reqHeaders,
-                    Range: `bytes=${r.start}-${r.end}`,
-                  },
-                  redirect: "follow",
-                });
-                if (!segRes.ok || !segRes.body) continue;
-                const reader = segRes.body.getReader();
-                let writePos = r.start;
-                while (true) {
-                  if ((job.status as string) === "paused" || rangeAbort.signal.aborted) {
-                    rangeAbort.abort();
-                    return;
-                  }
-                  const { done, value } = await reader.read();
-                  if (done) break;
-                  if (value && value.length > 0 && !rangeAbort.signal.aborted) {
-                    await fh.write(value, 0, value.length, writePos);
-                    writePos += value.length;
-                    received += value.length;
-                  }
-
-                  if (!silentProgress && !rangeAbort.signal.aborted) {
-                    const now = Date.now();
-                    const dt = (now - lastReportTime) / 1000;
-                    if (dt >= 0.18) {
-                      const speedMb = ((received - lastBytes) / (1024 * 1024)) / (dt || 0.18);
-                      lastReportTime = now;
-                      lastBytes = received;
-
-                      const pct = Math.min(96, Math.floor((received / contentLen) * 95));
-                      job.status = "downloading";
-                      job.percentage = pct;
-                      job.downloadedSize = formatBytesMB(received);
-                      job.totalSize = formatBytesMB(contentLen);
-                      job.transferRate = `${Math.max(0.2, speedMb).toFixed(1)} MB/s`;
-                      job.statusText = `Baixando em alta velocidade 6-Threads (${job.downloadedSize})...`;
-                      job.updatedAt = now;
-                    }
-                  }
-                }
-                partOk = true;
-                break;
-              } catch {
-                if ((job.status as string) === "paused" || rangeAbort.signal.aborted) return;
-              }
-            }
-            if (!partOk) {
-              abortedError = "Falha parcial em segmento paralelo";
-              rangeAbort.abort();
-              throw new Error(abortedError);
-            }
-          }
-        };
-
-        const concurrency = Math.min(6, ranges.length);
-        const workers = Array.from({ length: concurrency }, () => worker());
-        try {
-          await Promise.all(workers);
-          await fh.close();
-          if ((job.status as string) === "paused") {
-            return { ok: false, contentType: headType, totalBytes: received, error: "Pausado" };
-          }
-          const stat = fs.statSync(destPath);
-          if (stat.size >= contentLen * 0.98) {
-            return { ok: true, contentType: headType, totalBytes: stat.size };
-          }
-        } catch {
-          rangeAbort.abort();
-          await Promise.allSettled(workers);
-          await fh.close().catch(() => {});
-          // Continua para fallback de conexão única abaixo
-        } finally {
-          controller.signal.removeEventListener("abort", onParentAbort);
-        }
-      }
-    } catch {}
-
-    const res = await fetch(targetUrl, {
-      signal: controller.signal,
+    const result = await downloadWithMdmEngine({
+      url: targetUrl,
+      destPath,
       headers: reqHeaders,
-      redirect: "follow",
+      connections: Math.max(1, Math.min(16, job.connections || 8)),
+      signal: controller.signal,
+      isPaused: () => (job.status as string) === "paused",
+      validateUrl: assertSafeExternalUrl,
+      onProgress: silentProgress
+        ? undefined
+        : (update) => {
+            if ((job.status as string) === "paused") return;
+            const speedMb = Math.max(0.1, update.speedBps / (1024 * 1024));
+            job.status = "downloading";
+            job.percentage = Math.max(job.percentage, update.percentage);
+            job.downloadedSize = formatBytesMB(update.downloadedBytes);
+            job.totalSize = update.totalBytes > 0 ? formatBytesMB(update.totalBytes) : job.totalSize;
+            job.totalBytes = update.totalBytes || job.totalBytes;
+            job.transferRate = `${speedMb.toFixed(1)} MB/s`;
+            job.etaSeconds = update.etaSeconds;
+            job.activeConnections = update.activeConnections;
+            job.engineMode = update.engineMode;
+            job.segments = update.segments;
+            job.statusText =
+              update.engineMode === "mdm-segmented"
+                ? `MDM ${update.activeConnections}x conexões (${job.downloadedSize} / ${job.totalSize})`
+                : `MDM stream contínuo (${job.downloadedSize})`;
+            job.updatedAt = Date.now();
+          },
     });
 
-    if (!res.ok || !res.body) {
-      return { ok: false, contentType: "", totalBytes: 0, error: `HTTP ${res.status}` };
-    }
-
-    const contentType = (res.headers.get("content-type") || "").toLowerCase();
-    const contentLength = parseInt(res.headers.get("content-length") || "0", 10) || 0;
-
-    const writeStream = fs.createWriteStream(destPath);
-    const reader = res.body.getReader();
-
-    let received = 0;
-    let lastReportTime = Date.now();
-    let lastBytes = 0;
-
-    while (true) {
-      if (job.status === "paused") {
-        controller.abort();
-        writeStream.close();
-        return { ok: false, contentType, totalBytes: received, error: "Pausado" };
-      }
-
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        writeStream.write(value);
-        received += value.length;
-      }
-
-      if (!silentProgress) {
-        const now = Date.now();
-        const dt = (now - lastReportTime) / 1000;
-        if (dt >= 0.2) {
-          const speedMb = ((received - lastBytes) / (1024 * 1024)) / (dt || 0.2);
-          lastReportTime = now;
-          lastBytes = received;
-
-          const pct = contentLength > 0 ? Math.min(96, Math.floor((received / contentLength) * 95)) : 45;
-          job.status = "downloading";
-          job.percentage = pct;
-          job.downloadedSize = formatBytesMB(received);
-          job.totalSize = contentLength > 0 ? formatBytesMB(contentLength) : formatBytesMB(received);
-          job.transferRate = `${Math.max(0.1, speedMb).toFixed(1)} MB/s`;
-          job.statusText = `Baixando mídia original no servidor (${job.downloadedSize})...`;
-          job.updatedAt = now;
-        }
+    if (!silentProgress && result.segments.length > 0) {
+      job.segments = result.segments;
+      job.engineMode = result.engineMode;
+      job.activeConnections = result.ok ? 0 : job.activeConnections;
+      if (result.ok) {
+        job.etaSeconds = 0;
       }
     }
 
-    await new Promise<void>((resolve, reject) => {
-      writeStream.end(() => resolve());
-      writeStream.on("error", reject);
-    });
-
-    const stat = fs.statSync(destPath);
-    return { ok: stat.size > 0, contentType, totalBytes: stat.size };
+    return {
+      ok: result.ok,
+      contentType: result.contentType,
+      totalBytes: result.totalBytes,
+      error: result.error,
+    };
   } catch (err: any) {
-    return { ok: false, contentType: "", totalBytes: 0, error: err?.message || "Erro no fetch" };
+    return { ok: false, contentType: "", totalBytes: 0, error: err?.message || "Erro no motor MDM" };
   } finally {
     if (!silentProgress) {
       job.abortController = null;
@@ -2105,16 +2387,34 @@ async function runYtDlpDownloadToJob(
   jobDir: string,
   job: MediaJobState,
   extraClientArgs: string[] = [],
-  useImpersonate?: boolean,
+  useImpersonate?: boolean | string,
   overrideFormat?: string
 ): Promise<{ ok: boolean; filePath?: string; error?: string; rawError?: string }> {
-  const targetUrl = normalizeTargetUrl(rawTargetUrl);
+  let targetUrl = normalizeTargetUrl(rawTargetUrl);
+  const vimeoId = extractVimeoId(targetUrl);
+  const vimeoArgs: string[] = [];
+  if (vimeoId) {
+    targetUrl = `https://player.vimeo.com/video/${vimeoId}`;
+    vimeoArgs.push("--referer", "https://vimeo.com/");
+  }
+
   const ytDlpBin = await ensureYtDlpBinary();
   const ffmpegBin = getFfmpegPath();
   const isAudio = job.type === "audio";
-  const formatSelector = overrideFormat || buildYtDlpFormatSelector(job.quality, isAudio);
+  const formatSelector =
+    overrideFormat ||
+    (vimeoId
+      ? isAudio
+        ? "ba[protocol^=m3u8]/ba[protocol^=http]/ba/b"
+        : `bv*[height<=${parseTargetHeight(job.quality)}][protocol^=m3u8]+ba[protocol^=m3u8]/bv*[protocol^=m3u8]+ba[protocol^=m3u8]/b`
+      : buildYtDlpFormatSelector(job.quality, isAudio));
   const outTemplate = path.join(jobDir, "media.%(ext)s");
-  const impersonate = useImpersonate ?? isAdultDomain(targetUrl);
+  const impersonateTarget =
+    typeof useImpersonate === "string"
+      ? useImpersonate
+      : useImpersonate === true || (useImpersonate === undefined && (isAdultDomain(targetUrl) || Boolean(vimeoId)))
+      ? "chrome"
+      : "";
   const cookiesPath = getActiveCookiesPath();
   const proxyUrl = getActiveProxyUrl();
   const targetH = parseTargetHeight(job.quality);
@@ -2124,6 +2424,7 @@ async function runYtDlpDownloadToJob(
     ? "res,fps,vcodec:h264,acodec:m4a"
     : `res:${targetH},fps,vcodec:h264,acodec:m4a`;
 
+  const concurrency = Math.max(1, Math.min(16, job.connections || 8));
   const args = [
     "--js-runtimes",
     "node:/usr/local/bin/node",
@@ -2134,7 +2435,7 @@ async function runYtDlpDownloadToJob(
     "--newline",
     "--continue",
     "--concurrent-fragments",
-    "8",
+    String(concurrency),
     "--http-chunk-size",
     "10M",
     "--buffer-size",
@@ -2145,49 +2446,63 @@ async function runYtDlpDownloadToJob(
     "5",
     "--extractor-retries",
     "3",
-    ...(impersonate ? ["--impersonate", "chrome"] : ["--user-agent", USER_AGENT]),
+    ...(impersonateTarget
+      ? ["--impersonate", impersonateTarget]
+      : ["--user-agent", USER_AGENT]),
     ...(cookiesPath ? ["--cookies", cookiesPath] : []),
     ...(proxyUrl ? ["--proxy", proxyUrl] : []),
     "-S",
     sortOrder,
     "-f",
     formatSelector,
+    ...vimeoArgs,
     ...extraClientArgs,
   ];
 
   if (isAudio) {
-    const bitrate = getAudioBitrate(job.quality).toUpperCase();
-    args.push("-x", "--audio-format", "mp3", "--postprocessor-args", `ffmpeg:-b:a ${bitrate}`);
+    const bitrate = getAudioBitrate(job.quality);
+    args.push("-x", "--audio-format", "mp3", "--audio-quality", "0", "--postprocessor-args", `ffmpeg:-b:a ${bitrate}`);
   } else {
     args.push("--merge-output-format", "mp4");
   }
 
-  args.push("-o", outTemplate, targetUrl);
+  args.push("-o", outTemplate, "--", targetUrl);
 
   return new Promise((resolve) => {
-    const proc = spawn(ytDlpBin, args);
+    const proc = spawn(ytDlpBin, args, { shell: false });
     job.proc = proc;
+    job.engineMode = "yt-dlp";
     let stderrLog = "";
 
     const handleLine = (line: string) => {
       // [download]  42.3% of   77.16MiB at   51.84MiB/s ETA 00:01
       const m = line.match(
-        /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+~?\s*(\d+(?:\.\d+)?)\s*(GiB|MiB|KiB|GB|MB|KB|B)(?:\s+at\s+(\d+(?:\.\d+)?\s*(?:GiB|MiB|KiB|GB|MB|KB|B)\/s))?/i
+        /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+~?\s*(\d+(?:\.\d+)?)\s*(GiB|MiB|KiB|GB|MB|KB|B)(?:\s+at\s+(\d+(?:\.\d+)?\s*(?:GiB|MiB|KiB|GB|MB|KB|B)\/s))?(?:\s+ETA\s+(\d+:\d+(?::\d+)?))?/i
       );
       if (m) {
-        const pct = Math.min(95, Math.floor(parseFloat(m[1]) * 0.92));
+        const rawPct = parseFloat(m[1]);
+        const pct = Math.min(95, Math.floor(rawPct * 0.92));
         const totalB = parseYtDlpSizeToBytes(m[2], m[3]);
-        const downloadedB = Math.round((totalB * parseFloat(m[1])) / 100);
+        const downloadedB = Math.round((totalB * rawPct) / 100);
+        const speedStr = m[4] ? m[4].replace(/iB/gi, "B") : job.transferRate;
         job.status = "downloading";
+        job.engineMode = "yt-dlp";
         job.percentage = Math.max(job.percentage, pct);
+        job.totalBytes = totalB > 0 ? totalB : job.totalBytes;
         job.totalSize = totalB > 0 ? formatBytesMB(totalB) : job.totalSize;
         job.downloadedSize = downloadedB > 0 ? formatBytesMB(downloadedB) : job.downloadedSize;
-        job.transferRate = m[4] ? m[4].replace(/iB/gi, "B") : job.transferRate;
-        job.statusText = `Extraindo e baixando stream original (${Math.round(parseFloat(m[1]))}%)...`;
+        job.transferRate = speedStr;
+        job.etaSeconds = parseYtDlpEtaToSeconds(m[5]);
+        job.activeConnections = concurrency;
+        job.segments = buildYtDlpFragmentSnapshots(rawPct, totalB, speedStr, concurrency);
+        job.statusText = `MDM · yt-dlp ${concurrency}x fragmentos (${Math.round(rawPct)}%)`;
         job.updatedAt = Date.now();
       } else if (line.includes("[Merger]") || line.includes("[ExtractAudio]")) {
         job.status = "merging";
         job.percentage = 95;
+        job.activeConnections = 0;
+        job.etaSeconds = 1;
+        job.segments = buildYtDlpFragmentSnapshots(100, job.totalBytes, "0.0 MB/s", concurrency);
         job.statusText = isAudio
           ? "Convertendo para MP3 HQ no servidor..."
           : "Finalizando e unindo vídeo + áudio MP4...";
@@ -2670,13 +2985,18 @@ async function downloadYouTubeViaCnvmp3(
  * Executa todo o fluxo de extração e download real do job em segundo plano
  */
 async function processMediaJob(job: MediaJobState) {
-  const jobDir = path.join(JOBS_ROOT, job.id);
+  const jobDir = getConfinedJobDir(job.id);
   fs.mkdirSync(jobDir, { recursive: true });
 
   const targetPageUrl = normalizeTargetUrl(job.pageUrl || job.url);
   const directUrlCandidate = job.url;
 
   try {
+    await assertSafeExternalUrl(targetPageUrl);
+    if (directUrlCandidate && directUrlCandidate !== targetPageUrl) {
+      await assertSafeExternalUrl(directUrlCandidate);
+    }
+
     // CASO A: DOWNLOAD DE IMAGEM ORIGINAL (JPG / PNG)
     if (job.type === "image") {
       job.status = "extracting";
@@ -2707,16 +3027,20 @@ async function processMediaJob(job: MediaJobState) {
 
       const rawImgPath = path.join(jobDir, "raw_img");
       let dl = await downloadDirectUrlToFile(imageUrlToFetch, rawImgPath, job);
+      let sniffedMime = dl.ok ? detectImageMimeFromFile(rawImgPath) : null;
+      let effectiveCt = dl.contentType.startsWith("image/") ? dl.contentType : sniffedMime || "";
 
       // Se retornou HTML em vez de imagem, tenta raspar a página HTML
-      if (!dl.ok || !dl.contentType.startsWith("image/")) {
+      if (!dl.ok || !effectiveCt.startsWith("image/")) {
         const scraped = await scrapeWebPageMedia(targetPageUrl);
         const foundImg = scraped.imageUrls[0];
         if (!foundImg) {
           throw new Error("Nenhuma imagem original encontrada neste link.");
         }
         dl = await downloadDirectUrlToFile(foundImg, rawImgPath, job);
-        if (!dl.ok || !dl.contentType.startsWith("image/")) {
+        sniffedMime = dl.ok ? detectImageMimeFromFile(rawImgPath) : null;
+        effectiveCt = dl.contentType.startsWith("image/") ? dl.contentType : sniffedMime || "";
+        if (!dl.ok || !effectiveCt.startsWith("image/")) {
           throw new Error("O servidor remoto bloqueou o acesso direto à imagem.");
         }
       }
@@ -2724,7 +3048,7 @@ async function processMediaJob(job: MediaJobState) {
       const wantPng =
         job.quality.toLowerCase().includes("png") || job.filename.toLowerCase().endsWith(".png");
       const actualSrcPath = rawImgPath;
-      const detectedCt = dl.contentType;
+      const detectedCt = effectiveCt;
 
       // Se a imagem original já está em JPEG/PNG nativo desejado, entrega imediatamente sem recompressão!
       if ((detectedCt.includes("jpeg") || detectedCt.includes("jpg")) && !wantPng) {
@@ -2754,22 +3078,23 @@ async function processMediaJob(job: MediaJobState) {
         return;
       }
 
-      // Converte WebP/AVIF -> JPG/PNG sem perda
+      // Converte WebP/AVIF/GIF -> JPG/PNG sem perda (usando -frames:v 1 para suportar GIF/WebP animado)
       const finalPath = path.join(jobDir, wantPng ? "image.png" : "image.jpg");
       job.status = "merging";
       job.percentage = 85;
       job.statusText = "Convertendo imagem em máxima definição...";
 
       const ffArgs = wantPng
-        ? ["-y", "-i", actualSrcPath, finalPath]
-        : ["-y", "-i", actualSrcPath, "-q:v", "1", finalPath];
+        ? ["-y", "-i", actualSrcPath, "-frames:v", "1", finalPath]
+        : ["-y", "-i", actualSrcPath, "-frames:v", "1", "-q:v", "1", finalPath];
       const converted = await runFfmpegProcess(ffArgs, job);
 
-      const chosenPath = converted && fs.existsSync(finalPath) ? finalPath : actualSrcPath;
+      const useConverted = converted && fs.existsSync(finalPath) && fs.statSync(finalPath).size > 0;
+      const chosenPath = useConverted ? finalPath : actualSrcPath;
       const finalStat = fs.statSync(chosenPath);
 
       job.filePath = chosenPath;
-      job.contentType = wantPng ? "image/png" : "image/jpeg";
+      job.contentType = useConverted ? (wantPng ? "image/png" : "image/jpeg") : detectedCt || "image/jpeg";
       job.totalBytes = finalStat.size;
       job.totalSize = formatBytesMB(finalStat.size);
       job.downloadedSize = formatBytesMB(finalStat.size);
@@ -2856,6 +3181,20 @@ async function processMediaJob(job: MediaJobState) {
             job.statusText = "Áudio MP3 pronto! Salvando...";
             return;
           }
+          // Se já é MP3 válido e FFmpeg não conseguiu recodificar, entrega o original
+          if (dl.contentType.includes("audio/mpeg") || /\.mp3(\?|$)/i.test(resolvedDirectUrl)) {
+            fs.renameSync(rawPath, mp3Path);
+            const stat = fs.statSync(mp3Path);
+            job.filePath = mp3Path;
+            job.contentType = "audio/mpeg";
+            job.totalBytes = stat.size;
+            job.totalSize = formatBytesMB(stat.size);
+            job.downloadedSize = formatBytesMB(stat.size);
+            job.percentage = 100;
+            job.status = "ready";
+            job.statusText = "Áudio MP3 pronto! Salvando...";
+            return;
+          }
         } else {
           const mp4Path = path.join(jobDir, "media.mp4");
           fs.renameSync(rawPath, mp4Path);
@@ -2891,19 +3230,27 @@ async function processMediaJob(job: MediaJobState) {
             "youtube:player_client=android_vr,mweb,tv,ios",
           ]);
         } else if (!isAdultDomain(targetPageUrl)) {
-          job.statusText = "Tentando extração com perfil de navegador Chrome...";
-          ytRes = await runYtDlpDownloadToJob(targetPageUrl, jobDir, job, [], true);
+          for (const profile of ["chrome", "safari"]) {
+            if ((job.status as string) === "paused") break;
+            job.statusText = `Tentando extração com perfil de navegador (${profile})...`;
+            ytRes = await runYtDlpDownloadToJob(targetPageUrl, jobDir, job, [], profile);
+            if (ytRes.ok) break;
+          }
         } else if (!isPornhubUrl(targetPageUrl)) {
-          // Fallback automático de formato para demais sites adultos caso o seletor rígido falhe
-          job.statusText = "Selecionando automaticamente a melhor qualidade disponível...";
-          ytRes = await runYtDlpDownloadToJob(
-            targetPageUrl,
-            jobDir,
-            job,
-            [],
-            true,
-            job.type === "audio" ? "ba/b" : "best"
-          );
+          // Tenta perfis Safari/Firefox + formato flexível para sites com proteção 403/Cloudflare
+          for (const profile of ["safari", "firefox"]) {
+            if ((job.status as string) === "paused") break;
+            job.statusText = `Selecionando perfil alternativo (${profile}) e melhor qualidade...`;
+            ytRes = await runYtDlpDownloadToJob(
+              targetPageUrl,
+              jobDir,
+              job,
+              [],
+              profile,
+              job.type === "audio" ? "ba/b" : "best"
+            );
+            if (ytRes.ok) break;
+          }
         }
       }
     }
@@ -3178,60 +3525,79 @@ async function processMediaJob(job: MediaJobState) {
  * POST /api/media-job
  */
 export async function handleCreateMediaJob(req: IncomingMessage, res: ServerResponse) {
-  let body = "";
-  req.on("data", (chunk) => {
-    body += chunk;
-  });
-  req.on("end", async () => {
-    try {
-      const payload = JSON.parse(body || "{}");
-      const url = (payload.url || "").trim();
-      const pageUrl = (payload.pageUrl || url).trim();
-      const type: "video" | "audio" | "image" = payload.type || "video";
-      const quality = String(payload.quality || "1080p");
-      const filename = String(payload.filename || (type === "audio" ? "audio.mp3" : type === "image" ? "imagem.jpg" : "video.mp4"));
-      const existingJobId = payload.jobId ? String(payload.jobId) : "";
+  try {
+    const payload = await readJsonBodySafe(req);
+    const url = String(payload.url || "").trim();
+    const pageUrl = String(payload.pageUrl || url).trim();
+    const rawType = String(payload.type || "video");
+    const type: "video" | "audio" | "image" =
+      rawType === "audio" || rawType === "image" ? rawType : "video";
+    const quality = String(payload.quality || "1080p").slice(0, 24);
+    const filename = sanitizeHeaderFilename(
+      String(payload.filename || (type === "audio" ? "audio.mp3" : type === "image" ? "imagem.jpg" : "video.mp4"))
+    );
+    const existingJobId = payload.jobId ? String(payload.jobId) : "";
+    const rawConn = Number(payload.connections);
+    const connections = Number.isFinite(rawConn)
+      ? Math.max(1, Math.min(16, Math.round(rawConn)))
+      : 8;
 
-      if (!url && !pageUrl) {
-        res.statusCode = 400;
-        res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify({ error: "URL obrigatória" }));
-        return;
-      }
-
-      // Retoma job pausado existente caso exista no servidor (preservando .part do yt-dlp!)
-      const id = existingJobId || crypto.randomBytes(8).toString("hex");
-      const job: MediaJobState = {
-        id,
-        url,
-        pageUrl,
-        type,
-        quality,
-        filename,
-        status: "extracting",
-        percentage: 2,
-        downloadedSize: "0.0 MB",
-        totalSize: "-- MB",
-        totalBytes: 0,
-        transferRate: "0.0 MB/s",
-        statusText: "Iniciando motor de extração no servidor...",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-
-      JOBS_MAP.set(id, job);
-      void processMediaJob(job);
-
-      res.statusCode = 200;
+    if (!url && !pageUrl) {
+      res.statusCode = 400;
       res.setHeader("Content-Type", "application/json");
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.end(JSON.stringify({ success: true, jobId: id }));
-    } catch (err: any) {
-      res.statusCode = 500;
-      res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ success: false, error: err?.message || "Erro interno" }));
+      res.end(JSON.stringify({ success: false, error: "URL obrigatória" }));
+      return;
     }
-  });
+
+    const candidateToCheck = pageUrl || url;
+    if (!isSafeExternalUrlSync(candidateToCheck) || (url && !isSafeExternalUrlSync(url))) {
+      res.statusCode = 400;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ success: false, error: "URL inválida ou não permitida." }));
+      return;
+    }
+
+    // Valida jobId contra regex hexadecimal estrita (previne path traversal)
+    const id = sanitizeSafeJobId(existingJobId);
+    const prevJob = existingJobId ? JOBS_MAP.get(id) : undefined;
+    const job: MediaJobState = {
+      id,
+      url: url || pageUrl,
+      pageUrl: pageUrl || url,
+      type,
+      quality,
+      filename,
+      status: "extracting",
+      percentage: prevJob?.status === "paused" ? prevJob.percentage : 2,
+      downloadedSize: prevJob?.status === "paused" ? prevJob.downloadedSize : "0.0 MB",
+      totalSize: prevJob?.status === "paused" ? prevJob.totalSize : "-- MB",
+      totalBytes: prevJob?.status === "paused" ? prevJob.totalBytes : 0,
+      transferRate: "0.0 MB/s",
+      statusText:
+        prevJob?.status === "paused"
+          ? `Retomando segmentos MDM (${connections}x conexões)...`
+          : `Iniciando motor MDM (${connections}x conexões)...`,
+      connections,
+      activeConnections: 0,
+      etaSeconds: null,
+      engineMode: prevJob?.engineMode,
+      segments: prevJob?.status === "paused" ? prevJob.segments : [],
+      createdAt: prevJob?.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    JOBS_MAP.set(id, job);
+    void processMediaJob(job);
+
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.end(JSON.stringify({ success: true, jobId: id, connections }));
+  } catch (err: any) {
+    res.statusCode = 400;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ success: false, error: err?.message || "Erro na requisição" }));
+  }
 }
 
 /**
@@ -3264,6 +3630,11 @@ export function handleMediaJobStatus(req: IncomingMessage, res: ServerResponse) 
       transferRate: job.transferRate,
       statusText: job.statusText,
       filename: job.filename,
+      connections: job.connections,
+      activeConnections: job.activeConnections,
+      etaSeconds: job.etaSeconds ?? null,
+      engineMode: job.engineMode,
+      segments: job.segments || [],
       error: job.error,
       needsAuth: job.needsAuth || false,
     })
@@ -3326,95 +3697,88 @@ export function handleMediaAuthStatus(_req: IncomingMessage, res: ServerResponse
   );
 }
 
-export function handleMediaAuthCookies(req: IncomingMessage, res: ServerResponse) {
-  let body = "";
-  req.on("data", (chunk) => {
-    body += chunk;
-  });
-  req.on("end", () => {
-    res.setHeader("Content-Type", "application/json");
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    try {
-      const payload = JSON.parse(body || "{}");
-      if (payload.clear) {
-        try { fs.unlinkSync(COOKIES_FILE_PATH); } catch {}
-        try { fs.unlinkSync(PROXY_FILE_PATH); } catch {}
-        res.statusCode = 200;
-        res.end(JSON.stringify({ success: true, hasCookies: false, cookieCount: 0 }));
-        return;
-      }
+export async function handleMediaAuthCookies(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  try {
+    const payload = await readJsonBodySafe(req);
+    if (payload.clear) {
+      try { fs.unlinkSync(COOKIES_FILE_PATH); } catch {}
+      try { fs.unlinkSync(PROXY_FILE_PATH); } catch {}
+      res.statusCode = 200;
+      res.end(JSON.stringify({ success: true, hasCookies: false, cookieCount: 0 }));
+      return;
+    }
 
-      if (typeof payload.proxyUrl === "string") {
-        const cleanProxy = payload.proxyUrl.trim();
-        if (cleanProxy) {
-          fs.writeFileSync(PROXY_FILE_PATH, cleanProxy, "utf8");
-        } else {
-          try { fs.unlinkSync(PROXY_FILE_PATH); } catch {}
-        }
-      }
-
-      if (typeof payload.cookies === "string" && payload.cookies.trim()) {
-        const netscape = normalizeCookiesToNetscape(payload.cookies);
-        if (!netscape) {
+    if (typeof payload.proxyUrl === "string") {
+      const cleanProxy = payload.proxyUrl.trim();
+      if (cleanProxy) {
+        if (!/^(https?|socks4|socks5|socks5h):\/\/[^\s]+$/i.test(cleanProxy) || cleanProxy.length > 512) {
           res.statusCode = 400;
-          res.end(
-            JSON.stringify({
-              success: false,
-              error: "Formato inválido. Cole o conteúdo exportado em Netscape (.txt) ou JSON (Cookie-Editor).",
-            })
-          );
+          res.end(JSON.stringify({ success: false, error: "URL de proxy inválida." }));
           return;
         }
-        fs.writeFileSync(COOKIES_FILE_PATH, netscape, "utf8");
-        const count = netscape.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#")).length;
-        res.statusCode = 200;
-        res.end(JSON.stringify({ success: true, hasCookies: true, cookieCount: count }));
+        fs.writeFileSync(PROXY_FILE_PATH, cleanProxy, { encoding: "utf8", mode: 0o600 });
+      } else {
+        try { fs.unlinkSync(PROXY_FILE_PATH); } catch {}
+      }
+    }
+
+    if (typeof payload.cookies === "string" && payload.cookies.trim()) {
+      const netscape = normalizeCookiesToNetscape(payload.cookies);
+      if (!netscape) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: "Formato inválido. Cole o conteúdo exportado em Netscape (.txt) ou JSON (Cookie-Editor).",
+          })
+        );
         return;
       }
-
+      fs.writeFileSync(COOKIES_FILE_PATH, netscape, { encoding: "utf8", mode: 0o600 });
+      const count = netscape.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#")).length;
       res.statusCode = 200;
-      res.end(JSON.stringify({ success: true, hasCookies: Boolean(getActiveCookiesPath()) }));
-    } catch (err: any) {
-      res.statusCode = 400;
-      res.end(JSON.stringify({ success: false, error: err?.message || "Erro ao salvar configuração" }));
+      res.end(JSON.stringify({ success: true, hasCookies: true, cookieCount: count }));
+      return;
     }
-  });
+
+    res.statusCode = 200;
+    res.end(JSON.stringify({ success: true, hasCookies: Boolean(getActiveCookiesPath()) }));
+  } catch (err: any) {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ success: false, error: err?.message || "Erro ao salvar configuração" }));
+  }
 }
 
 /**
  * Pausa um job em andamento (mantendo o diretório e .part para retomada futura)
  * POST /api/media-job-pause
  */
-export function handleMediaJobPause(req: IncomingMessage, res: ServerResponse) {
-  let body = "";
-  req.on("data", (c) => {
-    body += c;
-  });
-  req.on("end", () => {
-    try {
-      const { id } = JSON.parse(body || "{}");
-      const job = JOBS_MAP.get(String(id || ""));
-      if (job) {
-        job.status = "paused";
-        job.transferRate = "0.0 MB/s";
-        job.statusText = "Download pausado pelo usuário.";
-        if (job.proc) {
-          try { job.proc.kill("SIGTERM"); } catch {}
-          job.proc = null;
-        }
-        if (job.abortController) {
-          try { job.abortController.abort(); } catch {}
-          job.abortController = null;
-        }
+export async function handleMediaJobPause(req: IncomingMessage, res: ServerResponse) {
+  try {
+    const { id } = await readJsonBodySafe(req, 16 * 1024);
+    const job = JOBS_MAP.get(String(id || ""));
+    if (job) {
+      job.status = "paused";
+      job.transferRate = "0.0 MB/s";
+      job.statusText = "Download pausado pelo usuário.";
+      if (job.proc) {
+        try { job.proc.kill("SIGTERM"); } catch {}
+        job.proc = null;
       }
-      res.statusCode = 200;
-      res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ success: true }));
-    } catch {
-      res.statusCode = 400;
-      res.end(JSON.stringify({ success: false }));
+      if (job.abortController) {
+        try { job.abortController.abort(); } catch {}
+        job.abortController = null;
+      }
     }
-  });
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ success: true }));
+  } catch {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ success: false }));
+  }
 }
 
 /**
@@ -3441,7 +3805,7 @@ export function handleMediaJobFile(req: IncomingMessage, res: ServerResponse) {
     const range = req.headers.range;
 
     res.setHeader("Content-Type", contentType);
-    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(job.filename)}"`);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(sanitizeHeaderFilename(job.filename))}"`);
     res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
@@ -3525,14 +3889,14 @@ export async function streamMediaDownload(req: IncomingMessage, res: ServerRespo
     const parsedUrl = new URL(req.url || "", "http://localhost");
     const streamUrl = parsedUrl.searchParams.get("url") || "";
     const pageUrl = parsedUrl.searchParams.get("pageUrl") || streamUrl;
-    const filename = parsedUrl.searchParams.get("filename") || "media.mp4";
+    const filename = sanitizeHeaderFilename(parsedUrl.searchParams.get("filename") || "media.mp4");
     const typeParam = parsedUrl.searchParams.get("type");
-    const quality = parsedUrl.searchParams.get("quality") || "1080p";
+    const quality = (parsedUrl.searchParams.get("quality") || "1080p").slice(0, 24);
 
-    if (!streamUrl) {
+    if (!streamUrl || !isSafeExternalUrlSync(streamUrl) || !isSafeExternalUrlSync(pageUrl)) {
       res.statusCode = 400;
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ error: "Parâmetro 'url' obrigatório" }));
+      res.end(JSON.stringify({ error: "Parâmetro 'url' inválido ou não permitido" }));
       return;
     }
 
@@ -3568,6 +3932,10 @@ export async function streamMediaDownload(req: IncomingMessage, res: ServerRespo
       totalBytes: 0,
       transferRate: "0.0 MB/s",
       statusText: "Iniciando extração...",
+      connections: 8,
+      activeConnections: 0,
+      etaSeconds: null,
+      segments: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };

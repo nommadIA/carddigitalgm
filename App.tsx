@@ -11,6 +11,7 @@ import { fetchSettingsSupabase, applySettingsToDOM, AppSettings } from "./lib/se
 import { initGlobalUiSoundListener } from "./lib/audio";
 import ThemeSync from './components/ui/ThemeSync';
 import OfflineIndicator from './components/ui/OfflineIndicator';
+import PwaLifecyclePrompt from './components/ui/PwaLifecyclePrompt';
 import CriticalAlarmModal from './components/notifications/CriticalAlarmModal';
 import RouteBoundary from './RouteBoundary';
 
@@ -18,7 +19,6 @@ import RouteBoundary from './RouteBoundary';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import DevicePinGate from './components/auth/DevicePinGate';
-import AdminBannersPage from './pages/AdminBannersPage';
 
 // Heavy secondary routes are code-split + preloaded on hover/touch/idle
 import {
@@ -32,6 +32,7 @@ import {
   LazyPlans,
   LazyConfiguracoes,
   LazyAdminUsersManager,
+  LazyAdminBannersPage,
   LazyRegister,
   LazyAdminLogin,
   LazyPixCopy,
@@ -104,10 +105,7 @@ const PrivateRoutes = () => {
   return (
     <ProtectedRoute>
       <Layout>
-        <div
-          key={location.pathname}
-          className="grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border"
-        >
+        <div className="grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border">
           <Suspense fallback={<PageLoader />}>
             <Routes location={location}>
               <Route path="/" element={<RouteBoundary title="Dashboard"><Dashboard /></RouteBoundary>} />
@@ -120,7 +118,7 @@ const PrivateRoutes = () => {
               <Route path="/minha-bio" element={<RouteBoundary title="Minha Bio"><LazyBio /></RouteBoundary>} />
               <Route path="/planos" element={<RouteBoundary title="Planos"><LazyPlans /></RouteBoundary>} />
               <Route path="/admin/usuarios" element={<RouteBoundary title="Gestão de Usuários"><LazyAdminUsersManager /></RouteBoundary>} />
-              <Route path="/admin/banners" element={<RouteBoundary title="Editor de Banners"><AdminBannersPage /></RouteBoundary>} />
+              <Route path="/admin/banners" element={<RouteBoundary title="Editor de Banners"><LazyAdminBannersPage /></RouteBoundary>} />
               <Route path="/admin/users" element={<Navigate to="/admin/usuarios" replace />} />
               <Route path="/configuracoes" element={<RouteBoundary title="Configurações"><LazyConfiguracoes /></RouteBoundary>} />
               <Route path="*" element={<Navigate to="/" replace />} />
@@ -247,26 +245,18 @@ function BootReady() {
       // Pre-warm primary routes in browser idle time for instant navigation
       preloadCoreRoutesIdle();
 
-      // Inicia motor unificado de notificações em 4 camadas (Worker 1º plano + SW 2º plano + Web Push + Capacitor)
+      // Inicia motor unificado de notificações em 4 camadas (Worker 1º plano + SW 2º plano + Web Push VAPID real + Capacitor)
       import('./lib/notificationEngine')
         .then(({ startNotificationEngine }) =>
-          startNotificationEngine({ userId, tenantId })
+          startNotificationEngine({ userId, tenantId, userEmail: user?.email || null })
         )
         .catch((err) => {
           console.warn("[NotificationEngine] Setup skipped:", err?.message || err);
         });
-
-      if (window.self === window.top) {
-        import('./services/pushFCM')
-          .then(({ startPush }) => startPush({ tenantId, userId }))
-          .catch((err) => {
-            console.warn("[PushFCM] Setup skipped:", err?.message || err);
-          });
-      }
     }
 
     return () => cancelAnimationFrame(rafId);
-  }, [checked, userId, tenantId]);
+  }, [checked, userId, tenantId, user?.email]);
 
   return (
     <>
@@ -292,6 +282,7 @@ export default function App() {
             <div className="min-h-screen w-full max-w-full overflow-x-clip">
               <Router>
                 <AppRoutes />
+                <PwaLifecyclePrompt />
               </Router>
             </div>
           </GlobalBannersProvider>

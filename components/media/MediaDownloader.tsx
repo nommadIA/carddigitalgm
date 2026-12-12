@@ -23,6 +23,7 @@ import {
 import {
   fetchMediaMetadata,
   downloadMediaItem,
+  pauseServerJob,
   saveBlobToDevice,
   getProxiedThumbnailUrl,
   detectPlatform,
@@ -50,6 +51,8 @@ const SECTION_QUALITY_KEYS: Record<MediaSection, string> = {
   audio: "gm_downloads_quality_audio_v1",
   image: "gm_downloads_quality_image_v1",
 };
+const CONNECTIONS_STORAGE_KEY = "gm_downloads_mdm_connections_v1";
+const CONNECTION_PRESETS = [4, 8, 12, 16] as const;
 
 const QUALITY_OPTIONS: Record<
   MediaSection,
@@ -79,9 +82,25 @@ const QUALITY_OPTIONS: Record<
 function sanitizeQueueItems(items: BatchDownloadTask[]): BatchDownloadTask[] {
   return items.map((item) =>
     item.status === "downloading" || item.status === "extracting"
-      ? { ...item, status: "paused", statusText: "Download pausado (restaurado)" }
+      ? {
+          ...item,
+          status: "paused",
+          activeConnections: 0,
+          transferRate: "0.0 MB/s",
+          statusText: "Download pausado (pronto para retomar segmentos)",
+        }
       : item
   );
+}
+
+function loadInitialConnections(): number {
+  try {
+    const raw = parseInt(localStorage.getItem(CONNECTIONS_STORAGE_KEY) || "8", 10);
+    if (CONNECTION_PRESETS.includes(raw as (typeof CONNECTION_PRESETS)[number])) {
+      return raw;
+    }
+  } catch {}
+  return 8;
 }
 
 function loadInitialQueues(): Record<MediaSection, BatchDownloadTask[]> {
@@ -191,10 +210,11 @@ export const MediaDownloader: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [activeSection, setActiveSection] = useState<MediaSection>("video");
 
-  // Estado separado por seção (Links, Qualidades, Filas persistentes)
+  // Estado separado por seção (Links, Qualidades, Filas persistentes) + Conexões paralelas MDM
   const [urlsBySection, setUrlsBySection] = useState<Record<MediaSection, string[]>>(loadInitialUrls);
   const [qualityBySection, setQualityBySection] = useState<Record<MediaSection, string>>(loadInitialQualities);
   const [queuesBySection, setQueuesBySection] = useState<Record<MediaSection, BatchDownloadTask[]>>(loadInitialQueues);
+  const [mdmConnections, setMdmConnections] = useState<number>(loadInitialConnections);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const activeControllers = useRef<Map<string, AbortController>>(new Map());
@@ -206,7 +226,7 @@ export const MediaDownloader: React.FC = () => {
   >({});
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
 
-  // Persiste filas, links e qualidades separados por seção no localStorage
+  // Persiste filas, links, qualidades e conexões MDM no localStorage
   useEffect(() => {
     try {
       (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
@@ -230,6 +250,12 @@ export const MediaDownloader: React.FC = () => {
       });
     } catch {}
   }, [qualityBySection]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONNECTIONS_STORAGE_KEY, String(mdmConnections));
+    } catch {}
+  }, [mdmConnections]);
 
   useEffect(() => {
     if (toastMessage) {
@@ -383,6 +409,13 @@ export const MediaDownloader: React.FC = () => {
       return {
         targetSection: "image",
         targetQuality: qualityBySection.image,
+      };
+    }
+    // Se link é somente áudio (SoundCloud, MP3 direto etc.) na aba Vídeo, roteia para ÁUDIO automaticamente
+    if (effective === "audio" && requestedSection === "video") {
+      return {
+        targetSection: "audio",
+        targetQuality: qualityBySection.audio,
       };
     }
     return {
@@ -561,7 +594,7 @@ export const MediaDownloader: React.FC = () => {
 
       if (controller.signal.aborted) return;
 
-      // Auto-ajuste se a detecção revelou post somente de imagem ao tentar baixar vídeo
+      // Auto-ajuste se a detecção revelou post somente de imagem ou áudio
       let effectiveType = task.formatType;
       let effectiveQuality = task.quality;
       let effectiveExtension = task.extension;
@@ -573,6 +606,11 @@ export const MediaDownloader: React.FC = () => {
         effectiveQuality = qualityBySection.image || "8k";
         effectiveExtension = effectiveQuality === "png" ? "png" : "jpg";
         effectiveResolution = formatQualityDisplay("image", effectiveQuality);
+      } else if (detectedKind === "audio" && task.formatType === "video") {
+        effectiveType = "audio";
+        effectiveQuality = qualityBySection.audio || "320k";
+        effectiveExtension = "mp3";
+        effectiveResolution = formatQualityDisplay("audio", effectiveQuality);
       }
 
       const matchingFormat =
@@ -624,11 +662,17 @@ export const MediaDownloader: React.FC = () => {
             downloadedSize: report.downloadedSize,
             totalSize: report.totalSize,
             statusText: report.statusText,
+            connections: report.threadsCount || mdmConnections,
+            activeConnections: report.activeConnections ?? 0,
+            eta: report.timeRemaining || undefined,
+            engineMode: report.engineMode,
+            segments: report.segments,
           });
         },
         controller.signal,
         {
           existingJobId: task.serverJobId,
+          connections: mdmConnections,
           onJobCreated: (serverJobId) => {
             updateTask(sec, task.id, { serverJobId });
           },
@@ -645,6 +689,8 @@ export const MediaDownloader: React.FC = () => {
           percentage: 100,
           statusText: "Download concluído 100%! Salvo na sua pasta Downloads.",
           transferRate: "0.0 MB/s",
+          activeConnections: 0,
+          eta: undefined,
           completedAt: new Date().toLocaleTimeString("pt-BR", {
             hour: "2-digit",
             minute: "2-digit",
@@ -654,8 +700,10 @@ export const MediaDownloader: React.FC = () => {
         updateTask(sec, task.id, {
           serverJobId: result.jobId || task.serverJobId,
           status: "paused",
-          statusText: "Download pausado pelo usuário.",
+          statusText: "Download pausado · segmentos salvos para retomada.",
           transferRate: "0.0 MB/s",
+          activeConnections: 0,
+          eta: undefined,
         });
       } else {
         updateTask(sec, task.id, {
@@ -695,11 +743,7 @@ export const MediaDownloader: React.FC = () => {
     }
     const task = queuesBySection[sec].find((t) => t.id === id);
     if (task?.serverJobId) {
-      fetch("/api/media-job-pause", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: task.serverJobId }),
-      }).catch(() => {});
+      void pauseServerJob(task.serverJobId);
     }
     updateTask(sec, id, {
       status: "paused",
@@ -719,7 +763,8 @@ export const MediaDownloader: React.FC = () => {
       saveBlobToDevice(blob, safeName);
       setToastMessage(`Arquivo "${safeName}" salvo com sucesso na sua pasta Downloads!`);
     } else {
-      executeTaskDownload(sec, task);
+      // Inicia novo job limpo no servidor (evita reutilizar jobId expirado após reload)
+      executeTaskDownload(sec, { ...task, serverJobId: undefined, percentage: 0 });
     }
   };
 
@@ -1005,7 +1050,10 @@ export const MediaDownloader: React.FC = () => {
                           <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate">
                             {preview?.loading
                               ? "Identificando mídia..."
-                              : preview?.metadata?.title || "Link pronto para download"}
+                              : preview?.metadata?.title ||
+                                (preview?.error
+                                  ? "Prévia indisponível · Clique em Baixar para extração direta"
+                                  : "Link pronto para download")}
                           </div>
                           <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5">
                             <span className="text-[var(--gm-primary,#FE540B)] font-medium whitespace-nowrap">
@@ -1089,32 +1137,62 @@ export const MediaDownloader: React.FC = () => {
             </div>
           </div>
 
-          {/* Linha de Qualidade + Botão Principal */}
+          {/* Linha de Qualidade + Conexões Paralelas MDM + Botão Principal */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              {QUALITY_OPTIONS[activeSection].map((q) => {
-                const active = currentQuality === q.key;
-                return (
-                  <button
-                    key={q.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setQualityBySection((prev) => ({
-                        ...prev,
-                        [activeSection]: q.key,
-                      }))
-                    }
-                    className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center justify-center transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
-                      active
-                        ? "bg-[var(--gm-primary,#FE540B)]/16 text-[var(--gm-primary,#FE540B)] border-[var(--gm-primary,#FE540B)]/45 font-semibold"
-                        : "gm-dl-subtle-btn bg-white/[0.04] text-[#94A3B8] border-white/[0.07] hover:text-white"
-                    }`}
-                  >
-                    {q.shortDesc}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {QUALITY_OPTIONS[activeSection].map((q) => {
+                  const active = currentQuality === q.key;
+                  return (
+                    <button
+                      key={q.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setQualityBySection((prev) => ({
+                          ...prev,
+                          [activeSection]: q.key,
+                        }))
+                      }
+                      className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center justify-center transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                        active
+                          ? "bg-[var(--gm-primary,#FE540B)]/16 text-[var(--gm-primary,#FE540B)] border-[var(--gm-primary,#FE540B)]/45 font-semibold"
+                          : "gm-dl-subtle-btn bg-white/[0.04] text-[#94A3B8] border-white/[0.07] hover:text-white"
+                      }`}
+                    >
+                      {q.shortDesc}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Seletor de Conexões Paralelas (MDM Segmentado) */}
+              <div
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] shrink-0"
+                title="Conexões paralelas simultâneas (motor segmentado MDM)"
+              >
+                <span className="pl-2 pr-1 text-[11px] font-semibold text-[#94A3B8] inline-flex items-center gap-1 select-none">
+                  <Zap size={11} className="text-[var(--gm-primary,#FE540B)]" />
+                </span>
+                {CONNECTION_PRESETS.map((n) => {
+                  const active = mdmConnections === n;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setMdmConnections(n)}
+                      className={`h-7 px-2 rounded-full text-[11px] font-semibold tabular-nums transition-all cursor-pointer ${
+                        active
+                          ? "bg-[var(--gm-primary,#FE540B)] text-white"
+                          : "text-[#94A3B8] hover:text-white"
+                      }`}
+                    >
+                      {n}x
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <button
@@ -1225,13 +1303,48 @@ export const MediaDownloader: React.FC = () => {
                                 <>
                                   <span aria-hidden="true" className="opacity-40">·</span>
                                   <span className="text-emerald-400 font-medium">Salvo</span>
+                                  {task.totalSize && task.totalSize !== "-- MB" && (
+                                    <>
+                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span>{task.totalSize}</span>
+                                    </>
+                                  )}
                                 </>
-                              ) : task.transferRate && task.transferRate !== "0.0 MB/s" ? (
+                              ) : (
                                 <>
-                                  <span aria-hidden="true" className="opacity-40">·</span>
-                                  <span className="text-emerald-400">{task.transferRate}</span>
+                                  {(task.activeConnections || 0) > 1 && (
+                                    <>
+                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span className="text-[var(--gm-primary,#FE540B)] font-semibold">
+                                        MDM {task.activeConnections}x
+                                      </span>
+                                    </>
+                                  )}
+                                  {task.downloadedSize && task.downloadedSize !== "0.0 MB" && (
+                                    <>
+                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span>
+                                        {task.downloadedSize}
+                                        {task.totalSize && task.totalSize !== "-- MB"
+                                          ? ` / ${task.totalSize}`
+                                          : ""}
+                                      </span>
+                                    </>
+                                  )}
+                                  {task.transferRate && task.transferRate !== "0.0 MB/s" && (
+                                    <>
+                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span className="text-emerald-400">{task.transferRate}</span>
+                                    </>
+                                  )}
+                                  {task.eta && task.eta !== "00:00" && isDownloading && (
+                                    <>
+                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span>ETA {task.eta}</span>
+                                    </>
+                                  )}
                                 </>
-                              ) : null}
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1288,7 +1401,14 @@ export const MediaDownloader: React.FC = () => {
                           {isError && (
                             <button
                               type="button"
-                              onClick={() => executeTaskDownload(activeSection, task)}
+                              onClick={() =>
+                                executeTaskDownload(activeSection, {
+                                  ...task,
+                                  serverJobId: undefined,
+                                  percentage: 0,
+                                  error: undefined,
+                                })
+                              }
                               aria-label="Tentar novamente"
                               className="w-9 h-9 rounded-[10px] bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
                             >
@@ -1307,20 +1427,65 @@ export const MediaDownloader: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Barra de progresso ultra-fina e elegante */}
+                      {/* Barra de progresso multi-segmento MDM em tempo real */}
                       {!isCompleted && (
-                        <div className="w-full h-1 rounded-full bg-white/[0.07] overflow-hidden">
+                        task.segments && task.segments.length > 1 && !isError ? (
                           <div
-                            className={`h-full rounded-full transition-all duration-200 ${
-                              isPaused
-                                ? "bg-amber-400"
-                                : isError
-                                ? "bg-rose-500"
-                                : "bg-[var(--gm-primary,#FE540B)]"
-                            }`}
-                            style={{ width: `${Math.max(2, task.percentage)}%` }}
-                          />
-                        </div>
+                            className="w-full h-1.5 flex items-center gap-[2px] rounded-full overflow-hidden"
+                            title={`${task.segments.length} segmentos paralelos (${task.engineMode === "mdm-segmented" ? "Work-Stealing MDM" : "Fragmentos Paralelos"})`}
+                          >
+                            {(() => {
+                              const totalSpan = task.segments.reduce((acc, s) => {
+                                const span =
+                                  typeof s.end === "number" && typeof s.start === "number"
+                                    ? Math.max(1, s.end - s.start)
+                                    : 1;
+                                return acc + span;
+                              }, 0);
+
+                              return task.segments.map((seg) => {
+                                const span =
+                                  typeof seg.end === "number" && typeof seg.start === "number"
+                                    ? Math.max(1, seg.end - seg.start)
+                                    : 1;
+                                const weightPct = (span / Math.max(1, totalSpan)) * 100;
+                                const barColor =
+                                  seg.status === "complete"
+                                    ? "bg-emerald-400"
+                                    : isPaused || seg.status === "retrying"
+                                    ? "bg-amber-400"
+                                    : "bg-[var(--gm-primary,#FE540B)]";
+
+                                return (
+                                  <div
+                                    key={seg.id}
+                                    className="h-full rounded-[2px] bg-white/[0.08] overflow-hidden"
+                                    style={{ width: `${weightPct}%` }}
+                                    title={`Seg #${seg.id} · ${seg.rangeText} (${seg.percentage}%)`}
+                                  >
+                                    <div
+                                      className={`h-full transition-all duration-200 ${barColor}`}
+                                      style={{ width: `${Math.min(100, Math.max(0, seg.percentage))}%` }}
+                                    />
+                                  </div>
+                                );
+                              });
+                            })()}
+                          </div>
+                        ) : (
+                          <div className="w-full h-1 rounded-full bg-white/[0.07] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-200 ${
+                                isPaused
+                                  ? "bg-amber-400"
+                                  : isError
+                                  ? "bg-rose-500"
+                                  : "bg-[var(--gm-primary,#FE540B)]"
+                              }`}
+                              style={{ width: `${Math.max(2, task.percentage)}%` }}
+                            />
+                          </div>
+                        )
                       )}
                     </div>
                   );

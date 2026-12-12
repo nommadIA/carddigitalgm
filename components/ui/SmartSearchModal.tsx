@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Plus,
   Loader2,
+  ChevronRight,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../store/AuthContext";
@@ -449,6 +450,14 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ isOpen, onCl
   const handleSelectItem = (item: SearchResultItem) => {
     preloadRoute(item.to.split("?")[0]);
     onClose();
+    if (item.to === "/budgets?new=true") {
+      if (window.location.pathname === "/budgets") {
+        window.dispatchEvent(new CustomEvent("gm:open-new-budget"));
+      } else {
+        navigate("/budgets?new=true", { state: { openNew: Date.now() } });
+      }
+      return;
+    }
     navigate(item.to);
   };
 
@@ -562,7 +571,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ isOpen, onCl
           >
             {/* Campo de busca superior */}
             <div className="ss-head">
-              <Search size={21} strokeWidth={2.3} className="ss-ico shrink-0" />
+              <Search size={20} strokeWidth={2.2} className="ss-ico shrink-0" />
               <input
                 ref={inputRef}
                 type="search"
@@ -587,7 +596,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ isOpen, onCl
                   aria-label="Limpar pesquisa"
                   className="ss-x shrink-0"
                 >
-                  <X size={14} strokeWidth={2.4} />
+                  <X size={14} strokeWidth={2.2} />
                 </button>
               )}
               <button
@@ -596,24 +605,24 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ isOpen, onCl
                 aria-label="Fechar pesquisa"
                 className="ss-x shrink-0"
               >
-                <X size={15} strokeWidth={2.4} />
+                <X size={15} strokeWidth={2.2} />
               </button>
             </div>
 
-            {/* Filtros rápidos horizontais */}
-            <div className="ss-cats flex items-center gap-1.5 px-4 py-2 overflow-x-auto no-scrollbar">
+            {/* Filtros rápidos em cápsulas uniformes de ponta a ponta */}
+            <div className="ss-cats no-scrollbar" role="tablist" aria-label="Filtrar por módulo">
               {CATEGORY_TABS.map((tab) => {
                 const active = category === tab.key;
                 return (
                   <button
                     key={tab.key}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
                     onClick={() => setCategory(tab.key)}
-                    className={`ss-cat-pill px-3 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                      active ? "is-active" : ""
-                    }`}
+                    className={`ss-cat-pill${active ? " is-active" : ""}`}
                   >
-                    {tab.label}
+                    <span className="truncate">{tab.label}</span>
                   </button>
                 );
               })}
@@ -621,17 +630,21 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ isOpen, onCl
 
             {/* Lista de resultados inteligentes */}
             <div className="ss-res">
-              {!query && category === "all" && (
-                <div className="px-2 pt-0.5 pb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider opacity-80">
-                  <LayoutGrid size={12} className="text-[#38bdf8]" />
-                  <span>Acesso rápido</span>
-                </div>
-              )}
+              <div className="ss-sec-head">
+                <span className="ss-sec-label">
+                  {!query && category === "all"
+                    ? "Acesso rápido"
+                    : CATEGORY_TABS.find((t) => t.key === category)?.label || "Resultados"}
+                </span>
+                <span className="ss-sec-count tabular-nums">
+                  {filteredResults.length} {filteredResults.length === 1 ? "item" : "itens"}
+                </span>
+              </div>
 
               {filteredResults.length === 0 ? (
-                <div className="py-10 px-4 text-center space-y-1.5">
-                  <p className="text-[14px] font-bold">Nenhum resultado encontrado</p>
-                  <p className="text-[12.5px] opacity-80">
+                <div className="py-12 px-4 text-center space-y-1.5">
+                  <p className="text-[14.5px] font-semibold">Nenhum resultado encontrado</p>
+                  <p className="text-[12.5px] opacity-75">
                     Tente buscar por nome de cliente, serviço, página ou nota.
                   </p>
                 </div>
@@ -648,8 +661,8 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ isOpen, onCl
                       style={{ "--ss-c": item.color } as React.CSSProperties}
                       className={`ss-item${isHighlighted ? " sel" : ""}`}
                     >
-                      <span className="ss-ic-box">
-                        <Icon size={18} strokeWidth={2.15} />
+                      <span className="ss-ic-box" aria-hidden="true">
+                        <Icon size={20} strokeWidth={2} />
                       </span>
 
                       <span className="ss-tx">
@@ -657,7 +670,10 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ isOpen, onCl
                         <span className="ss-desc">{item.subtitle}</span>
                       </span>
 
-                      {item.badge && <span className="ss-cat">{item.badge}</span>}
+                      <span className="ss-meta">
+                        {item.badge && <span className="ss-cat">{item.badge}</span>}
+                        <ChevronRight size={15} strokeWidth={2} className="ss-chev" aria-hidden="true" />
+                      </span>
                     </button>
                   );
                 })

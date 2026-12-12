@@ -37,7 +37,10 @@ import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { FeatureKey, PlanId } from "../lib/subscriptionPlans";
 import { preloadRoute } from "../lib/routePreloader";
-import { createSymbiosisController, SymbiosisController } from "../lib/liquidGlassEngine";
+import {
+  createElasticQuickSymbiosis,
+  ElasticQuickSymbiosisController,
+} from "../lib/liquidGlassEngine";
 import {
   CarouselBannerSlotId,
   resolveBannerVariantForViewport,
@@ -521,7 +524,7 @@ export default function Dashboard() {
       });
       return;
     }
-    navigate("/budgets?new=true");
+    navigate("/budgets?new=true", { state: { openNew: Date.now() } });
   };
 
   const handleCreateClient = async (e: React.FormEvent) => {
@@ -701,6 +704,9 @@ export default function Dashboard() {
         to: "/financial",
         leftBg: "bg-[#131419]",
         rightBg: "bg-[#181920]",
+        accentDark: "#34D399",
+        accentLight: "#059669",
+        rgb: "16, 185, 129",
       },
       {
         slotId: "carousel_orcamentos" as CarouselBannerSlotId,
@@ -711,6 +717,9 @@ export default function Dashboard() {
         to: "/budgets",
         leftBg: "bg-[#131419]",
         rightBg: "bg-[#181920]",
+        accentDark: "#FF7828",
+        accentLight: "#EA580C",
+        rgb: "254, 102, 24",
       },
       {
         slotId: "carousel_ticket" as CarouselBannerSlotId,
@@ -721,6 +730,9 @@ export default function Dashboard() {
         to: "/financial",
         leftBg: "bg-[#131419]",
         rightBg: "bg-[#181920]",
+        accentDark: "#C084FC",
+        accentLight: "#7C3AED",
+        rgb: "168, 85, 247",
       },
       {
         slotId: "carousel_clientes" as CarouselBannerSlotId,
@@ -731,6 +743,9 @@ export default function Dashboard() {
         to: "/clients",
         leftBg: "bg-[#131419]",
         rightBg: "bg-[#181920]",
+        accentDark: "#38BDF8",
+        accentLight: "#0284C7",
+        rgb: "14, 165, 233",
       },
     ],
     [stats]
@@ -748,36 +763,131 @@ export default function Dashboard() {
     label: string;
     icon: any;
     feature?: FeatureKey;
+    accentDark: string;
+    accentLight: string;
+    rgb: string;
+    toneClass: string;
   }> = [
-    { to: "/budgets", label: "Orçamentos", icon: FileText, feature: "budgets" },
-    { to: "/clients", label: "Clientes", icon: Users, feature: "clients" },
-    { to: "/expenses", label: "Despesas", icon: Receipt, feature: "expenses" },
-    { to: "/market", label: "Mercado", icon: ShoppingCart, feature: "market" },
-    { to: "/notes", label: "Notas", icon: StickyNote, feature: "notes" },
-    { to: "/financial", label: "Financeiro", icon: Wallet, feature: "financial" },
-    { to: "/minha-bio", label: "Minha Bio", icon: Smartphone, feature: "bio" },
-    { to: "/planos", label: "Planos", icon: Crown },
+    {
+      to: "/budgets",
+      label: "Orçamentos",
+      icon: FileText,
+      feature: "budgets",
+      accentDark: "#FF7828",
+      accentLight: "#EA580C",
+      rgb: "254, 102, 24",
+      toneClass: "gm-qa-orange",
+    },
+    {
+      to: "/clients",
+      label: "Clientes",
+      icon: Users,
+      feature: "clients",
+      accentDark: "#38BDF8",
+      accentLight: "#0284C7",
+      rgb: "14, 165, 233",
+      toneClass: "gm-qa-sky",
+    },
+    {
+      to: "/expenses",
+      label: "Despesas",
+      icon: Receipt,
+      feature: "expenses",
+      accentDark: "#FB7185",
+      accentLight: "#E11D48",
+      rgb: "244, 63, 94",
+      toneClass: "gm-qa-rose",
+    },
+    {
+      to: "/market",
+      label: "Mercado",
+      icon: ShoppingCart,
+      feature: "market",
+      accentDark: "#FBBF24",
+      accentLight: "#D97706",
+      rgb: "245, 158, 11",
+      toneClass: "gm-qa-amber",
+    },
+    {
+      to: "/notes",
+      label: "Notas",
+      icon: StickyNote,
+      feature: "notes",
+      accentDark: "#C084FC",
+      accentLight: "#7C3AED",
+      rgb: "168, 85, 247",
+      toneClass: "gm-qa-violet",
+    },
+    {
+      to: "/financial",
+      label: "Financeiro",
+      icon: Wallet,
+      feature: "financial",
+      accentDark: "#34D399",
+      accentLight: "#059669",
+      rgb: "16, 185, 129",
+      toneClass: "gm-qa-emerald",
+    },
+    {
+      to: "/minha-bio",
+      label: "Minha Bio",
+      icon: Smartphone,
+      feature: "bio",
+      accentDark: "#22D3EE",
+      accentLight: "#0891B2",
+      rgb: "6, 182, 212",
+      toneClass: "gm-qa-cyan",
+    },
+    {
+      to: "/planos",
+      label: "Planos",
+      icon: Crown,
+      accentDark: "#FDE047",
+      accentLight: "#CA8A04",
+      rgb: "234, 179, 8",
+      toneClass: "gm-qa-gold",
+    },
     ...(isSuperAdmin
-      ? [{ to: "/admin/usuarios", label: "Painel ADM", icon: ShieldCheck }]
-      : [{ to: "/configuracoes", label: "Ajustes", icon: Settings }]),
+      ? [
+          {
+            to: "/admin/usuarios",
+            label: "Painel ADM",
+            icon: ShieldCheck,
+            accentDark: "#818CF8",
+            accentLight: "#4F46E5",
+            rgb: "99, 102, 241",
+            toneClass: "gm-qa-indigo",
+          },
+        ]
+      : [
+          {
+            to: "/configuracoes",
+            label: "Ajustes",
+            icon: Settings,
+            accentDark: "#F472B6",
+            accentLight: "#DB2777",
+            rgb: "236, 72, 153",
+            toneClass: "gm-qa-pink",
+          },
+        ]),
   ];
 
-  // Controlador de Simbiose líquida no Acesso Rápido (mouse hover, foco e touch)
+  // Controlador de Simbiose Elástica em Tempo Real no Acesso Rápido (quadrado arredondado + puxão elástico)
   const quickGridRef = useRef<HTMLDivElement | null>(null);
-  const quickSymbRef = useRef<SymbiosisController | null>(null);
+  const quickSymbRef = useRef<ElasticQuickSymbiosisController | null>(null);
   const [activeQuickIdx, setActiveQuickIdx] = useState<number>(0);
 
   useEffect(() => {
     const gridEl = quickGridRef.current;
     if (!gridEl) return;
-    const ctrl = createSymbiosisController(gridEl, "2d");
+    const ctrl = createElasticQuickSymbiosis(gridEl);
     quickSymbRef.current = ctrl;
 
     const syncInitial = () => {
-      const target =
-        gridEl.querySelector<HTMLElement>(".gm-quick-item.is-symb-active") ||
-        gridEl.querySelector<HTMLElement>(".gm-quick-item");
-      ctrl.moveTo(target, false);
+      const targetTile =
+        gridEl.querySelector<HTMLElement>(".gm-quick-item.is-symb-active .gm-quick-tile-box") ||
+        gridEl.querySelector<HTMLElement>(".gm-quick-item .gm-quick-tile-box");
+      ctrl.snapTo(targetTile, false);
     };
 
     const rafId = window.requestAnimationFrame(syncInitial);
@@ -790,9 +900,30 @@ export default function Dashboard() {
     };
   }, []);
 
-  const handleQuickSymbMove = (idx: number, el: HTMLElement) => {
+  const handleQuickSymbMove = (idx: number, itemEl: HTMLElement) => {
     setActiveQuickIdx(idx);
-    quickSymbRef.current?.moveTo(el, true);
+    const tileEl = itemEl.querySelector<HTMLElement>(".gm-quick-tile-box") || itemEl;
+    quickSymbRef.current?.snapTo(tileEl, true);
+  };
+
+  const handleQuickGridPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const targetNode = e.target as HTMLElement | null;
+    const tileEl = targetNode?.closest<HTMLElement>(".gm-quick-tile-box") || null;
+    if (tileEl) {
+      const itemEl = tileEl.closest<HTMLElement>(".gm-quick-item");
+      const idxAttr = itemEl?.getAttribute("data-quick-idx");
+      if (idxAttr != null) {
+        const parsedIdx = Number(idxAttr);
+        if (Number.isFinite(parsedIdx) && parsedIdx !== activeQuickIdx) {
+          setActiveQuickIdx(parsedIdx);
+        }
+      }
+    }
+    quickSymbRef.current?.handlePointerMove(e.clientX, e.clientY, tileEl);
+  };
+
+  const handleQuickGridPointerLeave = () => {
+    quickSymbRef.current?.handlePointerLeave();
   };
 
   return (
@@ -1102,17 +1233,32 @@ export default function Dashboard() {
                       : act.kind === "expense"
                         ? Receipt
                         : StickyNote;
+                const actPalette =
+                  act.kind === "budget"
+                    ? { dark: "#FF7828", light: "#EA580C", rgb: "254, 102, 24" }
+                    : act.kind === "client"
+                      ? { dark: "#38BDF8", light: "#0284C7", rgb: "14, 165, 233" }
+                      : act.kind === "expense"
+                        ? { dark: "#FB7185", light: "#E11D48", rgb: "244, 63, 94" }
+                        : { dark: "#C084FC", light: "#7C3AED", rgb: "168, 85, 247" };
 
                 return (
                   <Link
                     key={act.id}
                     to={act.to}
                     onPointerEnter={() => preloadRoute(act.to.split("?")[0])}
+                    style={
+                      {
+                        "--qa-accent": actPalette.dark,
+                        "--qa-accent-light": actPalette.light,
+                        "--qa-rgb": actPalette.rgb,
+                      } as React.CSSProperties
+                    }
                     className="gm-week-activity-row flex items-center justify-between gap-3 px-3.5 py-2.5 sm:py-3 rounded-[14px] sm:rounded-[15px] bg-[#0d0e12] border border-[var(--color-border-default)] hover:border-[var(--gm-primary,#FE540B)]/55 transition-all group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/25 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
-                        <ActIcon size={15} strokeWidth={2.1} />
+                      <div className="gm-semantic-icon-badge w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] flex items-center justify-center shrink-0">
+                        <ActIcon size={15} strokeWidth={2.1} className="gm-semantic-icon" />
                       </div>
                       <div className="min-w-0">
                         <div className="text-[13px] sm:text-[13.5px] font-bold text-white truncate leading-snug">
@@ -1263,9 +1409,18 @@ export default function Dashboard() {
               className={`gm-dashboard-carousel-slide w-full min-h-[150px] sm:min-h-[214px] ${currentSlide.leftBg} grid grid-cols-2 cursor-grab active:cursor-grabbing select-none touch-pan-y group`}
               title="Arraste para o lado para alternar ou clique para ver detalhes"
             >
-              {/* Metade Esquerda: Métrica Principal (Cor Sólida) */}
-              <div className="p-3.5 sm:p-8 flex flex-col justify-center gap-0.5 sm:gap-1.5 relative z-10 pointer-events-none min-w-0">
-                <span className="text-[11.5px] sm:text-[13.5px] font-bold text-[var(--gm-primary,#FE540B)] tracking-[-0.01em] truncate">
+              {/* Metade Esquerda: Métrica Principal */}
+              <div
+                style={
+                  {
+                    "--qa-accent": currentSlide.accentDark,
+                    "--qa-accent-light": currentSlide.accentLight,
+                    "--qa-rgb": currentSlide.rgb,
+                  } as React.CSSProperties
+                }
+                className="p-3.5 sm:p-8 flex flex-col justify-center gap-0.5 sm:gap-1.5 relative z-10 pointer-events-none min-w-0"
+              >
+                <span className="gm-semantic-label text-[11.5px] sm:text-[13.5px] font-extrabold tracking-[-0.01em] truncate">
                   {currentSlide.label}
                 </span>
                 <div className="text-[clamp(1.25rem,5.4vw,2.75rem)] font-extrabold text-white tracking-[-0.03em] tabular-nums leading-tight truncate">
@@ -1276,8 +1431,15 @@ export default function Dashboard() {
                 </span>
               </div>
 
-              {/* Metade Direita: Imagem Personalizada do ADM ou Painel Visual Sólido Padrão */}
+              {/* Metade Direita: Imagem Personalizada do ADM ou Painel Visual Semântico */}
               <div
+                style={
+                  {
+                    "--qa-accent": currentSlide.accentDark,
+                    "--qa-accent-light": currentSlide.accentLight,
+                    "--qa-rgb": currentSlide.rgb,
+                  } as React.CSSProperties
+                }
                 className={`gm-dashboard-carousel-right ${currentSlideBanner?.url ? "has-custom-bg" : ""} relative overflow-hidden min-h-[150px] sm:min-h-[214px] flex items-center justify-center ${currentSlide.rightBg} border-l border-white/[0.08] pointer-events-none`}
               >
                 {currentSlideBanner?.url ? (
@@ -1306,11 +1468,11 @@ export default function Dashboard() {
                   </>
                 ) : (
                   <div className="p-3.5 sm:p-8 flex flex-col items-center gap-1.5 sm:gap-2.5">
-                    <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-[14px] sm:rounded-[18px] bg-[var(--gm-primary,#FE540B)]/16 border border-[var(--gm-primary,#FE540B)]/38 flex items-center justify-center text-[var(--gm-accent,#FF7A38)] group-hover:scale-105 transition-transform">
-                      <SlideIcon size={21} strokeWidth={1.9} className="sm:w-6 sm:h-6" />
+                    <div className="gm-semantic-icon-badge w-12 h-12 sm:w-16 sm:h-16 rounded-[15px] sm:rounded-[20px] flex items-center justify-center group-hover:scale-105 transition-transform">
+                      <SlideIcon size={22} strokeWidth={2} className="gm-semantic-icon sm:w-7 sm:h-7" />
                     </div>
                     <span className="text-[11.5px] sm:text-[13px] font-semibold text-white/85 group-hover:text-white inline-flex items-center gap-1 transition-colors whitespace-nowrap">
-                      Ver detalhes <ArrowUpRight size={13} className="text-[var(--gm-accent,#FF7A38)]" />
+                      Ver detalhes <ArrowUpRight size={13} className="gm-semantic-icon" />
                     </span>
                   </div>
                 )}
@@ -1401,6 +1563,8 @@ export default function Dashboard() {
 
           <div
             ref={quickGridRef}
+            onPointerMove={handleQuickGridPointerMove}
+            onPointerLeave={handleQuickGridPointerLeave}
             className="symb-wrap symb-wrap--quick grid grid-cols-3 gap-y-3.5 gap-x-2 sm:gap-y-5 sm:gap-x-4 my-auto py-1 relative"
           >
             <span className="symb-trail" aria-hidden="true" />
@@ -1412,42 +1576,43 @@ export default function Dashboard() {
               const Icon = item.icon;
               const locked = item.feature ? !canAccess(item.feature).allowed : false;
               const isSymbActive = activeQuickIdx === idx;
+
               return (
                 <Link
                   key={item.to}
                   to={item.to}
-                  onPointerEnter={(e) => {
-                    preloadRoute(item.to);
-                    handleQuickSymbMove(idx, e.currentTarget);
-                  }}
+                  data-quick-idx={idx}
+                  onPointerEnter={() => preloadRoute(item.to)}
                   onFocus={(e) => handleQuickSymbMove(idx, e.currentTarget)}
                   onTouchStart={(e) => {
                     preloadRoute(item.to);
                     handleQuickSymbMove(idx, e.currentTarget);
                   }}
-                  className={`gm-quick-item relative z-[2] flex flex-col items-center justify-center gap-2 sm:gap-2.5 py-2 sm:py-2.5 px-1 sm:px-2 rounded-[20px] sm:rounded-[22px] bg-transparent border-0 group select-none focus:outline-none transition-transform active:scale-[0.95] ${
+                  className={`gm-quick-item relative z-[12] flex flex-col items-center justify-center gap-2 sm:gap-2.5 py-2 sm:py-2.5 px-1 sm:px-2 rounded-[20px] sm:rounded-[22px] bg-transparent border-0 group select-none focus:outline-none transition-transform duration-200 active:scale-[0.94] ${
                     isSymbActive ? "is-symb-active" : ""
                   }`}
                 >
-                  <div className="relative w-14 h-14 sm:w-[70px] sm:h-[70px] rounded-[18px] sm:rounded-[20px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/32 group-hover:bg-[var(--gm-primary,#FE540B)]/22 group-hover:border-[var(--gm-primary,#FE540B)]/70 flex items-center justify-center transition-all">
+                  <div
+                    onPointerEnter={(e) => {
+                      const parentItem = e.currentTarget.closest<HTMLElement>(".gm-quick-item");
+                      if (parentItem) handleQuickSymbMove(idx, parentItem);
+                    }}
+                    className="gm-quick-tile-box relative w-[58px] h-[58px] sm:w-[72px] sm:h-[72px] rounded-[19px] sm:rounded-[22px] flex items-center justify-center transition-all duration-200"
+                  >
                     {locked && (
                       <Lock
                         size={11}
                         strokeWidth={2.4}
-                        className="absolute top-1.5 right-1.5 text-amber-400/90 pointer-events-none"
+                        className="absolute top-1.5 right-1.5 text-amber-400/95 pointer-events-none z-10"
                       />
                     )}
                     <Icon
-                      size={25}
-                      strokeWidth={1.9}
-                      style={{
-                        color:
-                          "var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B)))",
-                      }}
-                      className={`sm:w-7 sm:h-7 transition-transform duration-200 group-hover:scale-110 ${locked ? "opacity-55" : "opacity-100"}`}
+                      size={26}
+                      strokeWidth={2}
+                      className={`gm-quick-tile-icon sm:w-[29px] sm:h-[29px] transition-transform duration-200 group-hover:scale-110 ${locked ? "opacity-55" : "opacity-100"}`}
                     />
                   </div>
-                  <span className="text-[12px] sm:text-[14px] font-semibold text-white/90 group-hover:text-white tracking-[-0.01em] text-center leading-tight truncate max-w-full">
+                  <span className="gm-quick-tile-label text-[12px] sm:text-[13.5px] font-bold tracking-[-0.012em] text-center leading-tight truncate max-w-full transition-colors">
                     {item.label}
                   </span>
                 </Link>
