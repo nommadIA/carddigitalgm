@@ -5140,9 +5140,9 @@ html.gm-has-bg body {
       + var(--gm-app-bg-parallax-y-mouse, 0px)
     ) !important;
   opacity: var(--gm-app-bg-opacity, 1);
-  transform: scale(calc(max(var(--gm-app-bg-scale, 1), 1.08) * var(--gm-app-bg-depth-scale, 1.05)));
+  transform: scale(var(--gm-app-bg-scale, 1));
   transform-origin: center center;
-  filter: blur(var(--gm-app-bg-blur-effective, var(--gm-app-bg-blur, 0px))) saturate(1.08) contrast(1.05);
+  filter: var(--gm-app-bg-filter, none);
   will-change: transform, opacity;
   z-index: -2;
 }
@@ -5169,9 +5169,9 @@ html.gm-has-bg body {
       + var(--gm-app-bg-parallax-y-mouse, 0px)
     ) !important;
   opacity: var(--gm-app-bg-opacity, 1);
-  transform: scale(calc(max(var(--gm-app-bg-scale, 1), 1.08) * var(--gm-app-bg-depth-scale, 1.05)));
+  transform: scale(var(--gm-app-bg-scale, 1));
   transform-origin: center center;
-  filter: blur(var(--gm-app-bg-blur-effective, var(--gm-app-bg-blur, 0px))) saturate(1.08) contrast(1.05);
+  filter: var(--gm-app-bg-filter, none);
   will-change: transform, opacity;
   z-index: 0;
 }
@@ -5182,7 +5182,7 @@ html.gm-has-bg body {
     background-image: var(--gm-mobile-bg-url, var(--gm-app-bg-url)) !important;
     background-size: var(--gm-mobile-bg-fit, var(--gm-app-bg-fit, cover)) !important;
     opacity: var(--gm-mobile-bg-opacity, var(--gm-app-bg-opacity, 1)) !important;
-    transform: scale(calc(max(var(--gm-mobile-bg-scale, var(--gm-app-bg-scale, 1)), 1.08) * var(--gm-app-bg-depth-scale, 1.05)));
+    transform: scale(var(--gm-mobile-bg-scale, var(--gm-app-bg-scale, 1)));
     background-position:
       calc(var(--gm-mobile-bg-pos-x, var(--gm-app-bg-pos-x, 50%)) + var(--gm-app-bg-parallax-x, 0px))
       calc(
@@ -5190,7 +5190,7 @@ html.gm-has-bg body {
         + var(--gm-app-bg-parallax-y, 0px)
         + var(--gm-app-bg-parallax-y-mouse, 0px)
       ) !important;
-    filter: blur(var(--gm-mobile-bg-blur-effective, var(--gm-mobile-bg-blur, var(--gm-app-bg-blur, 0px)))) saturate(1.08) contrast(1.05) !important;
+    filter: var(--gm-mobile-bg-filter, var(--gm-app-bg-filter, none)) !important;
   }
 }
 
@@ -5226,8 +5226,8 @@ html.gm-has-bg .gm-main-bg-layer {
       + var(--gm-app-bg-parallax-y-mouse, 0px)
     ) !important;
   opacity: var(--gm-app-bg-opacity, 1) !important;
-  transform: scale(calc(max(var(--gm-app-bg-scale, 1), 1.08) * var(--gm-app-bg-depth-scale, 1.05)));
-  filter: blur(var(--gm-app-bg-blur-effective, var(--gm-app-bg-blur, 0px))) saturate(1.08) contrast(1.05) !important;
+  transform: scale(var(--gm-app-bg-scale, 1));
+  filter: var(--gm-app-bg-filter, none) !important;
 }
 
 html:not(.gm-has-bg) .gm-layout::after {
@@ -5248,8 +5248,8 @@ html:not(.gm-has-bg) .gm-layout::after {
   pointer-events: none;
   object-fit: var(--gm-app-bg-fit, cover);
   opacity: var(--gm-app-bg-opacity, 1);
-  transform: scale(calc(max(var(--gm-app-bg-scale, 1), 1.08) * var(--gm-app-bg-depth-scale, 1.05)));
-  filter: blur(var(--gm-app-bg-blur-effective, var(--gm-app-bg-blur, 10px))) saturate(1.08) contrast(1.05);
+  transform: scale(var(--gm-app-bg-scale, 1));
+  filter: var(--gm-app-bg-filter, none);
   object-position: 
     calc(var(--gm-app-bg-pos-x, 50%) + var(--gm-app-bg-parallax-x, 0px))
     calc(var(--gm-app-bg-pos-y, 50%) + var(--gm-app-bg-parallax-y, 0px) + var(--gm-app-bg-parallax-y-mouse, 0px));
@@ -10025,11 +10025,10 @@ hr,
   box-shadow: none !important;
 }
 
-/* Linhas de divisão em tabelas e listas */
+/* Linhas de divisão em tabelas e listas (somente bordas direcionais exatas — nunca intercepta cores como border-rose/red/blue/teal/lime) */
 table thead tr,
 table thead th,
-.border-b,
-[class*="border-b"] {
+.border-b {
   border-bottom-color: #26262A;
 }
 
@@ -10038,18 +10037,15 @@ table tbody tr,
   border-color: #26262A;
 }
 
-.border-t,
-[class*="border-t"] {
+.border-t {
   border-top-color: #26262A;
 }
 
-.border-r,
-[class*="border-r"] {
+.border-r {
   border-right-color: #26262A;
 }
 
-.border-l,
-[class*="border-l"] {
+.border-l {
   border-left-color: #26262A;
 }
 
@@ -15371,15 +15367,15 @@ html.light :where(.divide-white\/\[0\.07\], .divide-white\/\[0\.08\], .divide-wh
   border-color: #E2E8F0 !important;
 }
 
-html.light :where(.text-white, .text-\[\#F2F2F3\], .text-\[\#F4F7FA\], .text-\[\#F5F5F7\], .text-slate-100, .text-slate-200):not([data-bio-public-preview] *):not(.gm-enf-hero *):not(.gm-page-hero *):not(.gm-primary-solid-btn):not(.gm-primary-solid-btn *):not(.gm-gsb-item.on):not(.gm-gsb-item.on *):not([class*="bg-rose-600"]):not([class*="bg-red-600"]):not([class*="bg-emerald-600"]):not([class*="bg-[#25D366]"]):not([class*="bg-[var(--gm-primary"]) {
+html.light :where(.text-white, .text-\[\#F2F2F3\], .text-\[\#F4F7FA\], .text-\[\#F5F5F7\], .text-\[\#F8FAFC\], .text-\[\#F9FAFB\], .text-\[\#FAFAFA\], .text-slate-100, .text-slate-200, .text-zinc-100, .text-zinc-200, .text-neutral-100, .text-neutral-200, .text-gray-100, .text-gray-200):not([data-bio-public-preview] *):not(.gm-enf-hero *):not(.gm-page-hero *):not(.gm-hero-protected-badge):not(.gm-hero-protected-badge *):not(.gm-dl-hero-trigger):not(.gm-dl-hero-trigger *):not(.gm-dl-seg-active):not(.gm-dl-seg-active *):not(.gm-dl-conn-active):not(.gm-dl-cta-btn):not(.gm-dl-cta-btn *):not(.gm-dl-single-btn):not(.gm-dl-single-btn *):not(.gm-primary-solid-btn):not(.gm-primary-solid-btn *):not(.gm-gsb-item.on):not(.gm-gsb-item.on *):not([class*="bg-rose-600"]):not([class*="bg-red-600"]):not([class*="bg-emerald-600"]):not([class*="bg-[#25D366]"]):not([class*="bg-[var(--gm-primary"]) {
   color: #0F172A !important;
 }
 
-html.light :where(.text-white\/90, .text-white\/85, .text-white\/80, .text-white\/75, .text-slate-300, .text-\[\#E2E8F0\], .text-\[\#CBD5E1\]):not([data-bio-public-preview] *):not(.gm-enf-hero *):not(.gm-page-hero *) {
+html.light :where(.text-white\/90, .text-white\/85, .text-white\/80, .text-white\/75, .text-slate-300, .text-zinc-300, .text-gray-300, .text-neutral-300, .text-\[\#E2E8F0\], .text-\[\#CBD5E1\]):not([data-bio-public-preview] *):not(.gm-enf-hero *):not(.gm-page-hero *):not(.gm-dl-hero-trigger *) {
   color: #334155 !important;
 }
 
-html.light :where(.text-white\/70, .text-white\/65, .text-white\/60, .text-white\/55, .text-white\/50, .text-white\/45, .text-white\/40, .text-slate-400, .text-\[\#8B8B92\], .text-\[\#9CA3AF\], .text-\[\#A1A1A6\], .text-\[\#A1A1AA\], .text-\[\#8E8E93\]):not([data-bio-public-preview] *):not(.gm-enf-hero *):not(.gm-page-hero *) {
+html.light :where(.text-white\/70, .text-white\/65, .text-white\/60, .text-white\/55, .text-white\/50, .text-white\/45, .text-white\/40, .text-slate-400, .text-zinc-400, .text-gray-400, .text-neutral-400, .text-\[\#8B8B92\], .text-\[\#9CA3AF\], .text-\[\#A1A1A6\], .text-\[\#A1A1AA\], .text-\[\#8E8E93\]):not([data-bio-public-preview] *):not(.gm-enf-hero *):not(.gm-page-hero *):not(.gm-dl-hero-trigger *) {
   color: #64748B !important;
 }
 
@@ -17682,7 +17678,8 @@ button.gm-banner-edit-fab,
 html.light button.gm-banner-edit-fab,
 html[data-theme="light"] button.gm-banner-edit-fab,
 .gm-enf-hero button.gm-banner-edit-fab,
-.gm-page-hero button.gm-banner-edit-fab {
+.gm-page-hero button.gm-banner-edit-fab,
+.gm-dl-hero-wrap button.gm-banner-edit-fab {
   background: transparent !important;
   background-color: transparent !important;
   border: 0 !important;
@@ -17696,7 +17693,8 @@ button.gm-banner-edit-fab:hover,
 html.light button.gm-banner-edit-fab:hover,
 html[data-theme="light"] button.gm-banner-edit-fab:hover,
 .gm-enf-hero button.gm-banner-edit-fab:hover,
-.gm-page-hero button.gm-banner-edit-fab:hover {
+.gm-page-hero button.gm-banner-edit-fab:hover,
+.gm-dl-hero-wrap button.gm-banner-edit-fab:hover {
   background: transparent !important;
   background-color: transparent !important;
   border: 0 !important;
@@ -17706,15 +17704,16 @@ html[data-theme="light"] button.gm-banner-edit-fab:hover,
 
 button.gm-banner-edit-fab svg,
 .gm-enf-hero button.gm-banner-edit-fab svg,
-.gm-page-hero button.gm-banner-edit-fab svg {
+.gm-page-hero button.gm-banner-edit-fab svg,
+.gm-dl-hero-wrap button.gm-banner-edit-fab svg {
   color: #FFFFFF !important;
   stroke: #FFFFFF !important;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.42));
 }
 
 /* No Modo Claro, fora do banner laranja/com foto (ex: card carrossel sem imagem), usa grafite sutil */
-html.light button.gm-banner-edit-fab:not(.gm-enf-hero *):not(.gm-page-hero *) svg,
-html[data-theme="light"] button.gm-banner-edit-fab:not(.gm-enf-hero *):not(.gm-page-hero *) svg {
+html.light button.gm-banner-edit-fab:not(.gm-enf-hero *):not(.gm-page-hero *):not(.gm-dl-hero-wrap *) svg,
+html[data-theme="light"] button.gm-banner-edit-fab:not(.gm-enf-hero *):not(.gm-page-hero *):not(.gm-dl-hero-wrap *) svg {
   color: #475569 !important;
   stroke: #475569 !important;
   filter: none;
@@ -18227,13 +18226,13 @@ body,
     display: none !important;
   }
 
-  /* Cápsulas informativas dentro de TODOS os banners com exatamente o mesmo tamanho padrão do Dashboard */
-  .gm-page-hero .gm-hero-badge-dark,
-  .gm-enf-hero .gm-hero-badge-dark,
-  .gm-page-hero .gm-hero-badge-glass,
-  .gm-enf-hero .gm-hero-badge-glass,
-  .gm-page-hero .gm-hero-badge-white,
-  .gm-enf-hero .gm-hero-badge-white {
+  /* Cápsulas informativas dentro de TODOS os banners com exatamente o mesmo tamanho padrão do Dashboard (respeitando .hidden no mobile) */
+  .gm-page-hero .gm-hero-badge-dark:not(.hidden),
+  .gm-enf-hero .gm-hero-badge-dark:not(.hidden),
+  .gm-page-hero .gm-hero-badge-glass:not(.hidden),
+  .gm-enf-hero .gm-hero-badge-glass:not(.hidden),
+  .gm-page-hero .gm-hero-badge-white:not(.hidden),
+  .gm-enf-hero .gm-hero-badge-white:not(.hidden) {
     height: 22px !important;
     min-height: 22px !important;
     padding: 0 11px !important;
@@ -18348,23 +18347,24 @@ body,
 /* ============================================================================
    23. MENU MOBILE LIQUID GLASS — BARRA FLUTUANTE, CÁPSULA TOPO E ORBES MENU/LUPA
    ============================================================================ */
-/* Ícones do topo mobile com cores distintas (Tema âmbar, Notificações, Sair coral) */
-.gm-mobile-header .gm-mobile-header-btn--theme svg,
-.gm-mobile-header .gm-mobile-header-btn--theme svg.lucide {
-  color: #FBBF24 !important;
-  stroke: #FBBF24 !important;
+/* Ícones da barra superior mobile: branco nítido no Modo Escuro e cinza escuro (#334155) no Modo Claro */
+html.light header.gm-mobile-header button.gm-mobile-header-btn,
+html[data-theme="light"] header.gm-mobile-header button.gm-mobile-header-btn,
+html.gm-light header.gm-mobile-header button.gm-mobile-header-btn,
+html.light header.gm-mobile-header button.gm-mobile-header-btn:hover,
+html[data-theme="light"] header.gm-mobile-header button.gm-mobile-header-btn:hover,
+html.gm-light header.gm-mobile-header button.gm-mobile-header-btn:hover {
+  color: #334155 !important;
 }
 
-html.light .gm-mobile-header .gm-mobile-header-btn--theme svg,
-html[data-theme="light"] .gm-mobile-header .gm-mobile-header-btn--theme svg {
-  color: var(--gm-primary, #FE540B) !important;
-  stroke: var(--gm-primary, #FE540B) !important;
-}
-
-.gm-mobile-header .gm-mobile-header-btn--logout svg,
-.gm-mobile-header .gm-mobile-header-btn--logout svg.lucide {
-  color: #FB7185 !important;
-  stroke: #FB7185 !important;
+html.light header.gm-mobile-header button.gm-mobile-header-btn svg,
+html.light header.gm-mobile-header button.gm-mobile-header-btn svg.lucide,
+html[data-theme="light"] header.gm-mobile-header button.gm-mobile-header-btn svg,
+html[data-theme="light"] header.gm-mobile-header button.gm-mobile-header-btn svg.lucide,
+html.gm-light header.gm-mobile-header button.gm-mobile-header-btn svg,
+html.gm-light header.gm-mobile-header button.gm-mobile-header-btn svg.lucide {
+  color: #334155 !important;
+  stroke: #334155 !important;
 }
 
 /* Cápsula central flutuante do topo ao rolar para baixo — estilo Apple Dynamic Island Liquid Glass, com respiro seguro do topo */
@@ -19093,36 +19093,67 @@ button.gm-save-capsule-btn svg {
   stroke: #FFFFFF !important;
 }
 
-/* Motor de Download Destaque Laranja Premium — Paridade Light/Dark */
+/* Motor de Download Destaque Premium — Banner Personalizado + Paridade Light/Dark */
 .gm-dl-surface {
-  background: #121318;
+  background: #0F1117;
   border: 1px solid rgba(var(--gm-primary-rgb, 254, 84, 11), 0.42);
-  box-shadow: 0 14px 32px -14px rgba(var(--gm-primary-rgb, 254, 84, 11), 0.42);
+  box-shadow:
+    0 18px 40px -18px rgba(var(--gm-primary-rgb, 254, 84, 11), 0.44),
+    0 6px 18px -10px rgba(0, 0, 0, 0.45);
+}
+
+.gm-dl-surface.has-custom-banner {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 18px 42px -18px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.gm-dl-hero-wrap {
+  background: linear-gradient(
+    125deg,
+    #FF5E14 0%,
+    var(--gm-primary, #FE540B) 44%,
+    color-mix(in srgb, var(--gm-primary, #FE540B) 72%, #7D1B00) 100%
+  );
+}
+
+.gm-dl-hero-wrap.has-custom-banner {
+  background: #0D0F14;
+}
+
+.gm-dl-hero-wrap--expanded {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 button.gm-dl-hero-trigger {
-  background: linear-gradient(
-    135deg,
-    var(--gm-primary, #FE540B) 0%,
-    color-mix(in srgb, var(--gm-primary, #FE540B) 80%, #8C2500) 100%
-  ) !important;
+  background: transparent !important;
+  background-color: transparent !important;
   border: 0 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
   color: #FFFFFF !important;
+}
+
+button.gm-dl-hero-trigger.has-custom-banner {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
 .gm-dl-hero-trigger .gm-dl-hero-title {
   color: #FFFFFF !important;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 .gm-dl-hero-trigger .gm-dl-hero-sub {
-  color: rgba(255, 255, 255, 0.90) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
 }
 
 .gm-dl-hero-icon {
-  background: #FFFFFF !important;
-  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.28) !important;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%) !important;
+  box-shadow:
+    0 10px 24px -8px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(255, 255, 255, 0.35) !important;
 }
 
 .gm-dl-hero-icon svg {
@@ -19131,10 +19162,12 @@ button.gm-dl-hero-trigger {
 }
 
 .gm-dl-hero-pill {
-  background: rgba(17, 18, 22, 0.72) !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  background: rgba(10, 12, 18, 0.56) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
   color: #FFFFFF !important;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.28);
 }
 
 .gm-dl-hero-pill svg {
@@ -19143,10 +19176,19 @@ button.gm-dl-hero-trigger {
 }
 
 .gm-dl-hero-chevron {
-  background: rgba(255, 255, 255, 0.20) !important;
+  background: rgba(12, 14, 20, 0.32) !important;
   border: 1px solid rgba(255, 255, 255, 0.34) !important;
   color: #FFFFFF !important;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 8px 20px -8px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.gm-dl-hero-trigger:hover .gm-dl-hero-chevron {
+  background: rgba(12, 14, 20, 0.46) !important;
+  border-color: rgba(255, 255, 255, 0.52) !important;
 }
 
 .gm-dl-hero-chevron svg {
@@ -19166,7 +19208,17 @@ html.light .gm-dl-surface,
 html[data-theme="light"] .gm-dl-surface {
   background: #FFFFFF !important;
   border-color: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.38) !important;
-  box-shadow: 0 14px 30px -14px rgba(var(--gm-primary-rgb, 254, 84, 11), 0.34);
+  box-shadow:
+    0 18px 36px -18px rgba(var(--gm-primary-rgb, 254, 84, 11), 0.36),
+    0 4px 14px -8px rgba(15, 23, 42, 0.12);
+}
+
+html.light .gm-dl-surface.has-custom-banner,
+html[data-theme="light"] .gm-dl-surface.has-custom-banner {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow:
+    0 18px 36px -18px rgba(15, 23, 42, 0.24),
+    0 4px 12px -6px rgba(15, 23, 42, 0.10);
 }
 
 html.light .gm-dl-title,
@@ -19197,6 +19249,64 @@ html[data-theme="light"] .gm-dl-subtle-btn {
   background: #F1F5F9 !important;
   border-color: rgba(15, 23, 42, 0.08) !important;
   color: #334155 !important;
+}
+
+/* Galeria de Carrossel (Motor de Download) — Paridade Dark & Light */
+.gm-dl-carousel-card {
+  background: rgba(15, 23, 42, 0.52);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.gm-dl-carousel-badge {
+  color: #FFFFFF !important;
+}
+
+.gm-dl-carousel-btn {
+  background: rgba(255, 255, 255, 0.06);
+  color: #F8FAFC;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.gm-dl-carousel-btn:hover {
+  background: var(--gm-primary, #FE540B);
+  color: #FFFFFF;
+}
+
+.gm-dl-carousel-btn--done {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34D399;
+}
+
+html.light .gm-dl-carousel-wrap,
+html[data-theme="light"] .gm-dl-carousel-wrap {
+  border-top-color: rgba(15, 23, 42, 0.08) !important;
+  background: rgba(248, 250, 252, 0.65);
+}
+
+html.light .gm-dl-carousel-card,
+html[data-theme="light"] .gm-dl-carousel-card {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+  box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.12);
+}
+
+html.light .gm-dl-carousel-btn,
+html[data-theme="light"] .gm-dl-carousel-btn {
+  background: #F8FAFC !important;
+  color: #0F172A !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
+}
+
+html.light .gm-dl-carousel-btn:hover,
+html[data-theme="light"] .gm-dl-carousel-btn:hover {
+  background: var(--gm-primary, #FE540B) !important;
+  color: #FFFFFF !important;
+}
+
+html.light .gm-dl-carousel-btn--done,
+html[data-theme="light"] .gm-dl-carousel-btn--done {
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: #047857 !important;
 }
 
 /* Gestão de Usuários (Painel ADM) — Visual Premium Desktop & Mobile com Paridade Light/Dark */
@@ -20490,7 +20600,7 @@ html.gm-has-bg .gm-main-bg-layer {
     var(--gm-app-bg-parallax-x, 0px),
     calc(var(--gm-app-bg-parallax-y, 0px) + var(--gm-app-bg-parallax-y-mouse, 0px)),
     0
-  ) scale(calc(max(var(--gm-app-bg-scale, 1), 1.08) * var(--gm-app-bg-depth-scale, 1.05)));
+  ) scale(var(--gm-app-bg-scale, 1));
   transform-origin: center center !important;
   filter: var(--gm-app-bg-filter, none) !important;
   will-change: auto !important;
@@ -20498,6 +20608,8 @@ html.gm-has-bg .gm-main-bg-layer {
 
 html.gm-has-bg #gm-video-bg {
   z-index: 0 !important;
+  opacity: var(--gm-app-bg-opacity, 1) !important;
+  transform: scale(var(--gm-app-bg-scale, 1));
   filter: var(--gm-app-bg-filter, none) !important;
   will-change: auto !important;
 }
@@ -20533,7 +20645,7 @@ html.gm-has-bg .gm-container {
       var(--gm-app-bg-parallax-x, 0px),
       calc(var(--gm-app-bg-parallax-y, 0px) + var(--gm-app-bg-parallax-y-mouse, 0px)),
       0
-    ) scale(max(var(--gm-mobile-bg-scale, var(--gm-app-bg-scale, 1)), 1.05));
+    ) scale(var(--gm-mobile-bg-scale, var(--gm-app-bg-scale, 1)));
     transform-origin: center center !important;
     filter: var(--gm-mobile-bg-filter, var(--gm-app-bg-filter, none)) !important;
     will-change: auto !important;
@@ -20554,7 +20666,9 @@ html.gm-has-bg .gm-container {
     min-height: 100lvh !important;
     object-fit: cover !important;
     object-position: var(--gm-mobile-bg-pos-x, var(--gm-app-bg-pos-x, 50%)) var(--gm-mobile-bg-pos-y, var(--gm-app-bg-pos-y, 50%)) !important;
-    transform: scale(max(var(--gm-mobile-bg-scale, var(--gm-app-bg-scale, 1)), 1.05));
+    opacity: var(--gm-mobile-bg-opacity, var(--gm-app-bg-opacity, 1)) !important;
+    filter: var(--gm-mobile-bg-filter, var(--gm-app-bg-filter, none)) !important;
+    transform: scale(var(--gm-mobile-bg-scale, var(--gm-app-bg-scale, 1)));
     transform-origin: center center !important;
     will-change: auto !important;
   }
@@ -22894,6 +23008,1012 @@ html.gm-light .gm-nb-dashed-btn:hover {
   color: var(--gm-primary, #FE540B);
   background: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.06);
 }
+
+/* ============================================================================
+   25. HERO BANNERS FIXOS + CONTA PROTEGIDA BRANCA + MOTOR DE DOWNLOAD LIGHT/DARK
+   ============================================================================ */
+
+/* 25.1 Banners do topo com imagem ativa nunca mostram fundo laranja sólido atrás */
+section.gm-enf-hero:has(.gm-hero-custom-bg),
+header.gm-page-hero:has(.gm-hero-custom-bg),
+.gm-enf-hero:has(.gm-hero-custom-bg),
+.gm-page-hero:has(.gm-hero-custom-bg),
+html.light section.gm-enf-hero:has(.gm-hero-custom-bg),
+html.light header.gm-page-hero:has(.gm-hero-custom-bg),
+html[data-theme="light"] section.gm-enf-hero:has(.gm-hero-custom-bg),
+html[data-theme="light"] header.gm-page-hero:has(.gm-hero-custom-bg),
+html.gm-light section.gm-enf-hero:has(.gm-hero-custom-bg),
+html.gm-light header.gm-page-hero:has(.gm-hero-custom-bg) {
+  background: #0D0F14 !important;
+  background-color: #0D0F14 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 25.2 Selo "Conta protegida" (ícone + texto) SEMPRE branco puro no Modo Claro e no Modo Escuro */
+.gm-enf-hero .gm-hero-protected-badge,
+.gm-enf-hero .gm-hero-protected-badge span,
+.gm-enf-hero .gm-hero-protected-badge svg,
+.gm-page-hero .gm-hero-protected-badge,
+.gm-page-hero .gm-hero-protected-badge span,
+.gm-page-hero .gm-hero-protected-badge svg,
+html.light .gm-enf-hero .gm-hero-protected-badge,
+html.light .gm-enf-hero .gm-hero-protected-badge span,
+html.light .gm-enf-hero .gm-hero-protected-badge svg,
+html[data-theme="light"] .gm-enf-hero .gm-hero-protected-badge,
+html[data-theme="light"] .gm-enf-hero .gm-hero-protected-badge span,
+html[data-theme="light"] .gm-enf-hero .gm-hero-protected-badge svg,
+html.gm-light .gm-enf-hero .gm-hero-protected-badge,
+html.gm-light .gm-enf-hero .gm-hero-protected-badge span,
+html.gm-light .gm-enf-hero .gm-hero-protected-badge svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+  opacity: 1 !important;
+}
+
+html.light .gm-enf-hero .text-white:not(.gm-hero-badge-white):not(.forge-btn--primary),
+html[data-theme="light"] .gm-enf-hero .text-white:not(.gm-hero-badge-white):not(.forge-btn--primary),
+html.gm-light .gm-enf-hero .text-white:not(.gm-hero-badge-white):not(.forge-btn--primary),
+html.light .gm-enf-hero svg.text-white,
+html[data-theme="light"] .gm-enf-hero svg.text-white,
+html.gm-light .gm-enf-hero svg.text-white,
+html.light .gm-page-hero .text-white:not(.gm-hero-badge-white):not(.forge-btn--primary),
+html[data-theme="light"] .gm-page-hero .text-white:not(.gm-hero-badge-white):not(.forge-btn--primary),
+html.gm-light .gm-page-hero .text-white:not(.gm-hero-badge-white):not(.forge-btn--primary),
+html.light .gm-page-hero svg.text-white,
+html[data-theme="light"] .gm-page-hero svg.text-white,
+html.gm-light .gm-page-hero svg.text-white {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+/* 25.3 Motor de Download — Alto Contraste & Paridade Absoluta (Modo Claro e Modo Escuro) */
+html button.gm-dl-hero-trigger,
+html.light button.gm-dl-hero-trigger,
+html[data-theme="light"] button.gm-dl-hero-trigger,
+html.gm-light button.gm-dl-hero-trigger {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #FFFFFF !important;
+}
+
+html .gm-dl-hero-wrap:not(.has-custom-banner),
+html.light .gm-dl-hero-wrap:not(.has-custom-banner),
+html[data-theme="light"] .gm-dl-hero-wrap:not(.has-custom-banner),
+html.gm-light .gm-dl-hero-wrap:not(.has-custom-banner) {
+  background: linear-gradient(
+    125deg,
+    #FF5E14 0%,
+    var(--gm-primary, #FE540B) 44%,
+    color-mix(in srgb, var(--gm-primary, #FE540B) 72%, #7D1B00) 100%
+  ) !important;
+}
+
+html .gm-dl-hero-wrap.has-custom-banner,
+html.light .gm-dl-hero-wrap.has-custom-banner,
+html[data-theme="light"] .gm-dl-hero-wrap.has-custom-banner,
+html.gm-light .gm-dl-hero-wrap.has-custom-banner {
+  background: #0D0F14 !important;
+}
+
+html button.gm-dl-hero-trigger .gm-dl-hero-title,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-title,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-title,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-title {
+  color: #FFFFFF !important;
+}
+
+html button.gm-dl-hero-trigger .gm-dl-hero-sub,
+html button.gm-dl-hero-trigger .gm-dl-hero-sub span,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-sub,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-sub span,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-sub,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-sub span,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-sub,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-sub span {
+  color: rgba(255, 255, 255, 0.94) !important;
+}
+
+html button.gm-dl-hero-trigger .gm-dl-hero-pill,
+html button.gm-dl-hero-trigger .gm-dl-hero-pill span,
+html button.gm-dl-hero-trigger .gm-dl-hero-pill svg,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-pill,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-pill span,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-pill svg,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-pill,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-pill span,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-pill svg,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-pill,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-pill span,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-pill svg {
+  background: rgba(10, 12, 18, 0.54) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+html button.gm-dl-hero-trigger .gm-dl-hero-pill span,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-pill span,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-pill span,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-pill span {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+html button.gm-dl-hero-trigger .gm-dl-hero-chevron,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-chevron,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-chevron,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-chevron {
+  background: rgba(12, 14, 20, 0.34) !important;
+  border: 1px solid rgba(255, 255, 255, 0.38) !important;
+  color: #FFFFFF !important;
+}
+
+html button.gm-dl-hero-trigger .gm-dl-hero-chevron-label,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-chevron-label,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-chevron-label,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-chevron-label {
+  color: #FFFFFF !important;
+}
+
+html button.gm-dl-hero-trigger .gm-dl-hero-chevron svg,
+html.light button.gm-dl-hero-trigger .gm-dl-hero-chevron svg,
+html[data-theme="light"] button.gm-dl-hero-trigger .gm-dl-hero-chevron svg,
+html.gm-light button.gm-dl-hero-trigger .gm-dl-hero-chevron svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+/* Abas Vídeo / Áudio / Imagem */
+html .gm-dl-seg-btn.gm-dl-seg-active,
+html .gm-dl-seg-btn.gm-dl-seg-active span,
+html .gm-dl-seg-btn.gm-dl-seg-active svg,
+html.light .gm-dl-seg-btn.gm-dl-seg-active,
+html.light .gm-dl-seg-btn.gm-dl-seg-active span,
+html.light .gm-dl-seg-btn.gm-dl-seg-active svg,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-active,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-active span,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-active svg,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-active,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-active span,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-active svg {
+  background-color: var(--gm-primary, #FE540B) !important;
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+html .gm-dl-seg-btn.gm-dl-seg-active span,
+html .gm-dl-seg-btn.gm-dl-seg-active svg,
+html.light .gm-dl-seg-btn.gm-dl-seg-active span,
+html.light .gm-dl-seg-btn.gm-dl-seg-active svg,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-active span,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-active svg,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-active span,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-active svg {
+  background-color: transparent !important;
+}
+
+html.light .gm-dl-seg-btn.gm-dl-seg-idle,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-idle,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-idle {
+  color: #334155 !important;
+}
+
+html.light .gm-dl-seg-btn.gm-dl-seg-idle:hover,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-idle:hover,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-idle:hover {
+  color: #0F172A !important;
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+
+html.light .gm-dl-seg-btn.gm-dl-seg-idle svg,
+html[data-theme="light"] .gm-dl-seg-btn.gm-dl-seg-idle svg,
+html.gm-light .gm-dl-seg-btn.gm-dl-seg-idle svg {
+  color: var(--gm-primary, #FE540B) !important;
+  stroke: var(--gm-primary, #FE540B) !important;
+}
+
+/* Chips de conexões MDM (4x / 8x / 12x / 16x) e Qualidade */
+html .gm-dl-conn-btn.gm-dl-conn-active,
+html.light .gm-dl-conn-btn.gm-dl-conn-active,
+html[data-theme="light"] .gm-dl-conn-btn.gm-dl-conn-active,
+html.gm-light .gm-dl-conn-btn.gm-dl-conn-active {
+  background-color: var(--gm-primary, #FE540B) !important;
+  color: #FFFFFF !important;
+}
+
+html.light .gm-dl-conn-group,
+html[data-theme="light"] .gm-dl-conn-group,
+html.gm-light .gm-dl-conn-group {
+  background: #F1F5F9 !important;
+  border-color: #CBD5E1 !important;
+}
+
+html.light .gm-dl-conn-btn.gm-dl-conn-idle,
+html[data-theme="light"] .gm-dl-conn-btn.gm-dl-conn-idle,
+html.gm-light .gm-dl-conn-btn.gm-dl-conn-idle {
+  color: #475569 !important;
+}
+
+html.light .gm-dl-conn-btn.gm-dl-conn-idle:hover,
+html[data-theme="light"] .gm-dl-conn-btn.gm-dl-conn-idle:hover,
+html.gm-light .gm-dl-conn-btn.gm-dl-conn-idle:hover {
+  color: #0F172A !important;
+}
+
+html.light .gm-dl-quality-chip,
+html[data-theme="light"] .gm-dl-quality-chip,
+html.gm-light .gm-dl-quality-chip {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+  color: #334155 !important;
+}
+
+html.light .gm-dl-quality-chip:hover,
+html[data-theme="light"] .gm-dl-quality-chip:hover,
+html.gm-light .gm-dl-quality-chip:hover {
+  border-color: #94A3B8 !important;
+  color: #0F172A !important;
+}
+
+html.light .gm-dl-quality-active,
+html[data-theme="light"] .gm-dl-quality-active,
+html.gm-light .gm-dl-quality-active {
+  background: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.12) !important;
+  border-color: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.55) !important;
+  color: var(--gm-primary, #FE540B) !important;
+}
+
+/* Botões principais CTA (Baixar vídeo / Extrair áudio / Baixar imagem / Baixar item único) */
+html button.gm-dl-cta-btn,
+html button.gm-dl-cta-btn span,
+html button.gm-dl-cta-btn svg,
+html button.gm-dl-single-btn,
+html button.gm-dl-single-btn span,
+html button.gm-dl-single-btn svg,
+html.light button.gm-dl-cta-btn:not(:disabled),
+html.light button.gm-dl-cta-btn:not(:disabled) span,
+html.light button.gm-dl-cta-btn:not(:disabled) svg,
+html[data-theme="light"] button.gm-dl-cta-btn:not(:disabled),
+html[data-theme="light"] button.gm-dl-cta-btn:not(:disabled) span,
+html[data-theme="light"] button.gm-dl-cta-btn:not(:disabled) svg,
+html.gm-light button.gm-dl-cta-btn:not(:disabled),
+html.gm-light button.gm-dl-cta-btn:not(:disabled) span,
+html.gm-light button.gm-dl-cta-btn:not(:disabled) svg,
+html.light button.gm-dl-single-btn,
+html.light button.gm-dl-single-btn span,
+html.light button.gm-dl-single-btn svg,
+html[data-theme="light"] button.gm-dl-single-btn,
+html[data-theme="light"] button.gm-dl-single-btn span,
+html[data-theme="light"] button.gm-dl-single-btn svg,
+html.gm-light button.gm-dl-single-btn,
+html.gm-light button.gm-dl-single-btn span,
+html.gm-light button.gm-dl-single-btn svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+html button.gm-dl-cta-btn:disabled {
+  background: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.28) !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+  opacity: 1 !important;
+}
+
+html button.gm-dl-cta-btn:disabled span,
+html button.gm-dl-cta-btn:disabled svg {
+  color: rgba(255, 255, 255, 0.72) !important;
+  stroke: rgba(255, 255, 255, 0.72) !important;
+}
+
+html.light button.gm-dl-cta-btn:disabled,
+html[data-theme="light"] button.gm-dl-cta-btn:disabled,
+html.gm-light button.gm-dl-cta-btn:disabled {
+  background: #E2E8F0 !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #475569 !important;
+  opacity: 1 !important;
+}
+
+html.light button.gm-dl-cta-btn:disabled span,
+html.light button.gm-dl-cta-btn:disabled svg,
+html[data-theme="light"] button.gm-dl-cta-btn:disabled span,
+html[data-theme="light"] button.gm-dl-cta-btn:disabled svg,
+html.gm-light button.gm-dl-cta-btn:disabled span,
+html.gm-light button.gm-dl-cta-btn:disabled svg {
+  color: #475569 !important;
+  stroke: #475569 !important;
+}
+
+/* Superfícies internas, prévia, fila e status semânticos no Modo Claro */
+html.light .gm-dl-divider,
+html[data-theme="light"] .gm-dl-divider,
+html.gm-light .gm-dl-divider {
+  border-color: #E2E8F0 !important;
+}
+
+html.light .gm-dl-queue-list > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .gm-dl-queue-list > :not([hidden]) ~ :not([hidden]),
+html.gm-light .gm-dl-queue-list > :not([hidden]) ~ :not([hidden]) {
+  border-color: #E2E8F0 !important;
+}
+
+html.light .gm-dl-preview-card,
+html[data-theme="light"] .gm-dl-preview-card,
+html.gm-light .gm-dl-preview-card {
+  background: #F8FAFC !important;
+  border-color: #E2E8F0 !important;
+}
+
+html.light .gm-dl-thumb-box,
+html[data-theme="light"] .gm-dl-thumb-box,
+html.gm-light .gm-dl-thumb-box {
+  background: #E2E8F0 !important;
+  border: 1px solid #CBD5E1 !important;
+}
+
+html.light .gm-dl-input,
+html[data-theme="light"] .gm-dl-input,
+html.gm-light .gm-dl-input {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+html.light .gm-dl-input::placeholder,
+html[data-theme="light"] .gm-dl-input::placeholder,
+html.gm-light .gm-dl-input::placeholder {
+  color: #64748B !important;
+}
+
+html.light .gm-dl-muted,
+html[data-theme="light"] .gm-dl-muted,
+html.gm-light .gm-dl-muted {
+  color: #475569 !important;
+}
+
+html.light .gm-dl-status-ok,
+html[data-theme="light"] .gm-dl-status-ok,
+html.gm-light .gm-dl-status-ok {
+  color: #059669 !important;
+}
+
+html.light .gm-dl-status-warn,
+html[data-theme="light"] .gm-dl-status-warn,
+html.gm-light .gm-dl-status-warn {
+  color: #D97706 !important;
+}
+
+html.light .gm-dl-status-err,
+html[data-theme="light"] .gm-dl-status-err,
+html.gm-light .gm-dl-status-err {
+  color: #E11D48 !important;
+}
+
+html.light .gm-dl-action-ok,
+html[data-theme="light"] .gm-dl-action-ok,
+html.gm-light .gm-dl-action-ok {
+  background: rgba(5, 150, 105, 0.12) !important;
+  border: 1px solid rgba(5, 150, 105, 0.28) !important;
+  color: #059669 !important;
+}
+
+html.light .gm-dl-action-ok svg,
+html[data-theme="light"] .gm-dl-action-ok svg,
+html.gm-light .gm-dl-action-ok svg {
+  color: #059669 !important;
+  stroke: #059669 !important;
+}
+
+html.light .gm-dl-action-err,
+html[data-theme="light"] .gm-dl-action-err,
+html.gm-light .gm-dl-action-err {
+  background: rgba(225, 29, 72, 0.10) !important;
+  border: 1px solid rgba(225, 29, 72, 0.25) !important;
+  color: #E11D48 !important;
+}
+
+html.light .gm-dl-action-err svg,
+html[data-theme="light"] .gm-dl-action-err svg,
+html.gm-light .gm-dl-action-err svg {
+  color: #E11D48 !important;
+  stroke: #E11D48 !important;
+}
+
+/* ============================================================================
+   26. MICROVARREDURA PREMIUM (MODO CLARO & ESCURO) + FLUIDEZ HIPERVELOZ 120Hz
+   - Corrige textos invisíveis em Configurações (.gm-settings-section-head / #F8FAFC)
+   - Corrige botões .gm-btn (Upload Background, Ativo/Ambos) no Modo Claro
+   - Padroniza botões primários sólidos (+ Novo orçamento, CTAs) com texto branco puro
+   - Refina modais, espaçamentos, foco acessível, tipografia e fluidez GPU
+   ============================================================================ */
+
+/* 26.1 Títulos de seção em Configurações e superfícies claras — contraste máximo */
+html.light .gm-settings-section-head,
+html.light .gm-settings-section-head > span:first-child,
+html.light .gm-settings-section-head > span:first-child > span:last-child,
+html[data-theme="light"] .gm-settings-section-head,
+html[data-theme="light"] .gm-settings-section-head > span:first-child,
+html[data-theme="light"] .gm-settings-section-head > span:first-child > span:last-child,
+html.gm-light .gm-settings-section-head,
+html.gm-light .gm-settings-section-head > span:first-child,
+html.gm-light .gm-settings-section-head > span:first-child > span:last-child {
+  color: #0F172A !important;
+}
+
+html.light .gm-settings-section-head,
+html[data-theme="light"] .gm-settings-section-head,
+html.gm-light .gm-settings-section-head {
+  border-color: rgba(15, 23, 42, 0.10) !important;
+}
+
+/* 26.2 Botões .gm-btn no Modo Claro (Outline / Padrão nunca ficam branco-no-branco) */
+html.light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]),
+html[data-theme="light"] .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]),
+html.gm-light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]) {
+  background: rgba(255, 255, 255, 0.90) !important;
+  background-color: rgba(255, 255, 255, 0.90) !important;
+  border: 1.5px solid rgba(var(--gm-primary-rgb, 254, 84, 11), 0.55) !important;
+  color: #0F172A !important;
+  border-radius: 12px !important;
+}
+
+html.light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]) span,
+html[data-theme="light"] .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]) span,
+html.gm-light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]) span {
+  color: #0F172A !important;
+}
+
+html.light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]) svg,
+html[data-theme="light"] .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]) svg,
+html.gm-light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]) svg {
+  color: var(--gm-primary, #FE540B) !important;
+  stroke: var(--gm-primary, #FE540B) !important;
+}
+
+html.light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]):hover,
+html[data-theme="light"] .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]):hover,
+html.gm-light .gm-btn:not(.gm-btn-primary):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-[var(--gm-primary"]):hover {
+  background: #FFF7ED !important;
+  background-color: #FFF7ED !important;
+  border-color: var(--gm-primary, #FE540B) !important;
+  color: #0F172A !important;
+}
+
+/* Botões .gm-btn com fundo semântico preenchido (ex: Ativo (Ambos) bg-emerald-600, Excluir bg-red-600) */
+html .gm-btn[class*="bg-emerald-600"],
+html.light .gm-btn[class*="bg-emerald-600"],
+html[data-theme="light"] .gm-btn[class*="bg-emerald-600"],
+html.gm-light .gm-btn[class*="bg-emerald-600"] {
+  background: #059669 !important;
+  background-color: #059669 !important;
+  border: 1.5px solid #059669 !important;
+  color: #FFFFFF !important;
+  border-radius: 12px !important;
+}
+
+html .gm-btn[class*="bg-emerald-600"] *,
+html.light .gm-btn[class*="bg-emerald-600"] *,
+html[data-theme="light"] .gm-btn[class*="bg-emerald-600"] *,
+html.gm-light .gm-btn[class*="bg-emerald-600"] * {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+html .gm-btn[class*="bg-emerald-600"]:hover,
+html.light .gm-btn[class*="bg-emerald-600"]:hover,
+html[data-theme="light"] .gm-btn[class*="bg-emerald-600"]:hover {
+  background: #047857 !important;
+  border-color: #047857 !important;
+}
+
+/* Botões no modo sólido ([data-button-style="solid"]) preservam fundo vibrante e texto branco puro */
+html[data-button-style="solid"] .gm-btn:not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]),
+html.light[data-button-style="solid"] .gm-btn:not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]),
+html[data-theme="light"][data-button-style="solid"] .gm-btn:not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]) {
+  background: linear-gradient(180deg, var(--gm-accent, #FF7A2A) 0%, var(--gm-primary, #FE540B) 100%) !important;
+  border: 1px solid transparent !important;
+  color: #FFFFFF !important;
+}
+
+html[data-button-style="solid"] .gm-btn:not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]) *,
+html.light[data-button-style="solid"] .gm-btn:not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]) *,
+html[data-theme="light"][data-button-style="solid"] .gm-btn:not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]) * {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+/* 26.3 Botões Primários Sólidos (+ Novo orçamento, CTAs laranja) — Branco Puro garantido nos 2 modos */
+html .gm-primary-solid-btn,
+html button.gm-primary-solid-btn,
+html a.gm-primary-solid-btn,
+html.light .gm-primary-solid-btn,
+html.light button.gm-primary-solid-btn,
+html.light a.gm-primary-solid-btn,
+html[data-theme="light"] .gm-primary-solid-btn,
+html[data-theme="light"] button.gm-primary-solid-btn,
+html[data-theme="light"] a.gm-primary-solid-btn,
+html.gm-light .gm-primary-solid-btn,
+html.gm-light button.gm-primary-solid-btn,
+html.gm-light a.gm-primary-solid-btn,
+html.light .gm-primary-solid-btn span,
+html.light .gm-primary-solid-btn svg,
+html[data-theme="light"] .gm-primary-solid-btn span,
+html[data-theme="light"] .gm-primary-solid-btn svg,
+html.gm-light .gm-primary-solid-btn span,
+html.gm-light .gm-primary-solid-btn svg {
+  color: #FFFFFF !important;
+  stroke: currentColor !important;
+}
+
+html.light .gm-primary-solid-btn svg,
+html[data-theme="light"] .gm-primary-solid-btn svg,
+html.gm-light .gm-primary-solid-btn svg {
+  stroke: #FFFFFF !important;
+}
+
+/* CTAs primários de botões/links com fundo laranja sólido em qualquer página (Modo Claro & Escuro) */
+html.light :is(button, a)[class*="bg-[var(--gm-primary"]:not([class*="bg-[var(--gm-primary,#FE540B)]/"]):not([class*="bg-[var(--gm-primary)]/"]),
+html[data-theme="light"] :is(button, a)[class*="bg-[var(--gm-primary"]:not([class*="bg-[var(--gm-primary,#FE540B)]/"]):not([class*="bg-[var(--gm-primary)]/"]),
+html.gm-light :is(button, a)[class*="bg-[var(--gm-primary"]:not([class*="bg-[var(--gm-primary,#FE540B)]/"]):not([class*="bg-[var(--gm-primary)]/"]) {
+  color: #FFFFFF !important;
+}
+
+html.light :is(button, a)[class*="bg-[var(--gm-primary"]:not([class*="bg-[var(--gm-primary,#FE540B)]/"]):not([class*="bg-[var(--gm-primary)]/"]) :is(span, svg),
+html[data-theme="light"] :is(button, a)[class*="bg-[var(--gm-primary"]:not([class*="bg-[var(--gm-primary,#FE540B)]/"]):not([class*="bg-[var(--gm-primary)]/"]) :is(span, svg),
+html.gm-light :is(button, a)[class*="bg-[var(--gm-primary"]:not([class*="bg-[var(--gm-primary,#FE540B)]/"]):not([class*="bg-[var(--gm-primary)]/"]) :is(span, svg) {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+/* 26.4 Polimento Premium de Modais, Foco Acessível & Hierarquia Tipográfica (Claro & Escuro) */
+html.light :is(.gm-modal, [role="dialog"], [aria-modal="true"]):not(.gm-raw-dialog):not(.gm-pin-lock-screen) :is(h1, h2, h3, h4),
+html[data-theme="light"] :is(.gm-modal, [role="dialog"], [aria-modal="true"]):not(.gm-raw-dialog):not(.gm-pin-lock-screen) :is(h1, h2, h3, h4) {
+  color: #0F172A !important;
+  letter-spacing: -0.02em;
+}
+
+html.dark :is(.gm-modal, [role="dialog"], [aria-modal="true"]):not(.gm-raw-dialog):not(.gm-pin-lock-screen) :is(h1, h2, h3, h4),
+html[data-theme="dark"] :is(.gm-modal, [role="dialog"], [aria-modal="true"]):not(.gm-raw-dialog):not(.gm-pin-lock-screen) :is(h1, h2, h3, h4) {
+  color: #F8FAFC;
+  letter-spacing: -0.02em;
+}
+
+/* Anel de foco nítido e elegante para acessibilidade por teclado */
+:where(button, a, input, select, textarea, [role="button"], [tabindex="0"]):focus-visible:not([data-bio-public-preview] *) {
+  outline: 2px solid var(--gm-primary, #FE540B) !important;
+  outline-offset: 2px !important;
+}
+
+/* Alinhamento tabular consistente para números, valores e contadores */
+.tabular-nums,
+.gm-adm-kpi-val,
+.forge-spec__value,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 26.5 Fluidez Hiperveloz GPU 120Hz (Preservando 100% dos Efeitos Liquid Glass & Animações) */
+html,
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Elimina o atraso de 300ms no toque mobile em todos os controles interativos */
+button,
+a,
+[role="button"],
+input,
+select,
+label {
+  touch-action: manipulation;
+}
+
+/* Contenção de layout/estilo em listas pesadas para evitar reflows globais durante rolagem */
+.gm-adm-rows,
+.gm-dl-queue-list,
+.gm-settings-card,
+.gm-week-calendar-card {
+  contain: layout style;
+}
+
+/* Substitui transições caras "all" em botões padrão por propriedades rápidas de compositor */
+.gm-btn,
+.gm-primary-solid-btn,
+button.gm-week-day-btn {
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow !important;
+  transition-duration: 150ms !important;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+/* 26.6 Cápsulas de Status de Despesas (Pago / Pendente) — Borda uniforme 360° e ícone na cor semântica */
+.gm-exp-status-pill {
+  line-height: 1 !important;
+  letter-spacing: -0.005em;
+  box-sizing: border-box;
+}
+
+.gm-exp-status-pill--paid {
+  background: rgba(16, 185, 129, 0.14) !important;
+  border: 1px solid rgba(52, 211, 153, 0.36) !important;
+  color: #34D399 !important;
+}
+
+.gm-exp-status-pill--paid span,
+.gm-exp-status-pill--paid svg {
+  color: #34D399 !important;
+  stroke: #34D399 !important;
+}
+
+.gm-exp-status-pill--pending {
+  background: rgba(244, 63, 94, 0.15) !important;
+  border: 1px solid rgba(251, 113, 133, 0.38) !important;
+  color: #FB7185 !important;
+}
+
+.gm-exp-status-pill--pending span,
+.gm-exp-status-pill--pending svg {
+  color: #FB7185 !important;
+  stroke: #FB7185 !important;
+}
+
+html.light .gm-exp-status-pill--paid,
+html[data-theme="light"] .gm-exp-status-pill--paid,
+html.gm-light .gm-exp-status-pill--paid {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(5, 150, 105, 0.34) !important;
+  color: #047857 !important;
+}
+
+html.light .gm-exp-status-pill--paid span,
+html.light .gm-exp-status-pill--paid svg,
+html[data-theme="light"] .gm-exp-status-pill--paid span,
+html[data-theme="light"] .gm-exp-status-pill--paid svg,
+html.gm-light .gm-exp-status-pill--paid span,
+html.gm-light .gm-exp-status-pill--paid svg {
+  color: #047857 !important;
+  stroke: #047857 !important;
+}
+
+html.light .gm-exp-status-pill--pending,
+html[data-theme="light"] .gm-exp-status-pill--pending,
+html.gm-light .gm-exp-status-pill--pending {
+  background: rgba(244, 63, 94, 0.10) !important;
+  border: 1px solid rgba(225, 29, 72, 0.32) !important;
+  color: #BE123C !important;
+}
+
+html.light .gm-exp-status-pill--pending span,
+html.light .gm-exp-status-pill--pending svg,
+html[data-theme="light"] .gm-exp-status-pill--pending span,
+html[data-theme="light"] .gm-exp-status-pill--pending svg,
+html.gm-light .gm-exp-status-pill--pending span,
+html.gm-light .gm-exp-status-pill--pending svg {
+  color: #BE123C !important;
+  stroke: #BE123C !important;
+}
+
+/* ============================================================================
+   27. MICROREFINAMENTO DESKTOP → MOBILE / SMARTPHONE PREMIUM
+   Corrige deslocamento vertical dos cards KPI com fundo ativo, calibra
+   banners, textos, tamanhos de ícones, posições de modais e espaçamentos
+   sem alterar desktop ou os efeitos Liquid Glass / Symbiosis.
+   ============================================================================ */
+
+/* 27.1 Títulos de seção nítidos em ambos os modos (Claro / Escuro) */
+html.light .gm-section-heading,
+html[data-theme="light"] .gm-section-heading,
+html.gm-light .gm-section-heading {
+  color: #0F172A !important;
+}
+
+/* 27.2 Correção crítica: restaura position:sticky nos cards empilhados quando o fundo está ativo
+   (evita que position:relative + top:70px crie buraco vertical enorme abaixo de "Resumo Financeiro") */
+@media (max-width: 1023px) {
+  .gm-metrics-stack {
+    gap: 10px !important;
+    padding-bottom: 6px !important;
+  }
+
+  html.gm-has-bg .gm-metric-folder-card,
+  .gm-metric-folder-card {
+    position: sticky !important;
+    contain: style !important;
+  }
+
+  html.gm-has-bg .gm-metric-folder-card--1,
+  .gm-metric-folder-card--1 {
+    top: calc(62px + env(safe-area-inset-top, 0px)) !important;
+    z-index: 10 !important;
+  }
+
+  html.gm-has-bg .gm-metric-folder-card--2,
+  .gm-metric-folder-card--2 {
+    top: calc(102px + env(safe-area-inset-top, 0px)) !important;
+    z-index: 20 !important;
+  }
+
+  html.gm-has-bg .gm-metric-folder-card--3,
+  .gm-metric-folder-card--3 {
+    top: calc(142px + env(safe-area-inset-top, 0px)) !important;
+    z-index: 30 !important;
+  }
+
+  html.gm-has-bg .gm-metric-folder-card--4,
+  .gm-metric-folder-card--4 {
+    top: calc(182px + env(safe-area-inset-top, 0px)) !important;
+    z-index: 40 !important;
+  }
+
+  html.gm-has-bg .gm-plan-folder-card,
+  .gm-plan-folder-card {
+    position: sticky !important;
+    contain: style !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  html.gm-has-bg .gm-metric-folder-card,
+  .gm-metric-folder-card {
+    position: relative !important;
+    top: auto !important;
+    z-index: 1 !important;
+  }
+}
+
+@media (min-width: 1280px) {
+  html.gm-has-bg .gm-plan-folder-card,
+  .gm-plan-folder-card {
+    position: relative !important;
+    top: auto !important;
+    z-index: 1 !important;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Restaura empilhamento sticky nos cards de grade de orçamentos com fundo ativo */
+  html.gm-has-bg .gm-budget-grid-card,
+  .gm-budget-grid-card {
+    position: sticky !important;
+    top: var(--budget-stack-top, calc(62px + env(safe-area-inset-top, 0px))) !important;
+    z-index: var(--budget-stack-z, 10) !important;
+    contain: style !important;
+  }
+
+  /* 27.3 Espaçamento geral calibrado para smartphones (360px–430px) */
+  .gm-container,
+  .gm-container:has(.gm-page-hero, .gm-enf-hero) {
+    padding-top: calc(56px + env(safe-area-inset-top, 0px) + 10px) !important;
+    padding-left: max(13px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(13px, env(safe-area-inset-right, 0px)) !important;
+    padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 12px) + 98px) !important;
+  }
+
+  /* 27.4 Banners de topo compactos, simétricos e sem colisão com o lápis de edição */
+  .gm-page-hero,
+  .gm-enf-hero {
+    min-height: 100px !important;
+    padding: 14px 15px !important;
+    border-radius: 20px !important;
+  }
+
+  .gm-page-hero h1,
+  .gm-enf-hero h1 {
+    font-size: clamp(1.18rem, 4.9vw, 1.42rem) !important;
+    line-height: 1.15 !important;
+    letter-spacing: -0.026em !important;
+  }
+
+  .gm-page-hero .gm-hero-kicker,
+  .gm-enf-hero .gm-hero-kicker {
+    font-size: 12.5px !important;
+    line-height: 1.3 !important;
+  }
+
+  .gm-page-hero .gm-hero-icon-box,
+  .gm-enf-hero .gm-hero-icon-box {
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 14px !important;
+  }
+
+  .gm-page-hero .gm-hero-icon-box svg,
+  .gm-enf-hero .gm-hero-icon-box svg {
+    width: 21px !important;
+    height: 21px !important;
+  }
+
+  .gm-enf-hero button.gm-banner-edit-fab,
+  .gm-page-hero button.gm-banner-edit-fab,
+  .gm-dl-hero-wrap button.gm-banner-edit-fab {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    border-radius: 9999px !important;
+  }
+
+  .gm-enf-hero button.gm-banner-edit-fab svg,
+  .gm-page-hero button.gm-banner-edit-fab svg,
+  .gm-dl-hero-wrap button.gm-banner-edit-fab svg {
+    width: 13px !important;
+    height: 13px !important;
+  }
+
+  /* 27.5 Botão CTA principal posicionado abaixo do banner no mobile (ex.: + Novo Orçamento) */
+  .gm-mobile-hero-actions .gm-budgets-mobile-cta,
+  .gm-mobile-hero-actions .gm-primary-solid-btn {
+    min-height: 46px !important;
+    height: 46px !important;
+    border-radius: 9999px !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.015em !important;
+    background: var(--gm-primary, #FE540B) !important;
+    color: #FFFFFF !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  }
+
+  .gm-mobile-hero-actions .gm-budgets-mobile-cta span,
+  .gm-mobile-hero-actions .gm-budgets-mobile-cta svg,
+  .gm-mobile-hero-actions .gm-primary-solid-btn span,
+  .gm-mobile-hero-actions .gm-primary-solid-btn svg {
+    color: #FFFFFF !important;
+    stroke: #FFFFFF !important;
+  }
+
+  /* 27.6 Tipografia e proporções nítidas dos cards KPI (.forge-spec) no smartphone */
+  .forge-spec__bar {
+    padding: 10px 14px !important;
+    gap: 8px !important;
+  }
+
+  .forge-spec__title {
+    font-size: 12.5px !important;
+    letter-spacing: -0.01em !important;
+  }
+
+  .forge-spec__status {
+    font-size: 11px !important;
+  }
+
+  .forge-spec__body {
+    padding: 13px 14px !important;
+  }
+
+  .forge-spec__eyebrow {
+    font-size: 11.5px !important;
+    margin-bottom: 4px !important;
+  }
+
+  .forge-spec__figure {
+    font-size: clamp(1.38rem, 6vw, 1.68rem) !important;
+    line-height: 1.1 !important;
+    margin-bottom: 10px !important;
+  }
+
+  .forge-spec__tag {
+    font-size: 11px !important;
+    height: 22px !important;
+    padding: 0 8px !important;
+  }
+
+  /* 27.7 Cabeçalho mobile e ícones táteis proporcionais */
+  header.gm-mobile-header:not(.gm-mobile-header--capsule) .gm-mobile-header-btn {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+  }
+
+  header.gm-mobile-header:not(.gm-mobile-header--capsule) .gm-mobile-header-btn svg {
+    width: 19px !important;
+    height: 19px !important;
+  }
+
+  /* 27.8 Modais & Diálogos no mobile — centralização segura acima da barra inferior e abaixo do entalhe */
+  .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.pointer-events-none):not(.justify-between):not(.ss-ov):not([data-bio-public-preview]):has([role="dialog"], .gm-modal, .gm-nb-picker-shell, .gm-nb-editor-modal) {
+    padding-top: max(12px, env(safe-area-inset-top, 12px)) !important;
+    padding-bottom: max(14px, env(safe-area-inset-bottom, 14px)) !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  [role="dialog"]:not(.gm-pin-lock-screen):not(.gm-website-fullscreen):not(.ss-sheet),
+  .gm-modal:not(.gm-pin-lock-screen) {
+    max-width: calc(100vw - 24px) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px) !important;
+    border-radius: 22px !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  [role="dialog"]:not(.gm-pin-lock-screen) h2,
+  [role="dialog"]:not(.gm-pin-lock-screen) h3,
+  .gm-modal h2,
+  .gm-modal h3 {
+    font-size: clamp(1rem, 4.4vw, 1.15rem);
+    line-height: 1.22;
+  }
+
+  /* 27.9 Barra inferior flutuante com ícones e rótulos ultra equilibrados */
+  nav.gm-bottom-nav.gm-bottom-nav--floating.gm-bar-ios .gm-bottom-nav-item svg:not(.gm-bottom-nav-lock),
+  nav.gm-bottom-nav.gm-bottom-nav--floating.gm-bar-ios .gm-bottom-nav-item svg.lucide:not(.gm-bottom-nav-lock) {
+    width: 19px !important;
+    height: 19px !important;
+  }
+
+  nav.gm-bottom-nav.gm-bottom-nav--floating.gm-bar-ios .gm-bottom-nav-item .gm-bottom-nav-label {
+    font-size: 10.5px !important;
+    letter-spacing: -0.01em !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .gm-container,
+  .gm-container:has(.gm-page-hero, .gm-enf-hero) {
+    padding-left: max(11px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(11px, env(safe-area-inset-right, 0px)) !important;
+  }
+
+  .gm-page-hero,
+  .gm-enf-hero {
+    padding: 13px 13px !important;
+  }
+
+  .gm-page-hero .gm-hero-icon-box,
+  .gm-enf-hero .gm-hero-icon-box {
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 13px !important;
+  }
+
+  .gm-page-hero .gm-hero-icon-box svg,
+  .gm-enf-hero .gm-hero-icon-box svg {
+    width: 20px !important;
+    height: 20px !important;
+  }
+}
+
+/* 27.10 Barra Superior Mobile (Modo Claro): ícones [ modo, notificações, sair ] em cinza escuro (#334155) */
+html.light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn,
+html[data-theme="light"] header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn,
+html.gm-light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn,
+html.light header.gm-mobile-header button.gm-mobile-header-btn,
+html[data-theme="light"] header.gm-mobile-header button.gm-mobile-header-btn,
+html.gm-light header.gm-mobile-header button.gm-mobile-header-btn {
+  color: #334155 !important;
+}
+
+html.light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:hover,
+html[data-theme="light"] header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:hover,
+html.gm-light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:hover,
+html.light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:active,
+html[data-theme="light"] header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:active,
+html.gm-light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:active {
+  color: #0F172A !important;
+}
+
+html.light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn svg:not(.whatsapp-icon):not([data-icon="whatsapp"]),
+html[data-theme="light"] header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn svg:not(.whatsapp-icon):not([data-icon="whatsapp"]),
+html.gm-light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn svg:not(.whatsapp-icon):not([data-icon="whatsapp"]),
+html.light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn svg.lucide,
+html[data-theme="light"] header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn svg.lucide,
+html.gm-light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn svg.lucide {
+  color: #334155 !important;
+  stroke: #334155 !important;
+}
+
+html.light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:hover svg,
+html[data-theme="light"] header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:hover svg,
+html.gm-light header.gm-mobile-header.liquid-glass button.gm-mobile-header-btn:hover svg {
+  color: #0F172A !important;
+  stroke: #0F172A !important;
+}
+
+
+
 
 
 

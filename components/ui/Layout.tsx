@@ -111,7 +111,7 @@ function resolveNotificationVisual(noti: {
 import { useOfficialBranding } from "../../store/OfficialBrandingContext";
 import { DEFAULT_OFFICIAL_APP_LOGO, isRenderableLogoUrl } from "../../lib/officialBranding";
 import { initRealLiquidGlassEngine, createSymbiosisController, SymbiosisController } from "../../lib/liquidGlassEngine";
-import { fetchSettingsSupabase, applySettingsToDOM, readSettingsLocal, DEFAULT_SETTINGS, invalidateSettingsMemoryCache } from "../../lib/settings";
+import { fetchSettingsSupabase, applySettingsToDOM, applyBackgroundToDOM, readSettingsLocal, DEFAULT_SETTINGS, invalidateSettingsMemoryCache } from "../../lib/settings";
 import { initSyncHub, getSavedNotifications } from "../../lib/syncHub";
 import { preloadRoute } from "../../lib/routePreloader";
 import AlarmToast from "./AlarmToast";
@@ -537,6 +537,9 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       document.body.style.backgroundColor = effectiveBg;
     }
 
+    const latestBgSettings = settingsCacheRef.current || readSettingsLocal(tenantId) || DEFAULT_SETTINGS;
+    applyBackgroundToDOM(latestBgSettings, mode, tenantId);
+
     if (freezeTransitions) {
       themeSwitchRafRef.current = requestAnimationFrame(() => {
         themeSwitchRafRef.current = requestAnimationFrame(() => {
@@ -556,8 +559,8 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     if (isInitial) {
       const savedBtnStyle = localStorage.getItem("gm_button_style_fallback") || "vazado";
       document.documentElement.setAttribute("data-button-style", savedBtnStyle);
-      const currentSettings = settingsCacheRef.current || readSettingsLocal() || DEFAULT_SETTINGS;
-      applySettingsToDOM(currentSettings, false);
+      const currentSettings = settingsCacheRef.current || readSettingsLocal(tenantId) || DEFAULT_SETTINGS;
+      applySettingsToDOM(currentSettings, false, tenantId);
     }
 
     const notifyId = requestAnimationFrame(() => {
@@ -582,9 +585,11 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       applyColorModeDOM(activeMode);
 
       if (e?.detail) {
-        // Aplica cores do evento de preview diretamente sem ler cache antigo
+        // Mescla com as configurações salvas para nunca perder o plano de fundo ao atualizar cores
+        const baseSettings = settingsCacheRef.current || readSettingsLocal(tenantId) || {};
         applySettingsToDOM(
           {
+            ...baseSettings,
             brand_primary: e.detail.primary,
             brand_accent: e.detail.accent,
             brand_bg: e.detail.bg,
@@ -599,7 +604,8 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
             menu_icon: e.detail.menu_icon || e.detail.icon,
             menu_button: e.detail.menu_button || e.detail.primary,
           },
-          false
+          false,
+          tenantId
         );
       }
     };
@@ -608,7 +614,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     return () => window.removeEventListener("gm_theme_updated", handleThemeUpdate);
   }, [tenantId]);
 
-  const [appSettings, setAppSettings] = useState<any>(() => readSettingsLocal());
+  const [appSettings, setAppSettings] = useState<any>(() => readSettingsLocal(tenantId));
 
   useEffect(() => {
     // Inicializa a sincronização em tempo real simultânea entre Desktop & Smartphone
@@ -619,17 +625,22 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         if (s) {
           settingsCacheRef.current = s;
           setAppSettings(s);
-          applySettingsToDOM(s);
+          applySettingsToDOM(s, true, tenantId);
         }
       })
       .catch(() => {});
 
     const handleSettingsUpdate = (e: any) => {
       if (e?.detail && typeof e.detail === "object") {
-        setAppSettings((prev: any) => ({ ...(prev || {}), ...e.detail }));
+        const merged = { ...(settingsCacheRef.current || readSettingsLocal(tenantId) || {}), ...e.detail };
+        settingsCacheRef.current = merged;
+        setAppSettings(merged);
       } else if (tenantId) {
         fetchSettingsSupabase(tenantId).then((s) => {
-          if (s) setAppSettings(s);
+          if (s) {
+            settingsCacheRef.current = s;
+            setAppSettings(s);
+          }
         }).catch(() => {});
       }
     };
@@ -1167,6 +1178,8 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     }
   };
 
+  const mobileHeaderIconColor = colorMode === "light" ? "#334155" : "#FFFFFF";
+
   const renderSyncButton = (isMobileHeader = false) => (
     <button
       type="button"
@@ -1175,7 +1188,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       aria-label="Sincronização do App"
       className={`rounded-[6px] flex items-center justify-center active:scale-90 transition-[opacity,transform] duration-100 relative cursor-pointer shrink-0 grow-0 self-center group p-0 overflow-hidden shadow-none ${
         isMobileHeader
-          ? "gm-mobile-header-btn w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 !text-white hover:opacity-80"
+          ? "gm-mobile-header-btn w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 hover:opacity-80"
           : "w-10 h-10 min-w-[40px] min-h-[40px] hover:!text-white bg-[#131315] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46]"
       }`}
       style={{
@@ -1185,7 +1198,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         minHeight: isMobileHeader ? '36px' : '40px',
         borderRadius: '6px',
         color: isMobileHeader
-          ? "#FFFFFF"
+          ? mobileHeaderIconColor
           : "var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B)))",
       }}
     >
@@ -1204,7 +1217,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       aria-label="Atualizações e Informações"
       className={`rounded-[6px] flex items-center justify-center active:scale-90 transition-[opacity,transform] duration-100 relative cursor-pointer shrink-0 grow-0 self-center group p-0 overflow-hidden shadow-none ${
         isMobileHeader
-          ? "gm-mobile-header-btn w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 !text-white hover:opacity-80"
+          ? "gm-mobile-header-btn gm-mobile-header-btn--notif w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 hover:opacity-80"
           : "w-10 h-10 min-w-[40px] min-h-[40px] hover:!text-white bg-[#131315] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46]"
       }`}
       style={{
@@ -1214,7 +1227,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         minHeight: isMobileHeader ? '36px' : '40px',
         borderRadius: '6px',
         color: isMobileHeader
-          ? "#FFFFFF"
+          ? mobileHeaderIconColor
           : "var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B)))",
       }}
     >
@@ -1247,7 +1260,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         minHeight: isMobileHeader ? '36px' : '40px',
         borderRadius: '6px',
         color: isMobileHeader
-          ? "#F43F5E"
+          ? mobileHeaderIconColor
           : "var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B)))",
       }}
     >
@@ -1263,7 +1276,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       aria-label={uiSoundsActive ? "Sons do App Ativados" : "Sons do App Desativados"}
       className={`rounded-[6px] flex items-center justify-center active:scale-90 transition-[opacity,transform] duration-100 relative cursor-pointer shrink-0 grow-0 self-center group p-0 overflow-hidden shadow-none ${
         isMobileHeader
-          ? "gm-mobile-header-btn w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 !text-white hover:opacity-80"
+          ? "gm-mobile-header-btn w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0 hover:opacity-80"
           : "w-10 h-10 min-w-[40px] min-h-[40px] hover:!text-white bg-[#131315] hover:bg-[#1B1B1E] border border-[#26262A] hover:border-[#3F3F46]"
       }`}
       style={{
@@ -1273,7 +1286,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         minHeight: isMobileHeader ? '36px' : '40px',
         borderRadius: '6px',
         color: isMobileHeader
-          ? "#FFFFFF"
+          ? mobileHeaderIconColor
           : uiSoundsActive
             ? "var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #F65A1A)))"
             : "#8B8B92",
@@ -1301,11 +1314,12 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           ? "gm-mobile-header-btn gm-mobile-header-btn--theme w-9 h-9 min-w-[36px] min-h-[36px] bg-transparent hover:bg-transparent border-0"
           : "w-10 h-10 min-w-[40px] min-h-[40px]"
       }`}
+      style={isMobileHeader ? { color: mobileHeaderIconColor } : undefined}
     >
       {colorMode === "dark" ? (
-        <Sun size={isMobileHeader ? 19 : 17} className="text-amber-400 shrink-0" />
+        <Sun size={isMobileHeader ? 19 : 17} className="text-current shrink-0" />
       ) : (
-        <Moon size={isMobileHeader ? 18 : 17} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+        <Moon size={isMobileHeader ? 18 : 17} className="text-current shrink-0" />
       )}
     </button>
   );

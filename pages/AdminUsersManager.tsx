@@ -463,14 +463,14 @@ export default function AdminUsersManager() {
         className="gm-enf-hero gm-page-hero relative overflow-hidden"
       >
         <TopBannerBackground slotId="hero_admin" />
-        <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 sm:gap-5 w-full">
-          <div className="gm-hero-brand-row flex items-center gap-3.5 sm:gap-5 w-full lg:w-auto min-w-0">
+        <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3.5 sm:gap-5 w-full">
+          <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 w-full lg:w-auto min-w-0 pr-7 sm:pr-0">
             <Link
               to="/"
-              className="gm-hero-icon-box w-[52px] h-[52px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0"
+              className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0"
               title="Voltar ao Dashboard"
             >
-              <ArrowLeft size={21} strokeWidth={2.3} />
+              <ArrowLeft size={20} strokeWidth={2.3} />
             </Link>
             <div className="flex flex-col items-start justify-center min-w-0 flex-1 text-left">
               <h1 className="flex items-center gap-2 truncate max-w-full md:whitespace-normal [text-wrap:balance]">
@@ -721,7 +721,7 @@ export default function AdminUsersManager() {
               </div>
 
               <div className="gm-adm-rows">
-                {filteredUsers.map((u) => {
+                {filteredUsers.map((u, idx) => {
                   const isMaster = u.status === "adm" || isUserAdminEmail(u.email);
                   const isPending = u.status === "solicitou_liberacao";
                   const isTrial = u.status === "teste";
@@ -742,7 +742,7 @@ export default function AdminUsersManager() {
 
                   return (
                     <div
-                      key={u.id || u.email}
+                      key={`${u.id || "usr"}-${(u.email || "").toLowerCase()}-${idx}`}
                       className={`gm-adm-grid-row gm-adm-row ${isPending ? "is-pending" : ""}`}
                     >
                       {/* Col 1: Avatar + Nome + E-mail */}
@@ -928,7 +928,7 @@ export default function AdminUsersManager() {
 
             {/* MOBILE VIEW (< lg): Cards Nativos Touch-Friendly & Organizados */}
             <div className="lg:hidden p-3 sm:p-4 space-y-3">
-              {filteredUsers.map((u) => {
+              {filteredUsers.map((u, idx) => {
                 const isMaster = u.status === "adm" || isUserAdminEmail(u.email);
                 const isPending = u.status === "solicitou_liberacao";
                 const isTrial = u.status === "teste";
@@ -949,7 +949,7 @@ export default function AdminUsersManager() {
 
                 return (
                   <div
-                    key={u.id || u.email}
+                    key={`m-${u.id || "usr"}-${(u.email || "").toLowerCase()}-${idx}`}
                     className={`gm-adm-mobile-card ${isPending ? "is-pending" : ""}`}
                   >
                     {/* Topo do Card: Avatar + Nome/Email + Status */}

@@ -17,7 +17,6 @@ import {
   Image as ImageIcon,
   HardDriveDownload,
   ChevronDown,
-  ChevronUp,
   ArrowRightLeft,
 } from "lucide-react";
 import {
@@ -28,10 +27,17 @@ import {
   getProxiedThumbnailUrl,
   detectPlatform,
   MediaMetadata,
+  MediaCarouselItem,
   MediaFormatOption,
   getPlatformBadge,
   BatchDownloadTask,
 } from "../../lib/mediaExtractor";
+import { resolveBannerVariantForViewport } from "../../lib/globalBanners";
+import { useGlobalBanners } from "../../store/GlobalBannersContext";
+import {
+  BannerEditPencilButton,
+  TopBannerBackground,
+} from "../banners/GlobalBannerOverlay";
 
 type MediaSection = "video" | "audio" | "image";
 
@@ -205,8 +211,15 @@ function formatQualityDisplay(section: MediaSection, quality: string): string {
   return found ? found.shortDesc : quality.toUpperCase();
 }
 
-export const MediaDownloader: React.FC = () => {
-  // Painel recolhível: clicar em "Motor Universal de Download" expande os botões VÍDEO, ÁUDIO e IMAGEM
+export const MediaDownloader: React.FC = React.memo(() => {
+  const { banners, isMobileViewport, canEditBanners } = useGlobalBanners();
+  const downloaderBannerVariant = resolveBannerVariantForViewport(
+    banners.slots.motor_download,
+    isMobileViewport
+  );
+  const hasCustomBanner = Boolean(downloaderBannerVariant?.url);
+
+  // Painel recolhível: clicar em "Motor de Download" expande os botões VÍDEO, ÁUDIO e IMAGEM
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [activeSection, setActiveSection] = useState<MediaSection>("video");
 
@@ -424,12 +437,24 @@ export const MediaDownloader: React.FC = () => {
     };
   };
 
+  const getCarouselImageSlides = (meta?: MediaMetadata): MediaCarouselItem[] => {
+    if (!meta?.carouselItems || meta.carouselItems.length <= 1) return [];
+    return meta.carouselItems.filter((item) => {
+      const candidate = item.imageUrl || (item.type === "image" ? item.directUrl : item.thumbnail);
+      return Boolean(candidate && /^https?:\/\//i.test(candidate));
+    });
+  };
+
   const createTaskObject = (
     sec: MediaSection,
     quality: string,
     url: string,
     indexSuffix: string,
-    previewMeta?: MediaMetadata
+    previewMeta?: MediaMetadata,
+    slideOverride?: {
+      slide: MediaCarouselItem;
+      total: number;
+    }
   ): BatchDownloadTask => {
     const ext: BatchDownloadTask["extension"] =
       sec === "image"
@@ -442,6 +467,42 @@ export const MediaDownloader: React.FC = () => {
 
     const detectedPlat = previewMeta?.platform || detectPlatform(url);
     const platBadge = getPlatformBadge(detectedPlat);
+
+    if (slideOverride) {
+      const { slide, total } = slideOverride;
+      const baseTitle = (previewMeta?.title || "Carrossel").slice(0, 48).trim();
+      const slideDirectUrl =
+        sec === "image"
+          ? slide.imageUrl || (slide.type === "image" ? slide.directUrl : slide.thumbnail)
+          : slide.directUrl;
+      return {
+        id: `${Date.now()}_${indexSuffix}_s${slide.index}_${Math.random().toString(36).substring(2, 6)}`,
+        url,
+        directUrl: slideDirectUrl,
+        carouselIndex: slide.index,
+        carouselTotal: total,
+        title: `${baseTitle} - Foto ${String(slide.index).padStart(2, "0")}`,
+        author: previewMeta?.author || platBadge.label,
+        thumbnail: slide.thumbnail || slide.imageUrl || slideDirectUrl,
+        platform: detectedPlat,
+        platformLabel: previewMeta?.platformLabel || platBadge.label,
+        formatId: `${sec}_${quality}`,
+        formatType: sec,
+        quality,
+        resolution:
+          slide.width && slide.height
+            ? `${slide.width}x${slide.height}`
+            : formatQualityDisplay(sec, quality),
+        extension: ext,
+        filesizeApprox: "-- MB",
+        percentage: 0,
+        status: "queued",
+        statusText: `Na fila · Imagem ${slide.index} de ${total}...`,
+        transferRate: "0.0 MB/s",
+        downloadedSize: "0.0 MB",
+        totalSize: "-- MB",
+      };
+    }
 
     return {
       id: `${Date.now()}_${indexSuffix}_${Math.random().toString(36).substring(2, 6)}`,
@@ -466,14 +527,116 @@ export const MediaDownloader: React.FC = () => {
     };
   };
 
-  // --- Baixar Item Único Diretamente da Prévia ---
-  const handleDownloadSingleItem = (url: string, metaOverride?: MediaMetadata) => {
-    const previewMeta = metaOverride || linkPreviews[url]?.metadata;
+  // Executa fila de tarefas com concorrência controlada (mantém velocidade sem sobrecarregar)
+  const runTasksWithConcurrency = (sec: MediaSection, tasks: BatchDownloadTask[], concurrency = 3) => {
+    if (tasks.length <= concurrency) {
+      tasks.forEach((t) => {
+        void executeTaskDownload(sec, t);
+      });
+      return;
+    }
+    let cursor = 0;
+    const spawnNext = async () => {
+      while (cursor < tasks.length) {
+        const nextTask = tasks[cursor++];
+        if (!nextTask) break;
+        await executeTaskDownload(sec, nextTask);
+      }
+    };
+    const workers = Math.min(concurrency, tasks.length);
+    for (let w = 0; w < workers; w++) {
+      void spawnNext();
+    }
+  };
+
+  // --- Baixar Uma Imagem Específica de um Carrossel ---
+  const handleDownloadCarouselSlide = (
+    pageUrl: string,
+    meta: MediaMetadata,
+    slide: MediaCarouselItem,
+    totalSlides: number
+  ) => {
+    const imgQuality = qualityBySection.image || "8k";
+    const slideTask = createTaskObject("image", imgQuality, pageUrl, `slide${slide.index}`, meta, {
+      slide,
+      total: totalSlides,
+    });
+
+    setQueuesBySection((prev) => ({
+      ...prev,
+      image: [slideTask, ...prev.image],
+    }));
+
+    if (activeSection !== "image") {
+      setActiveSection("image");
+    }
+    setToastMessage(`Baixando imagem ${slide.index} de ${totalSlides} separadamente!`);
+    void executeTaskDownload("image", slideTask);
+  };
+
+  // --- Baixar Todas as Imagens de um Carrossel Separadamente ---
+  const handleDownloadAllCarouselImages = (pageUrl: string, meta: MediaMetadata) => {
+    const slides = getCarouselImageSlides(meta);
+    if (slides.length <= 1) {
+      void handleDownloadSingleItem(pageUrl, meta);
+      return;
+    }
+
+    const imgQuality = qualityBySection.image || "8k";
+    const slideTasks = slides.map((slide) =>
+      createTaskObject("image", imgQuality, pageUrl, `car${slide.index}`, meta, {
+        slide,
+        total: slides.length,
+      })
+    );
+
+    setQueuesBySection((prev) => ({
+      ...prev,
+      image: [...slideTasks, ...prev.image],
+    }));
+
+    if (activeSection !== "image") {
+      setActiveSection("image");
+    }
+    setToastMessage(
+      `${slideTasks.length} imagens do carrossel iniciadas para download separado!`
+    );
+    runTasksWithConcurrency("image", slideTasks, 3);
+  };
+
+  // --- Baixar Item Único (ou Carrossel Completo) Diretamente da Prévia ---
+  const handleDownloadSingleItem = async (url: string, metaOverride?: MediaMetadata) => {
+    let previewMeta = metaOverride || linkPreviews[url]?.metadata;
+    const plat = detectPlatform(url);
+
+    // Se usuário clicou antes da prévia terminar em link potencial de carrossel (Instagram/TikTok/X), resolve antes para separar todas as imagens
+    if (
+      !previewMeta &&
+      (activeSection === "image" || plat === "instagram") &&
+      (plat === "instagram" || plat === "tiktok" || plat === "twitter")
+    ) {
+      try {
+        setToastMessage("Analisando link para identificar todas as imagens...");
+        const resolved = await fetchMediaMetadata(url);
+        previewMeta = resolved;
+        setLinkPreviews((prev) => ({
+          ...prev,
+          [url]: { loading: false, metadata: resolved },
+        }));
+      } catch {}
+    }
+
     const { targetSection, targetQuality } = resolveTaskSectionAndQuality(
       activeSection,
       url,
       previewMeta
     );
+
+    const carouselSlides = targetSection === "image" ? getCarouselImageSlides(previewMeta) : [];
+    if (previewMeta && carouselSlides.length > 1) {
+      handleDownloadAllCarouselImages(url, previewMeta);
+      return;
+    }
 
     const singleTask = createTaskObject(targetSection, targetQuality, url, "single", previewMeta);
 
@@ -493,7 +656,7 @@ export const MediaDownloader: React.FC = () => {
       );
     }
 
-    executeTaskDownload(targetSection, singleTask);
+    void executeTaskDownload(targetSection, singleTask);
   };
 
   // --- Iniciar Processamento em Massa da Seção Atual ---
@@ -510,15 +673,57 @@ export const MediaDownloader: React.FC = () => {
       image: [],
     };
 
+    // Resolve rapidamente metadados pendentes de links potenciais de carrossel na aba Imagem
+    const resolvedMetaByUrl: Record<string, MediaMetadata | undefined> = {};
+    await Promise.all(
+      validLinks.map(async (url) => {
+        const existing = linkPreviews[url]?.metadata;
+        if (existing) {
+          resolvedMetaByUrl[url] = existing;
+          return;
+        }
+        const plat = detectPlatform(url);
+        if (
+          (activeSection === "image" || plat === "instagram") &&
+          (plat === "instagram" || plat === "tiktok" || plat === "twitter")
+        ) {
+          try {
+            const resolved = await fetchMediaMetadata(url);
+            resolvedMetaByUrl[url] = resolved;
+            setLinkPreviews((prev) => ({
+              ...prev,
+              [url]: { loading: false, metadata: resolved },
+            }));
+          } catch {}
+        }
+      })
+    );
+
     validLinks.forEach((url, i) => {
-      const previewMeta = linkPreviews[url]?.metadata;
+      const previewMeta = resolvedMetaByUrl[url] || linkPreviews[url]?.metadata;
       const { targetSection, targetQuality } = resolveTaskSectionAndQuality(
         activeSection,
         url,
         previewMeta
       );
-      const task = createTaskObject(targetSection, targetQuality, url, String(i), previewMeta);
-      bucketTasks[targetSection].push(task);
+      const carouselSlides = targetSection === "image" ? getCarouselImageSlides(previewMeta) : [];
+
+      if (previewMeta && carouselSlides.length > 1) {
+        carouselSlides.forEach((slide) => {
+          const slideTask = createTaskObject(
+            "image",
+            qualityBySection.image || targetQuality,
+            url,
+            `${i}_c${slide.index}`,
+            previewMeta,
+            { slide, total: carouselSlides.length }
+          );
+          bucketTasks.image.push(slideTask);
+        });
+      } else {
+        const task = createTaskObject(targetSection, targetQuality, url, String(i), previewMeta);
+        bucketTasks[targetSection].push(task);
+      }
     });
 
     setQueuesBySection((prev) => ({
@@ -532,11 +737,15 @@ export const MediaDownloader: React.FC = () => {
 
     const totalAdded =
       bucketTasks.video.length + bucketTasks.audio.length + bucketTasks.image.length;
-    setToastMessage(`${totalAdded} download(s) iniciado(s) e registrado(s) por seção!`);
+    setToastMessage(
+      bucketTasks.image.length > validLinks.length
+        ? `${bucketTasks.image.length} imagens separadas do carrossel iniciadas!`
+        : `${totalAdded} download(s) iniciado(s) e registrado(s) por seção!`
+    );
 
     (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-      for (const task of bucketTasks[sec]) {
-        executeTaskDownload(sec, task);
+      if (bucketTasks[sec].length > 0) {
+        runTasksWithConcurrency(sec, bucketTasks[sec], 3);
       }
     });
   };
@@ -554,7 +763,32 @@ export const MediaDownloader: React.FC = () => {
 
     try {
       const detectedPlat = detectPlatform(task.url);
-      let meta: MediaMetadata | undefined = linkPreviews[task.url]?.metadata;
+      const isExplicitSlideTask = Boolean(task.directUrl);
+      let meta: MediaMetadata | undefined = isExplicitSlideTask
+        ? {
+            url: task.url,
+            platform: (task.platform as MediaMetadata["platform"]) || detectedPlat,
+            platformLabel: task.platformLabel || getPlatformBadge(detectedPlat).label,
+            detectedMediaKind: task.formatType,
+            title: task.title,
+            author: task.author || getPlatformBadge(detectedPlat).label,
+            thumbnail: task.thumbnail || task.directUrl || "",
+            formats: [
+              {
+                id: `${task.formatType}_${task.quality}`,
+                type: task.formatType,
+                quality: task.quality,
+                resolution: task.resolution,
+                extension: task.extension,
+                label: `${task.extension.toUpperCase()} · ${task.resolution}`,
+                badge: task.resolution,
+                filesizeApprox: task.filesizeApprox,
+                directUrl: task.directUrl,
+              },
+            ],
+          }
+        : linkPreviews[task.url]?.metadata;
+
       if (!meta) {
         meta = {
           url: task.url,
@@ -585,7 +819,8 @@ export const MediaDownloader: React.FC = () => {
                 author: resolved.author || task.author,
                 thumbnail: resolved.thumbnail || task.thumbnail,
                 platform: resolved.platform || detectedPlat,
-                platformLabel: getPlatformBadge(resolved.platform || detectedPlat).label,
+                platformLabel:
+                  resolved.platformLabel || getPlatformBadge(resolved.platform || detectedPlat).label,
               });
             }
           })
@@ -601,40 +836,51 @@ export const MediaDownloader: React.FC = () => {
       let effectiveResolution = task.resolution;
 
       const detectedKind = getEffectiveMediaKind(meta);
-      if (detectedKind === "image" && task.formatType !== "image") {
+      if (!isExplicitSlideTask && detectedKind === "image" && task.formatType !== "image") {
         effectiveType = "image";
         effectiveQuality = qualityBySection.image || "8k";
         effectiveExtension = effectiveQuality === "png" ? "png" : "jpg";
         effectiveResolution = formatQualityDisplay("image", effectiveQuality);
-      } else if (detectedKind === "audio" && task.formatType === "video") {
+      } else if (!isExplicitSlideTask && detectedKind === "audio" && task.formatType === "video") {
         effectiveType = "audio";
         effectiveQuality = qualityBySection.audio || "320k";
         effectiveExtension = "mp3";
         effectiveResolution = formatQualityDisplay("audio", effectiveQuality);
       }
 
-      const matchingFormat =
-        meta.formats.find(
-          (f) =>
-            f.type === effectiveType &&
-            (f.quality.toLowerCase() === effectiveQuality.toLowerCase() ||
-              f.quality.toLowerCase().includes(effectiveQuality.toLowerCase()) ||
-              f.id.includes(effectiveQuality.toLowerCase()))
-        ) ||
-        meta.formats.find((f) => f.type === effectiveType) || {
-          id: `${effectiveType}_${effectiveQuality}`,
-          type: effectiveType,
-          quality: effectiveQuality,
-          resolution: effectiveResolution,
-          extension: effectiveExtension,
-          label: `${effectiveExtension.toUpperCase()} · ${effectiveResolution}`,
-          badge: effectiveResolution,
-          filesizeApprox: task.filesizeApprox,
-          directUrl: task.url,
-        };
+      const matchingFormat = isExplicitSlideTask
+        ? {
+            id: `${effectiveType}_${effectiveQuality}`,
+            type: effectiveType,
+            quality: effectiveQuality,
+            resolution: effectiveResolution,
+            extension: effectiveExtension,
+            label: `${effectiveExtension.toUpperCase()} · ${effectiveResolution}`,
+            badge: effectiveResolution,
+            filesizeApprox: task.filesizeApprox,
+            directUrl: task.directUrl!,
+          }
+        : meta.formats.find(
+            (f) =>
+              f.type === effectiveType &&
+              (f.quality.toLowerCase() === effectiveQuality.toLowerCase() ||
+                f.quality.toLowerCase().includes(effectiveQuality.toLowerCase()) ||
+                f.id.includes(effectiveQuality.toLowerCase()))
+          ) ||
+          meta.formats.find((f) => f.type === effectiveType) || {
+            id: `${effectiveType}_${effectiveQuality}`,
+            type: effectiveType,
+            quality: effectiveQuality,
+            resolution: effectiveResolution,
+            extension: effectiveExtension,
+            label: `${effectiveExtension.toUpperCase()} · ${effectiveResolution}`,
+            badge: effectiveResolution,
+            filesizeApprox: task.filesizeApprox,
+            directUrl: task.url,
+          };
 
-      const finalTitle = meta.title || task.title || "Mídia Original";
-      const finalThumb = meta.thumbnail || task.thumbnail || "";
+      const finalTitle = isExplicitSlideTask ? task.title : meta.title || task.title || "Mídia Original";
+      const finalThumb = isExplicitSlideTask ? task.thumbnail : meta.thumbnail || task.thumbnail || "";
       const platformBadge = getPlatformBadge(meta.platform);
 
       updateTask(sec, task.id, {
@@ -642,7 +888,7 @@ export const MediaDownloader: React.FC = () => {
         author: meta.author,
         thumbnail: finalThumb,
         platform: meta.platform,
-        platformLabel: platformBadge.label,
+        platformLabel: meta.platformLabel || platformBadge.label,
         formatType: effectiveType,
         quality: effectiveQuality,
         extension: effectiveExtension,
@@ -806,6 +1052,13 @@ export const MediaDownloader: React.FC = () => {
 
   // Totais por seção e da seção ativa
   const validLinks = currentUrlList.map((u) => u.trim()).filter((u) => u.startsWith("http"));
+  const totalExpandedImageCount =
+    activeSection === "image"
+      ? validLinks.reduce((acc, u) => {
+          const slides = getCarouselImageSlides(linkPreviews[u]?.metadata);
+          return acc + (slides.length > 1 ? slides.length : 1);
+        }, 0)
+      : validLinks.length;
   const totalCount = currentQueue.length;
   const completedCount = currentQueue.filter((t) => t.status === "completed").length;
   const downloadingCount = currentQueue.filter(
@@ -855,65 +1108,129 @@ export const MediaDownloader: React.FC = () => {
     queuesBySection.image.length;
 
   return (
-    <section className="gm-dl-surface gm-dl-featured relative overflow-hidden w-full rounded-[22px] sm:rounded-[24px] transition-all">
-      {/* 1. CABEÇALHO DESTAQUE PREMIUM LARANJA VIBRANTE */}
-      <button
-        type="button"
-        onClick={() => setIsExpanded((v) => !v)}
-        aria-expanded={isExpanded}
-        data-align="between"
-        className="gm-dl-hero-trigger relative w-full text-left px-4 sm:px-5 py-4 sm:py-[18px] flex items-center justify-between gap-3 active:scale-[0.992] transition-transform duration-150 cursor-pointer overflow-hidden"
+    <section
+      className={`gm-dl-surface gm-dl-featured relative overflow-hidden w-full rounded-[22px] sm:rounded-[26px] transition-all duration-200 ${
+        hasCustomBanner ? "has-custom-banner" : ""
+      }`}
+    >
+      {/* 1. CABEÇALHO PREMIUM COM SUPORTE A BANNER PERSONALIZADO (DESKTOP & MOBILE) */}
+      <div
+        className={`gm-dl-hero-wrap relative overflow-hidden ${
+          hasCustomBanner ? "has-custom-banner" : ""
+        } ${isExpanded ? "gm-dl-hero-wrap--expanded" : ""}`}
       >
-        {/* Brilho sutil de profundidade premium no canto superior direito */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-white/18 blur-2xl"
+        {/* Camada de Banner Personalizado (pintura 0ms sem flash ao alternar telas) */}
+        <TopBannerBackground
+          slotId="motor_download"
+          group="downloader"
+          showEditButton={false}
+          scrimBackground="linear-gradient(96deg, rgba(8,10,16,0.78) 0%, rgba(8,10,16,0.48) 54%, rgba(8,10,16,0.34) 100%)"
         />
 
-        <div className="relative z-10 flex items-center gap-3.5 min-w-0">
-          <div className="gm-dl-hero-icon w-11 h-11 sm:w-12 sm:h-12 rounded-[14px] sm:rounded-[15px] bg-white flex items-center justify-center shrink-0">
-            <HardDriveDownload size={20} strokeWidth={2.2} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="gm-dl-hero-title text-[15.5px] sm:text-[16.5px] font-extrabold text-white tracking-[-0.02em] truncate leading-tight">
-                Motor de Download
-              </span>
-              {allActiveDownloads > 0 ? (
-                <span className="gm-dl-hero-pill inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold text-white whitespace-nowrap shrink-0 tabular-nums">
-                  <Loader2 size={10} className="animate-spin shrink-0" />
-                  <span>{allActiveDownloads} ativo{allActiveDownloads > 1 ? "s" : ""}</span>
-                </span>
-              ) : totalQueueCount > 0 ? (
-                <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold text-white whitespace-nowrap shrink-0 tabular-nums">
-                  {totalQueueCount} na fila
-                </span>
-              ) : (
-                <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold text-white whitespace-nowrap shrink-0">
-                  4K · MP3
-                </span>
-              )}
-            </div>
-            <div className="gm-dl-hero-sub text-[12px] sm:text-[12.5px] font-medium text-white/90 mt-1 flex items-center gap-1.5 truncate">
-              <span>Vídeo</span>
-              <span aria-hidden="true" className="opacity-55">·</span>
-              <span>Áudio</span>
-              <span aria-hidden="true" className="opacity-55">·</span>
-              <span>Imagem</span>
-            </div>
-          </div>
-        </div>
+        {/* Botão Principal de Expandir / Recolher */}
+        <button
+          type="button"
+          onClick={() => setIsExpanded((v) => !v)}
+          aria-expanded={isExpanded}
+          data-align="between"
+          className={`gm-dl-hero-trigger relative z-10 w-full min-h-[98px] sm:min-h-[114px] text-left px-4 sm:px-6 py-5 sm:py-6 flex items-center justify-between gap-3.5 active:scale-[0.995] transition-all duration-200 cursor-pointer overflow-hidden ${
+            hasCustomBanner ? "has-custom-banner" : ""
+          } ${canEditBanners ? "pr-11 sm:pr-12" : ""}`}
+        >
+          {/* Iluminação arquitetural sutil quando usa o visual padrão (sem banner) */}
+          {!hasCustomBanner && (
+            <>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-14 -right-12 w-56 h-56 rounded-full bg-white/20 blur-3xl"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-16 left-1/3 w-64 h-36 rounded-full bg-black/20 blur-2xl"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent"
+              />
+            </>
+          )}
 
-        <div className="gm-dl-hero-chevron relative z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200">
-          {isExpanded ? <ChevronUp size={17} strokeWidth={2.5} /> : <ChevronDown size={17} strokeWidth={2.5} />}
-        </div>
-      </button>
+          <div className="relative z-10 flex items-center gap-3.5 sm:gap-4 min-w-0">
+            <div className="gm-dl-hero-icon w-12 h-12 sm:w-14 sm:h-14 rounded-[15px] sm:rounded-[18px] bg-white flex items-center justify-center shrink-0">
+              <HardDriveDownload size={22} strokeWidth={2.2} className="sm:w-6 sm:h-6" />
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                <span className="gm-dl-hero-title text-[16.5px] sm:text-[19px] font-extrabold tracking-[-0.025em] truncate leading-tight">
+                  Motor de Download
+                </span>
+                {allActiveDownloads > 0 ? (
+                  <span className="gm-dl-hero-pill inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
+                    <Loader2 size={10.5} className="animate-spin shrink-0" />
+                    <span>
+                      {allActiveDownloads} ativo{allActiveDownloads > 1 ? "s" : ""}
+                    </span>
+                  </span>
+                ) : totalQueueCount > 0 ? (
+                  <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
+                    {totalQueueCount} na fila
+                  </span>
+                ) : (
+                  <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0">
+                    4K · MP3
+                  </span>
+                )}
+              </div>
+
+              <div className="gm-dl-hero-sub text-[12px] sm:text-[13px] font-semibold mt-1.5 flex items-center gap-2 truncate">
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Vídeo</span>
+                  <span aria-hidden="true" className="w-1 h-1 rounded-full bg-white/55 inline-block" />
+                  <span>Áudio</span>
+                  <span aria-hidden="true" className="w-1 h-1 rounded-full bg-white/55 inline-block" />
+                  <span>Imagem</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:inline-block w-1 h-1 rounded-full bg-white/40"
+                />
+                <span className="hidden sm:inline text-white/80 font-medium truncate">
+                  Alta velocidade · Carrossel &amp; HD
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="relative z-10 flex items-center gap-2 shrink-0">
+            <span className="gm-dl-hero-chevron h-10 sm:h-11 w-10 sm:w-auto sm:px-4 rounded-full inline-flex items-center justify-center gap-1.5 shrink-0 transition-all duration-200">
+              <span className="gm-dl-hero-chevron-label hidden sm:inline text-[12.5px] font-bold tracking-[-0.01em] whitespace-nowrap">
+                {isExpanded ? "Recolher" : "Abrir"}
+              </span>
+              <ChevronDown
+                size={17}
+                strokeWidth={2.5}
+                className={`transition-transform duration-200 ${
+                  isExpanded ? "rotate-180" : "rotate-0"
+                }`}
+              />
+            </span>
+          </div>
+        </button>
+
+        {/* Botão sutil de edição do banner (visível apenas para ADM, fora do botão principal) */}
+        <BannerEditPencilButton
+          slotId="motor_download"
+          group="downloader"
+          className="!bottom-2 !right-2.5"
+        />
+      </div>
 
       {/* 2. CORPO PREMIUM EXPANDIDO */}
       {isExpanded && (
-        <div className="gm-dl-body px-4 sm:px-5 pb-4 sm:pb-5 pt-4 space-y-4 animate-fadeIn">
+        <div className="gm-dl-body px-4 sm:px-6 pb-5 sm:pb-6 pt-5 space-y-4 animate-fadeIn">
           {/* Segmentado Vídeo · Áudio · Imagem */}
-          <div className="gm-dl-seg grid grid-cols-3 gap-1 p-1 rounded-[15px] bg-white/[0.04] border border-white/[0.08]">
+          <div className="gm-dl-seg grid grid-cols-3 gap-1.5 p-1.5 rounded-[16px] bg-white/[0.04] border border-white/[0.08]">
             {(["video", "audio", "image"] as MediaSection[]).map((sec) => {
               const isSelected = activeSection === sec;
               const count = queuesBySection[sec].length;
@@ -923,16 +1240,16 @@ export const MediaDownloader: React.FC = () => {
                   type="button"
                   onClick={() => setActiveSection(sec)}
                   aria-pressed={isSelected}
-                  className={`h-10 px-2.5 rounded-[11px] text-[13px] font-bold flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                  className={`gm-dl-seg-btn h-10 sm:h-11 px-2.5 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer whitespace-nowrap ${
                     isSelected
-                      ? "gm-dl-seg-active bg-[var(--gm-primary,#FE540B)] text-white"
-                      : "gm-dl-muted text-[#94A3B8] hover:text-white"
+                      ? "gm-dl-seg-active bg-[var(--gm-primary,#FE540B)]"
+                      : "gm-dl-seg-idle text-[#94A3B8] hover:text-white"
                   }`}
                 >
                   {renderSectionIcon(sec, 15)}
                   <span>{sectionMeta[sec].label}</span>
                   {count > 0 && (
-                    <span className="text-[11px] opacity-85 tabular-nums">{count}</span>
+                    <span className="gm-dl-seg-count text-[11px] opacity-90 tabular-nums">{count}</span>
                   )}
                 </button>
               );
@@ -1016,99 +1333,239 @@ export const MediaDownloader: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Prévia compacta inline (somente quando há link válido) */}
-                  {hasHttp && (
-                    <div className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-[14px] bg-white/[0.03] border border-white/[0.07] animate-fadeIn">
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="relative w-14 h-10 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
-                          {preview?.loading ? (
-                            <Loader2 size={15} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
-                          ) : preview?.metadata?.thumbnail && !brokenThumbs[`prev_${cleanUrl}`] ? (
-                            <img
-                              src={getProxiedThumbnailUrl(preview.metadata.thumbnail)}
-                              alt={preview.metadata.title || "Prévia"}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                              onError={() =>
-                                setBrokenThumbs((prev) => ({ ...prev, [`prev_${cleanUrl}`]: true }))
-                              }
-                            />
-                          ) : (
-                            <span className="text-[#64748B]">
-                              {effectiveKind === "image" || activeSection === "image" ? (
-                                <ImageIcon size={15} />
-                              ) : activeSection === "audio" ? (
-                                <Music size={15} />
+                  {/* Prévia compacta inline + Galeria de Carrossel (quando houver múltiplas imagens) */}
+                  {hasHttp && (() => {
+                    const carouselSlides = getCarouselImageSlides(preview?.metadata);
+                    const showCarouselGallery =
+                      Boolean(preview?.metadata) &&
+                      carouselSlides.length > 1 &&
+                      (activeSection === "image" || effectiveKind === "image");
+
+                    return (
+                      <div className="gm-dl-preview-card rounded-[14px] bg-white/[0.03] border border-white/[0.07] animate-fadeIn overflow-hidden">
+                        <div className="flex items-center justify-between gap-3 py-2.5 px-3">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="gm-dl-thumb-box relative w-14 h-10 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
+                              {preview?.loading ? (
+                                <Loader2 size={15} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
+                              ) : preview?.metadata?.thumbnail && !brokenThumbs[`prev_${cleanUrl}`] ? (
+                                <img
+                                  src={getProxiedThumbnailUrl(preview.metadata.thumbnail)}
+                                  alt={preview.metadata.title || "Prévia"}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                  onError={() =>
+                                    setBrokenThumbs((prev) => ({ ...prev, [`prev_${cleanUrl}`]: true }))
+                                  }
+                                />
                               ) : (
-                                <Film size={15} />
+                                <span className="text-[#64748B]">
+                                  {effectiveKind === "image" || activeSection === "image" ? (
+                                    <ImageIcon size={15} />
+                                  ) : activeSection === "audio" ? (
+                                    <Music size={15} />
+                                  ) : (
+                                    <Film size={15} />
+                                  )}
+                                </span>
                               )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate">
+                                {preview?.loading
+                                  ? "Identificando mídia..."
+                                  : preview?.metadata?.title ||
+                                    (preview?.error
+                                      ? "Prévia indisponível · Clique em Baixar para extração direta"
+                                      : "Link pronto para download")}
+                              </div>
+                              <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5">
+                                <span className="text-[var(--gm-primary,#FE540B)] font-medium whitespace-nowrap">
+                                  {preview?.metadata
+                                    ? preview.metadata.platformLabel ||
+                                      getPlatformBadge(preview.metadata.platform).label
+                                    : getPlatformBadge(detectPlatform(cleanUrl)).label}
+                                </span>
+                                {showCarouselGallery ? (
+                                  <>
+                                    <span aria-hidden="true" className="opacity-40">·</span>
+                                    <span className="whitespace-nowrap font-medium">
+                                      {carouselSlides.length} imagens separadas
+                                    </span>
+                                  </>
+                                ) : detectedKind ? (
+                                  <>
+                                    <span aria-hidden="true" className="opacity-40">·</span>
+                                    <span className="whitespace-nowrap">{detectedKind}</span>
+                                  </>
+                                ) : null}
+                                {preview?.metadata?.author && (
+                                  <>
+                                    <span aria-hidden="true" className="opacity-40 hidden sm:inline">·</span>
+                                    <span className="truncate hidden sm:inline">{preview.metadata.author}</span>
+                                  </>
+                                )}
+                                {preview?.metadata?.duration && (
+                                  <>
+                                    <span aria-hidden="true" className="opacity-40">·</span>
+                                    <span className="tabular-nums">{preview.metadata.duration}</span>
+                                  </>
+                                )}
+                              </div>
+
+                              {(isImageOnlyInNonImageSection || isVideoInImageSection) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleMoveLinkToSection(
+                                      cleanUrl,
+                                      isImageOnlyInNonImageSection ? "image" : "video",
+                                      idx
+                                    )
+                                  }
+                                  className="mt-1 text-[11.5px] font-medium text-[var(--gm-primary,#FE540B)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <ArrowRightLeft size={11} />
+                                  <span>
+                                    {isImageOnlyInNonImageSection
+                                      ? "Mover para Imagem"
+                                      : "Mover para Vídeo"}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              showCarouselGallery && preview?.metadata
+                                ? handleDownloadAllCarouselImages(cleanUrl, preview.metadata)
+                                : void handleDownloadSingleItem(cleanUrl, preview?.metadata)
+                            }
+                            className="gm-dl-single-btn h-9 px-3.5 rounded-[10px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[12px] font-semibold flex items-center justify-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                          >
+                            <Download size={13.5} strokeWidth={2.4} />
+                            <span>
+                              {showCarouselGallery
+                                ? `Baixar todas (${carouselSlides.length})`
+                                : "Baixar"}
                             </span>
-                          )}
+                          </button>
                         </div>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate">
-                            {preview?.loading
-                              ? "Identificando mídia..."
-                              : preview?.metadata?.title ||
-                                (preview?.error
-                                  ? "Prévia indisponível · Clique em Baixar para extração direta"
-                                  : "Link pronto para download")}
-                          </div>
-                          <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5">
-                            <span className="text-[var(--gm-primary,#FE540B)] font-medium whitespace-nowrap">
-                              {preview?.metadata
-                                ? preview.metadata.platformLabel ||
-                                  getPlatformBadge(preview.metadata.platform).label
-                                : getPlatformBadge(detectPlatform(cleanUrl)).label}
-                            </span>
-                            {detectedKind && (
-                              <>
-                                <span aria-hidden="true" className="opacity-40">·</span>
-                                <span className="whitespace-nowrap">{detectedKind}</span>
-                              </>
-                            )}
-                            {preview?.metadata?.duration && (
-                              <>
-                                <span aria-hidden="true" className="opacity-40">·</span>
-                                <span className="tabular-nums">{preview.metadata.duration}</span>
-                              </>
-                            )}
-                          </div>
-
-                          {(isImageOnlyInNonImageSection || isVideoInImageSection) && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleMoveLinkToSection(
-                                  cleanUrl,
-                                  isImageOnlyInNonImageSection ? "image" : "video",
-                                  idx
-                                )
-                              }
-                              className="mt-1 text-[11.5px] font-medium text-[var(--gm-primary,#FE540B)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <ArrowRightLeft size={11} />
-                              <span>
-                                {isImageOnlyInNonImageSection
-                                  ? "Mover para Imagem"
-                                  : "Mover para Vídeo"}
+                        {/* Grade interativa de todas as imagens do carrossel para baixar individualmente */}
+                        {showCarouselGallery && preview?.metadata && (
+                          <div className="gm-dl-carousel-wrap px-3 pb-3 pt-2.5 border-t border-white/[0.06] space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="gm-dl-muted text-[11px] font-semibold uppercase tracking-[0.04em] text-[#94A3B8]">
+                                Imagens do carrossel · baixe cada uma separadamente
                               </span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                              <span className="gm-dl-muted text-[11px] font-semibold tabular-nums text-[#94A3B8]">
+                                {carouselSlides.length} arquivos
+                              </span>
+                            </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSingleItem(cleanUrl, preview?.metadata)}
-                        className="h-9 px-3.5 rounded-[10px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-                      >
-                        <Download size={13.5} strokeWidth={2.4} />
-                        <span>Baixar</span>
-                      </button>
-                    </div>
-                  )}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                              {carouselSlides.map((slide) => {
+                                const slideUrl =
+                                  slide.imageUrl ||
+                                  (slide.type === "image" ? slide.directUrl : slide.thumbnail);
+                                const thumbKey = `car_${cleanUrl}_${slide.index}`;
+                                const matchingQueueTask = queuesBySection.image.find(
+                                  (t) => t.directUrl === slideUrl
+                                );
+                                const isSlideRunning =
+                                  matchingQueueTask?.status === "downloading" ||
+                                  matchingQueueTask?.status === "extracting";
+                                const isSlideDone = matchingQueueTask?.status === "completed";
+
+                                return (
+                                  <div
+                                    key={thumbKey}
+                                    className="gm-dl-carousel-card group relative rounded-[11px] overflow-hidden border border-white/[0.08] bg-black/30 flex flex-col"
+                                  >
+                                    <div className="relative aspect-[4/5] w-full bg-black/40 overflow-hidden">
+                                      {!brokenThumbs[thumbKey] ? (
+                                        <img
+                                          src={getProxiedThumbnailUrl(slide.thumbnail || slideUrl)}
+                                          alt={`Imagem ${slide.index} de ${carouselSlides.length}`}
+                                          referrerPolicy="no-referrer"
+                                          loading="lazy"
+                                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                                          onError={() =>
+                                            setBrokenThumbs((prev) => ({
+                                              ...prev,
+                                              [thumbKey]: true,
+                                            }))
+                                          }
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center text-[#64748B]">
+                                          <ImageIcon size={20} />
+                                        </div>
+                                      )}
+
+                                      <span className="gm-dl-carousel-badge absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[6px] bg-black/72 backdrop-blur-sm text-[10px] font-bold text-white tabular-nums leading-none">
+                                        {slide.index}/{carouselSlides.length}
+                                      </span>
+
+                                      {isSlideDone && (
+                                        <span
+                                          className="gm-dl-carousel-badge absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow"
+                                          title="Imagem salva"
+                                        >
+                                          <Check size={11} strokeWidth={3} />
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      disabled={isSlideRunning}
+                                      onClick={() =>
+                                        handleDownloadCarouselSlide(
+                                          cleanUrl,
+                                          preview.metadata!,
+                                          slide,
+                                          carouselSlides.length
+                                        )
+                                      }
+                                      className={`gm-dl-carousel-btn w-full h-8 px-2 text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] disabled:opacity-70 ${
+                                        isSlideDone
+                                          ? "gm-dl-carousel-btn--done"
+                                          : ""
+                                      }`}
+                                    >
+                                      {isSlideRunning ? (
+                                        <>
+                                          <Loader2 size={12} className="animate-spin shrink-0" />
+                                          <span className="tabular-nums">
+                                            {matchingQueueTask?.percentage ?? 0}%
+                                          </span>
+                                        </>
+                                      ) : isSlideDone ? (
+                                        <>
+                                          <Download size={11.5} className="shrink-0" />
+                                          <span>Baixar novamente</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Download size={12} strokeWidth={2.4} className="shrink-0" />
+                                          <span>Baixar #{slide.index}</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -1138,7 +1595,7 @@ export const MediaDownloader: React.FC = () => {
           </div>
 
           {/* Linha de Qualidade + Conexões Paralelas MDM + Botão Principal */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+          <div className="gm-dl-divider flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-white/[0.06]">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                 {QUALITY_OPTIONS[activeSection].map((q) => {
@@ -1156,8 +1613,8 @@ export const MediaDownloader: React.FC = () => {
                       }
                       className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center justify-center transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
                         active
-                          ? "bg-[var(--gm-primary,#FE540B)]/16 text-[var(--gm-primary,#FE540B)] border-[var(--gm-primary,#FE540B)]/45 font-semibold"
-                          : "gm-dl-subtle-btn bg-white/[0.04] text-[#94A3B8] border-white/[0.07] hover:text-white"
+                          ? "gm-dl-quality-active bg-[var(--gm-primary,#FE540B)]/16 text-[var(--gm-primary,#FE540B)] border-[var(--gm-primary,#FE540B)]/45 font-semibold"
+                          : "gm-dl-quality-chip gm-dl-subtle-btn bg-white/[0.04] text-[#94A3B8] border-white/[0.07] hover:text-white"
                       }`}
                     >
                       {q.shortDesc}
@@ -1168,7 +1625,7 @@ export const MediaDownloader: React.FC = () => {
 
               {/* Seletor de Conexões Paralelas (MDM Segmentado) */}
               <div
-                className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] shrink-0"
+                className="gm-dl-conn-group inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] shrink-0"
                 title="Conexões paralelas simultâneas (motor segmentado MDM)"
               >
                 <span className="pl-2 pr-1 text-[11px] font-semibold text-[#94A3B8] inline-flex items-center gap-1 select-none">
@@ -1182,10 +1639,10 @@ export const MediaDownloader: React.FC = () => {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setMdmConnections(n)}
-                      className={`h-7 px-2 rounded-full text-[11px] font-semibold tabular-nums transition-all cursor-pointer ${
+                      className={`gm-dl-conn-btn h-7 px-2 rounded-full text-[11px] font-semibold tabular-nums transition-all cursor-pointer ${
                         active
-                          ? "bg-[var(--gm-primary,#FE540B)] text-white"
-                          : "text-[#94A3B8] hover:text-white"
+                          ? "gm-dl-conn-active bg-[var(--gm-primary,#FE540B)]"
+                          : "gm-dl-conn-idle text-[#94A3B8] hover:text-white"
                       }`}
                     >
                       {n}x
@@ -1199,19 +1656,20 @@ export const MediaDownloader: React.FC = () => {
               type="button"
               onClick={handleStartBatchDownloads}
               disabled={validLinks.length === 0}
-              className="w-full sm:w-auto h-11 px-5 rounded-[13px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-white text-[13.5px] font-bold tracking-[-0.01em] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+              className="gm-dl-cta-btn w-full sm:w-auto h-11 px-5 rounded-[13px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[13.5px] font-bold tracking-[-0.01em] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
             >
               <Download size={15} strokeWidth={2.4} />
               <span>
-                {sectionMeta[activeSection].ctaLabel}
-                {validLinks.length > 1 ? ` (${validLinks.length})` : ""}
+                {activeSection === "image" && totalExpandedImageCount > 1
+                  ? `Baixar todas (${totalExpandedImageCount} imagens)`
+                  : `${sectionMeta[activeSection].ctaLabel}${validLinks.length > 1 ? ` (${validLinks.length})` : ""}`}
               </span>
             </button>
           </div>
 
           {/* 3. FILA DE DOWNLOADS LIMPA (Só aparece quando há itens) */}
           {currentQueue.length > 0 && (
-            <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
+            <div className="gm-dl-divider pt-3 border-t border-white/[0.07] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="gm-dl-muted text-[12px] font-semibold text-[#94A3B8] tabular-nums">
                   Fila · {totalCount} {totalCount === 1 ? "item" : "itens"}
@@ -1223,7 +1681,7 @@ export const MediaDownloader: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handlePauseAll(activeSection)}
-                      className="text-[12px] font-medium text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="gm-dl-status-warn text-[12px] font-semibold text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Pause size={12} />
                       <span>Pausar</span>
@@ -1232,7 +1690,7 @@ export const MediaDownloader: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleResumeAll(activeSection)}
-                      className="text-[12px] font-medium text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="gm-dl-status-ok text-[12px] font-semibold text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Play size={12} />
                       <span>Retomar</span>
@@ -1243,7 +1701,7 @@ export const MediaDownloader: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleClearCompleted(activeSection)}
-                      className="text-[12px] font-medium gm-dl-muted text-[#94A3B8] hover:text-rose-400 cursor-pointer"
+                      className="text-[12px] font-semibold gm-dl-muted text-[#94A3B8] hover:text-rose-500 cursor-pointer"
                     >
                       Limpar
                     </button>
@@ -1251,7 +1709,7 @@ export const MediaDownloader: React.FC = () => {
                 </div>
               </div>
 
-              <div className="divide-y divide-white/[0.06]">
+              <div className="gm-dl-queue-list divide-y divide-white/[0.06]">
                 {currentQueue.map((task) => {
                   const isDownloading = task.status === "downloading" || task.status === "extracting";
                   const isCompleted = task.status === "completed";
@@ -1262,7 +1720,7 @@ export const MediaDownloader: React.FC = () => {
                     <div key={task.id} className="py-2.5 first:pt-1 last:pb-0 space-y-2">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="relative w-12 h-9 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
+                          <div className="gm-dl-thumb-box relative w-12 h-9 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
                             {task.thumbnail && !brokenThumbs[`task_${task.id}`] ? (
                               <img
                                 src={getProxiedThumbnailUrl(task.thumbnail)}
@@ -1274,7 +1732,7 @@ export const MediaDownloader: React.FC = () => {
                                 }
                               />
                             ) : (
-                              <span className="text-[#64748B]">
+                              <span className="gm-dl-muted text-[#64748B]">
                                 {task.formatType === "audio" ? (
                                   <Music size={15} />
                                 ) : task.formatType === "image" ? (
@@ -1292,20 +1750,20 @@ export const MediaDownloader: React.FC = () => {
                             </div>
                             <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5 tabular-nums">
                               <span>{task.extension.toUpperCase()}</span>
-                              <span aria-hidden="true" className="opacity-40">·</span>
+                              <span aria-hidden="true" className="opacity-45">·</span>
                               <span>{task.resolution}</span>
                               {isError ? (
                                 <>
-                                  <span aria-hidden="true" className="opacity-40">·</span>
-                                  <span className="text-rose-400 truncate">{task.statusText}</span>
+                                  <span aria-hidden="true" className="opacity-45">·</span>
+                                  <span className="gm-dl-status-err text-rose-400 font-medium truncate">{task.statusText}</span>
                                 </>
                               ) : isCompleted ? (
                                 <>
-                                  <span aria-hidden="true" className="opacity-40">·</span>
-                                  <span className="text-emerald-400 font-medium">Salvo</span>
+                                  <span aria-hidden="true" className="opacity-45">·</span>
+                                  <span className="gm-dl-status-ok text-emerald-400 font-semibold">Salvo</span>
                                   {task.totalSize && task.totalSize !== "-- MB" && (
                                     <>
-                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span aria-hidden="true" className="opacity-45">·</span>
                                       <span>{task.totalSize}</span>
                                     </>
                                   )}
@@ -1314,7 +1772,7 @@ export const MediaDownloader: React.FC = () => {
                                 <>
                                   {(task.activeConnections || 0) > 1 && (
                                     <>
-                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span aria-hidden="true" className="opacity-45">·</span>
                                       <span className="text-[var(--gm-primary,#FE540B)] font-semibold">
                                         MDM {task.activeConnections}x
                                       </span>
@@ -1322,7 +1780,7 @@ export const MediaDownloader: React.FC = () => {
                                   )}
                                   {task.downloadedSize && task.downloadedSize !== "0.0 MB" && (
                                     <>
-                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span aria-hidden="true" className="opacity-45">·</span>
                                       <span>
                                         {task.downloadedSize}
                                         {task.totalSize && task.totalSize !== "-- MB"
@@ -1333,13 +1791,13 @@ export const MediaDownloader: React.FC = () => {
                                   )}
                                   {task.transferRate && task.transferRate !== "0.0 MB/s" && (
                                     <>
-                                      <span aria-hidden="true" className="opacity-40">·</span>
-                                      <span className="text-emerald-400">{task.transferRate}</span>
+                                      <span aria-hidden="true" className="opacity-45">·</span>
+                                      <span className="gm-dl-status-ok text-emerald-400 font-semibold">{task.transferRate}</span>
                                     </>
                                   )}
                                   {task.eta && task.eta !== "00:00" && isDownloading && (
                                     <>
-                                      <span aria-hidden="true" className="opacity-40">·</span>
+                                      <span aria-hidden="true" className="opacity-45">·</span>
                                       <span>ETA {task.eta}</span>
                                     </>
                                   )}
@@ -1351,13 +1809,13 @@ export const MediaDownloader: React.FC = () => {
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`text-[12px] font-semibold tabular-nums mr-1 ${
+                            className={`text-[12px] font-bold tabular-nums mr-1 ${
                               isCompleted
-                                ? "text-emerald-400"
+                                ? "gm-dl-status-ok text-emerald-400"
                                 : isPaused
-                                ? "text-amber-400"
+                                ? "gm-dl-status-warn text-amber-400"
                                 : isError
-                                ? "text-rose-400"
+                                ? "gm-dl-status-err text-rose-400"
                                 : "text-[var(--gm-primary,#FE540B)]"
                             }`}
                           >
@@ -1380,7 +1838,7 @@ export const MediaDownloader: React.FC = () => {
                               type="button"
                               onClick={() => executeTaskDownload(activeSection, task)}
                               aria-label="Retomar download"
-                              className="w-9 h-9 rounded-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
+                              className="gm-dl-action-ok w-9 h-9 rounded-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <Play size={14} />
                             </button>
@@ -1392,7 +1850,7 @@ export const MediaDownloader: React.FC = () => {
                               onClick={() => handleSaveAgain(activeSection, task)}
                               aria-label="Baixar novamente"
                               title="Salvar novamente"
-                              className="w-9 h-9 rounded-[10px] bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
+                              className="gm-dl-action-ok w-9 h-9 rounded-[10px] bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <Download size={14} />
                             </button>
@@ -1410,7 +1868,7 @@ export const MediaDownloader: React.FC = () => {
                                 })
                               }
                               aria-label="Tentar novamente"
-                              className="w-9 h-9 rounded-[10px] bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
+                              className="gm-dl-action-err w-9 h-9 rounded-[10px] bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <RotateCcw size={14} />
                             </button>
@@ -1497,5 +1955,5 @@ export const MediaDownloader: React.FC = () => {
       )}
     </section>
   );
-};
+});
 

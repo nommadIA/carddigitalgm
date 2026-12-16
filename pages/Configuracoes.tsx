@@ -21,6 +21,11 @@ import {
   upsertSettingsSupabase,
   readSettingsLocal,
   ThemePreset,
+  ThemeBgProfile,
+  DEFAULT_LIGHT_BG_PROFILE,
+  DEFAULT_DARK_BG_PROFILE,
+  getThemeBgProfile,
+  saveThemeBgConfigLocal,
   hexToRgb,
   getContrastColor,
 } from "../lib/settings";
@@ -664,12 +669,65 @@ export default function Configuracoes() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [timbradoUrl, setTimbradoUrl] = useState<string | null>(null);
 
+  // Tema ativo sincronizado em tempo real (Claro / Escuro)
+  const [activeThemeMode, setActiveThemeMode] = useState<"light" | "dark">(() =>
+    typeof localStorage !== "undefined" && localStorage.getItem("theme") === "light"
+      ? "light"
+      : "dark"
+  );
+
+  useEffect(() => {
+    const syncThemeMode = (e?: any) => {
+      const nextMode: "light" | "dark" =
+        e?.detail?.mode === "light" ||
+        (e?.detail?.mode !== "dark" &&
+          typeof localStorage !== "undefined" &&
+          localStorage.getItem("theme") === "light")
+          ? "light"
+          : "dark";
+      setActiveThemeMode(nextMode);
+    };
+    window.addEventListener("gm_color_mode_changed", syncThemeMode);
+    window.addEventListener("storage", syncThemeMode);
+    return () => {
+      window.removeEventListener("gm_color_mode_changed", syncThemeMode);
+      window.removeEventListener("storage", syncThemeMode);
+    };
+  }, []);
+
+  // Perfis independentes de plano de fundo para Modo Claro (padrão 32% / 1.2x / 0px) e Modo Escuro (padrão 100% nítido / 1.0x / 0px)
+  const [bgThemeProfiles, setBgThemeProfiles] = useState<{
+    light: ThemeBgProfile;
+    dark: ThemeBgProfile;
+  }>({
+    light: { ...DEFAULT_LIGHT_BG_PROFILE },
+    dark: { ...DEFAULT_DARK_BG_PROFILE },
+  });
+
+  const activeBgProfile = bgThemeProfiles[activeThemeMode];
+
+  const updateActiveBgProfile = (patch: Partial<ThemeBgProfile>) => {
+    setBgThemeProfiles((prev) => ({
+      ...prev,
+      [activeThemeMode]: {
+        ...prev[activeThemeMode],
+        ...patch,
+      },
+    }));
+  };
+
+  const resetActiveBgProfile = () => {
+    const defaults =
+      activeThemeMode === "light" ? DEFAULT_LIGHT_BG_PROFILE : DEFAULT_DARK_BG_PROFILE;
+    setBgThemeProfiles((prev) => ({
+      ...prev,
+      [activeThemeMode]: { ...defaults },
+    }));
+  };
+
   // Background Settings (salva no Supabase)
   const [bgUrl, setBgUrl] = useState<string | null>(null);
   const [bgFit, setBgFit] = useState<Fit>("cover");
-  const [bgOpacity, setBgOpacity] = useState<number>(0.18);
-  const [bgScale, setBgScale] = useState<number>(1);
-  const [bgBlur, setBgBlur] = useState<number>(10);
 
   // Position (0 a 100%)
   const [bgPosX, setBgPosX] = useState<number>(50);
@@ -679,22 +737,25 @@ export default function Configuracoes() {
   const [originalScale, setOriginalScale] = useState<number>(1.0);
 
   const [bgEnabled, setBgEnabled] = useState<boolean>(true);
-  const [bgOpacityPrev, setBgOpacityPrev] = useState<number>(0.18);
 
   // Smartphone Background Settings
   const [mobileBgUrl, setMobileBgUrl] = useState<string | null>(null);
   const [mobileBgFit, setMobileBgFit] = useState<Fit>("cover");
-  const [mobileBgOpacity, setMobileBgOpacity] = useState<number>(0.18);
-  const [mobileBgScale, setMobileBgScale] = useState<number>(1.2);
-  const [mobileBgBlur, setMobileBgBlur] = useState<number>(10);
   const [mobileBgPosX, setMobileBgPosX] = useState<number>(50);
   const [mobileBgPosY, setMobileBgPosY] = useState<number>(50);
   const [mobileBgEnabled, setMobileBgEnabled] = useState<boolean>(true);
-  const [mobileBgOpacityPrev, setMobileBgOpacityPrev] = useState<number>(0.18);
 
   // ✅ Aplica as configurações em tempo real para preview (sem persistir no localStorage)
   useEffect(() => {
     if (!loading) {
+      const currentProfile = bgThemeProfiles[activeThemeMode];
+      const desktopFlagOpacity = bgEnabled
+        ? Math.max(0.01, currentProfile.opacity || bgThemeProfiles.dark.opacity || bgThemeProfiles.light.opacity || 0.01)
+        : 0;
+      const mobileFlagOpacity = mobileBgEnabled
+        ? Math.max(0.01, currentProfile.mobileOpacity || bgThemeProfiles.dark.mobileOpacity || bgThemeProfiles.light.mobileOpacity || 0.01)
+        : 0;
+
       applySettingsToDOM(
         {
           brand_primary: brandPrimary,
@@ -727,25 +788,30 @@ export default function Configuracoes() {
           mobile_scale: mobileScale,
           app_background_url: bgUrl,
           app_background_fit: bgFit,
-          app_background_opacity: bgEnabled ? bgOpacity : 0,
+          app_background_opacity: desktopFlagOpacity,
           app_background_pos_x: `${bgPosX}%`,
           app_background_pos_y: `${bgPosY}%`,
-          app_background_scale: bgScale,
-          app_background_blur: bgBlur,
+          app_background_scale: currentProfile.scale,
+          app_background_blur: currentProfile.blur,
 
           mobile_app_background_url: mobileBgUrl,
           mobile_app_background_fit: mobileBgFit,
-          mobile_app_background_opacity: mobileBgEnabled ? mobileBgOpacity : 0,
+          mobile_app_background_opacity: mobileFlagOpacity,
           mobile_app_background_pos_x: `${mobileBgPosX}%`,
           mobile_app_background_pos_y: `${mobileBgPosY}%`,
-          mobile_app_background_scale: mobileBgScale,
-          mobile_app_background_blur: mobileBgBlur,
+          mobile_app_background_scale: currentProfile.mobileScale,
+          mobile_app_background_blur: currentProfile.mobileBlur,
+          bg_theme_config: bgThemeProfiles,
         },
         false,
+        tenantId,
       );
     }
   }, [
     loading,
+    tenantId,
+    activeThemeMode,
+    bgThemeProfiles,
     brandPrimary,
     brandAccent,
     brandBg,
@@ -770,19 +836,13 @@ export default function Configuracoes() {
     bgUrl,
     bgFit,
     bgEnabled,
-    bgOpacity,
     bgPosX,
     bgPosY,
-    bgScale,
-    bgBlur,
     mobileBgUrl,
     mobileBgFit,
     mobileBgEnabled,
-    mobileBgOpacity,
     mobileBgPosX,
     mobileBgPosY,
-    mobileBgScale,
-    mobileBgBlur,
   ]);
 
   // ✅ Configura rolagem vertical suave com toque/deslizar na página de configurações e subpainéis
@@ -895,15 +955,14 @@ export default function Configuracoes() {
         setBgUrl(s.app_background_url || null);
         setBgFit((s.app_background_fit as Fit) || "cover");
 
-        const op = Number(s.app_background_opacity ?? 0.18);
-        setBgOpacity(op);
-        setBgOpacityPrev(op > 0 ? op : 0.18);
+        const lightProfile = getThemeBgProfile(s, "light", tenantId);
+        const darkProfile = getThemeBgProfile(s, "dark", tenantId);
+        setBgThemeProfiles({
+          light: lightProfile,
+          dark: darkProfile,
+        });
 
-        const sc = Number((s as any).app_background_scale ?? 1);
-        setBgScale(Number.isFinite(sc) && sc > 0 ? sc : 1);
-
-        const bl = Number((s as any).app_background_blur ?? 10);
-        setBgBlur(Number.isFinite(bl) ? Math.min(24, Math.max(0, bl)) : 10);
+        const op = Number(s.app_background_opacity ?? 0);
 
         const px = parseFloat(s.app_background_pos_x || "50");
         setBgPosX(!isNaN(px) ? px : 50);
@@ -922,19 +981,9 @@ export default function Configuracoes() {
         );
 
         const mop = Number(
-          s.mobile_app_background_opacity ?? s.app_background_opacity ?? 0.18,
+          s.mobile_app_background_opacity ?? s.app_background_opacity ?? 0,
         );
-        setMobileBgOpacity(mop);
-        setMobileBgOpacityPrev(mop > 0 ? mop : 0.18);
-        setMobileBgEnabled(mop > 0);
-
-        const msc = Number(s.mobile_app_background_scale ?? 1.2);
-        setMobileBgScale(Number.isFinite(msc) && msc > 0 ? msc : 1.2);
-
-        const mbl = Number(s.mobile_app_background_blur ?? 10);
-        setMobileBgBlur(
-          Number.isFinite(mbl) ? Math.min(24, Math.max(0, mbl)) : 10,
-        );
+        setMobileBgEnabled(Boolean(s.mobile_app_background_url || s.app_background_url) && mop > 0);
 
         const mpx = parseFloat(s.mobile_app_background_pos_x || "50");
         setMobileBgPosX(!isNaN(mpx) ? mpx : 50);
@@ -949,12 +998,12 @@ export default function Configuracoes() {
         const ms = Number(s.mobile_scale ?? 1.5);
         setMobileScale(Number.isFinite(ms) && ms > 0 ? ms : 1.5);
 
-        setBgEnabled(!!s.app_background_url && op > 0);
+        setBgEnabled(Boolean(s.app_background_url) && op > 0);
 
         setPresets(
           Array.isArray(s.theme_presets) ? (s.theme_presets as any) : [],
         );
-        applySettingsToDOM(s);
+        applySettingsToDOM(s, true, tenantId);
       }
     } catch (e) {
       console.error(e);
@@ -1045,6 +1094,16 @@ export default function Configuracoes() {
 
       localStorage.setItem("gm_button_dark", JSON.stringify(btnConfigDark));
       currentBioConfig.button_config_dark = btnConfigDark;
+      currentBioConfig.bg_theme_config = bgThemeProfiles;
+      saveThemeBgConfigLocal(bgThemeProfiles, tenantId);
+
+      const savedProfile = bgThemeProfiles[activeThemeMode];
+      const persistedDesktopOpacity = bgEnabled
+        ? Math.max(0.01, savedProfile.opacity || bgThemeProfiles.dark.opacity || bgThemeProfiles.light.opacity || 0.01)
+        : 0;
+      const persistedMobileOpacity = mobileBgEnabled
+        ? Math.max(0.01, savedProfile.mobileOpacity || bgThemeProfiles.dark.mobileOpacity || bgThemeProfiles.light.mobileOpacity || 0.01)
+        : 0;
 
       const next = await upsertSettingsSupabase(tenantId, {
         company_name: companyName,
@@ -1063,12 +1122,10 @@ export default function Configuracoes() {
         app_background_url: bgUrl,
         app_background_fit: bgFit,
 
-        // toggle background: desligado = opacidade 0
-        app_background_opacity: bgEnabled
-          ? Math.min(1, Math.max(0, bgOpacity || bgOpacityPrev))
-          : 0,
-        app_background_scale: Math.min(5, Math.max(0.1, bgScale)),
-        app_background_blur: Math.min(24, Math.max(0, bgBlur)),
+        // toggle background: desligado = opacidade 0; ligado mantém o perfil independente Claro/Escuro
+        app_background_opacity: persistedDesktopOpacity,
+        app_background_scale: Math.min(5, Math.max(0.5, savedProfile.scale)),
+        app_background_blur: Math.min(24, Math.max(0, savedProfile.blur)),
 
         app_background_pos_x: `${bgPosX}%`,
         app_background_pos_y: `${bgPosY}%`,
@@ -1076,13 +1133,12 @@ export default function Configuracoes() {
         // Mobile BG Settings
         mobile_app_background_url: mobileBgUrl,
         mobile_app_background_fit: mobileBgFit,
-        mobile_app_background_opacity: mobileBgEnabled
-          ? Math.min(1, Math.max(0, mobileBgOpacity || mobileBgOpacityPrev))
-          : 0,
-        mobile_app_background_scale: Math.min(5, Math.max(0.1, mobileBgScale)),
-        mobile_app_background_blur: Math.min(24, Math.max(0, mobileBgBlur)),
+        mobile_app_background_opacity: persistedMobileOpacity,
+        mobile_app_background_scale: Math.min(5, Math.max(0.5, savedProfile.mobileScale)),
+        mobile_app_background_blur: Math.min(24, Math.max(0, savedProfile.mobileBlur)),
         mobile_app_background_pos_x: `${mobileBgPosX}%`,
         mobile_app_background_pos_y: `${mobileBgPosY}%`,
+        bg_theme_config: bgThemeProfiles,
 
         app_scale: Math.min(2, Math.max(0.5, appScale)),
         mobile_scale: Math.min(3, Math.max(0.5, mobileScale)),
@@ -1097,32 +1153,33 @@ export default function Configuracoes() {
         bio_config: currentBioConfig, // Salva o bio_config atualizado
       });
 
-      applySettingsToDOM(next);
+      applySettingsToDOM(next, true, tenantId);
 
       // Sincroniza em tempo real o plano de fundo e tema com todos os outros dispositivos
       broadcastBackgroundChange(tenantId, {
         enabled: bgEnabled || mobileBgEnabled,
         bgUrl,
-        bgOpacity: bgEnabled ? (bgOpacity || bgOpacityPrev) : 0,
-        bgScale,
-        bgBlur,
+        bgOpacity: persistedDesktopOpacity,
+        bgScale: savedProfile.scale,
+        bgBlur: savedProfile.blur,
         bgFit,
         bgPosX: `${bgPosX}%`,
         bgPosY: `${bgPosY}%`,
         mobileBgUrl: mobileBgUrl || bgUrl,
-        mobileBgOpacity: mobileBgEnabled ? (mobileBgOpacity || mobileBgOpacityPrev) : 0,
-        mobileBgScale,
-        mobileBgBlur,
+        mobileBgOpacity: persistedMobileOpacity,
+        mobileBgScale: savedProfile.mobileScale,
+        mobileBgBlur: savedProfile.mobileBlur,
         mobileBgFit,
         mobileBgPosX: `${mobileBgPosX}%`,
         mobileBgPosY: `${mobileBgPosY}%`,
+        bgThemeConfig: bgThemeProfiles,
         timestamp: Date.now(),
       });
 
       // Dispara eventos globais para que todos os componentes em aberto se atualizem sem perder dados da empresa
+      window.dispatchEvent(new CustomEvent("gm_settings_updated", { detail: next }));
       window.dispatchEvent(new CustomEvent("gm_theme_updated", { detail: payloadDark }));
       window.dispatchEvent(new CustomEvent("gm_colors_updated", { detail: payloadDark }));
-      window.dispatchEvent(new CustomEvent("gm_settings_updated", { detail: next }));
 
       setSaveSuccess(true);
       pushToast({
@@ -1307,8 +1364,10 @@ export default function Configuracoes() {
       const url = await uploadTenantAsset(tenantId, fileToUpload, "background");
       if (viewMode === "smartphone") {
         setMobileBgUrl(url);
+        setMobileBgEnabled(true);
       } else {
         setBgUrl(url);
+        setBgEnabled(true);
       }
     } catch (e: any) {
       pushToast({ type: "error", title: "Erro no upload", message: e.message || "Erro no upload" });
@@ -1352,20 +1411,22 @@ export default function Configuracoes() {
     setBgUrl(obj.bgUrl ?? bgUrl);
     setBgFit(obj.bgFit ?? bgFit);
 
-    setBgOpacity(Number(obj.bgOpacity ?? bgOpacity));
-    setBgScale(Number(obj.bgScale ?? bgScale));
-    setBgBlur(Number(obj.bgBlur ?? bgBlur));
-
     setBgPosX(Number(obj.bgPosX ?? bgPosX));
     setBgPosY(Number(obj.bgPosY ?? bgPosY));
 
     setMobileBgUrl(obj.mobileBgUrl ?? mobileBgUrl);
     setMobileBgFit(obj.mobileBgFit ?? mobileBgFit);
-    setMobileBgOpacity(Number(obj.mobileBgOpacity ?? mobileBgOpacity));
-    setMobileBgScale(Number(obj.mobileBgScale ?? mobileBgScale));
-    setMobileBgBlur(Number(obj.mobileBgBlur ?? mobileBgBlur));
     setMobileBgPosX(Number(obj.mobileBgPosX ?? mobileBgPosX));
     setMobileBgPosY(Number(obj.mobileBgPosY ?? mobileBgPosY));
+
+    updateActiveBgProfile({
+      opacity: Number(obj.bgOpacity ?? activeBgProfile.opacity),
+      scale: Number(obj.bgScale ?? activeBgProfile.scale),
+      blur: Number(obj.bgBlur ?? activeBgProfile.blur),
+      mobileOpacity: Number(obj.mobileBgOpacity ?? activeBgProfile.mobileOpacity),
+      mobileScale: Number(obj.mobileBgScale ?? activeBgProfile.mobileScale),
+      mobileBlur: Number(obj.mobileBgBlur ?? activeBgProfile.mobileBlur),
+    });
 
     setAppScale(Number(obj.appScale ?? appScale));
     setMobileScale(Number(obj.mobileScale ?? mobileScale));
@@ -2420,47 +2481,59 @@ export default function Configuracoes() {
                           setBgEnabled(next);
                           setMobileBgEnabled(next);
 
-                          const targetOp = next ? (bgOpacity > 0 ? bgOpacity : bgOpacityPrev || 0.18) : 0;
-                          const targetMobileOp = next ? (mobileBgOpacity > 0 ? mobileBgOpacity : mobileBgOpacityPrev || 0.18) : 0;
+                          const defaultsForActive =
+                            activeThemeMode === "light" ? DEFAULT_LIGHT_BG_PROFILE : DEFAULT_DARK_BG_PROFILE;
+                          const nextProfiles = next
+                            ? {
+                                ...bgThemeProfiles,
+                                [activeThemeMode]: {
+                                  ...activeBgProfile,
+                                  opacity: activeBgProfile.opacity > 0 ? activeBgProfile.opacity : defaultsForActive.opacity,
+                                  mobileOpacity: activeBgProfile.mobileOpacity > 0 ? activeBgProfile.mobileOpacity : defaultsForActive.mobileOpacity,
+                                },
+                              }
+                            : bgThemeProfiles;
 
                           if (next) {
-                            setBgOpacity(targetOp);
-                            setMobileBgOpacity(targetMobileOp);
-                          } else {
-                            if (bgOpacity > 0) setBgOpacityPrev(bgOpacity);
-                            if (mobileBgOpacity > 0) setMobileBgOpacityPrev(mobileBgOpacity);
-                            setBgOpacity(0);
-                            setMobileBgOpacity(0);
+                            setBgThemeProfiles(nextProfiles);
                           }
+                          saveThemeBgConfigLocal(nextProfiles, tenantId);
+
+                          const activeAfter = nextProfiles[activeThemeMode];
+                          const targetOp = next ? Math.max(0.01, activeAfter.opacity || defaultsForActive.opacity) : 0;
+                          const targetMobileOp = next ? Math.max(0.01, activeAfter.mobileOpacity || defaultsForActive.mobileOpacity) : 0;
 
                           // Transmite em tempo real para os dois dispositivos (Smartphone e Desktop)
                           broadcastBackgroundChange(tenantId, {
                             enabled: next,
                             bgUrl,
                             bgOpacity: targetOp,
-                            bgScale,
-                            bgBlur,
+                            bgScale: activeAfter.scale,
+                            bgBlur: activeAfter.blur,
                             bgFit,
                             bgPosX: `${bgPosX}%`,
                             bgPosY: `${bgPosY}%`,
                             mobileBgUrl: mobileBgUrl || bgUrl,
                             mobileBgOpacity: targetMobileOp,
-                            mobileBgScale,
-                            mobileBgBlur,
+                            mobileBgScale: activeAfter.mobileScale,
+                            mobileBgBlur: activeAfter.mobileBlur,
                             mobileBgFit,
                             mobileBgPosX: `${mobileBgPosX}%`,
                             mobileBgPosY: `${mobileBgPosY}%`,
+                            bgThemeConfig: nextProfiles,
                             timestamp: Date.now(),
                           });
 
                           if (tenantId) {
                             try {
-                              await upsertSettingsSupabase(tenantId, {
+                              const updated = await upsertSettingsSupabase(tenantId, {
                                 app_background_url: bgUrl,
                                 app_background_opacity: targetOp,
                                 mobile_app_background_url: mobileBgUrl || bgUrl,
                                 mobile_app_background_opacity: targetMobileOp,
+                                bg_theme_config: nextProfiles,
                               });
+                              window.dispatchEvent(new CustomEvent("gm_settings_updated", { detail: updated }));
                             } catch (e) {}
                           }
                         }}
@@ -2471,6 +2544,30 @@ export default function Configuracoes() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-4">
+                        <div className="flex items-center justify-between gap-2 pb-1 border-b border-[#26262A]/60">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--gm-subtitle)]">
+                            {activeThemeMode === "light" ? (
+                              <>
+                                <Sun size={13} className="text-[var(--gm-primary)]" />
+                                Ajustes do Modo Claro
+                              </>
+                            ) : (
+                              <>
+                                <Moon size={13} className="text-[var(--gm-primary)]" />
+                                Ajustes do Modo Escuro
+                              </>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={resetActiveBgProfile}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--gm-primary)] hover:underline cursor-pointer"
+                          >
+                            <RotateCcw size={12} />
+                            Restaurar padrão
+                          </button>
+                        </div>
+
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold uppercase tracking-wider text-[var(--gm-primary)]">
                             Modo de Ajuste
@@ -2491,7 +2588,7 @@ export default function Configuracoes() {
 
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold uppercase tracking-wider text-[var(--gm-primary)]">
-                            Opacidade ({Math.round((viewMode === "smartphone" ? mobileBgOpacity : bgOpacity) * 100)}%)
+                            Opacidade ({Math.round((viewMode === "smartphone" ? activeBgProfile.mobileOpacity : activeBgProfile.opacity) * 100)}%)
                           </label>
                           <input
                             type="range"
@@ -2499,17 +2596,15 @@ export default function Configuracoes() {
                             max={1}
                             step={0.01}
                             className="w-full h-2 accent-[var(--gm-primary)] cursor-pointer"
-                            value={viewMode === "smartphone" ? mobileBgOpacity : bgOpacity}
+                            value={viewMode === "smartphone" ? activeBgProfile.mobileOpacity : activeBgProfile.opacity}
                             onChange={(e) => {
                               const val = Number(e.target.value);
                               if (viewMode === "smartphone") {
-                                setMobileBgOpacity(val);
-                                if (val > 0) setMobileBgEnabled(true);
-                                else setMobileBgEnabled(false);
+                                updateActiveBgProfile({ mobileOpacity: val });
+                                if (val > 0 && !mobileBgEnabled) setMobileBgEnabled(true);
                               } else {
-                                setBgOpacity(val);
-                                if (val > 0) setBgEnabled(true);
-                                else setBgEnabled(false);
+                                updateActiveBgProfile({ opacity: val });
+                                if (val > 0 && !bgEnabled) setBgEnabled(true);
                               }
                             }}
                           />
@@ -2517,7 +2612,7 @@ export default function Configuracoes() {
 
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold uppercase tracking-wider text-[var(--gm-primary)]">
-                            Zoom ({viewMode === "smartphone" ? mobileBgScale : bgScale}x)
+                            Zoom ({(viewMode === "smartphone" ? activeBgProfile.mobileScale : activeBgProfile.scale).toFixed(1)}x)
                           </label>
                           <input
                             type="range"
@@ -2525,17 +2620,18 @@ export default function Configuracoes() {
                             max={5}
                             step={0.1}
                             className="w-full h-2 accent-[var(--gm-primary)] cursor-pointer"
-                            value={viewMode === "smartphone" ? mobileBgScale : bgScale}
+                            value={viewMode === "smartphone" ? activeBgProfile.mobileScale : activeBgProfile.scale}
                             onChange={(e) => {
-                              if (viewMode === "smartphone") setMobileBgScale(Number(e.target.value));
-                              else setBgScale(Number(e.target.value));
+                              const val = Number(e.target.value);
+                              if (viewMode === "smartphone") updateActiveBgProfile({ mobileScale: val });
+                              else updateActiveBgProfile({ scale: val });
                             }}
                           />
                         </div>
 
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold uppercase tracking-wider text-[var(--gm-primary)]">
-                            Desfoque / Blur ({viewMode === "smartphone" ? mobileBgBlur : bgBlur}px)
+                            Desfoque / Blur ({viewMode === "smartphone" ? activeBgProfile.mobileBlur : activeBgProfile.blur}px)
                           </label>
                           <input
                             type="range"
@@ -2543,10 +2639,11 @@ export default function Configuracoes() {
                             max={24}
                             step={1}
                             className="w-full h-2 accent-[var(--gm-primary)] cursor-pointer"
-                            value={viewMode === "smartphone" ? mobileBgBlur : bgBlur}
+                            value={viewMode === "smartphone" ? activeBgProfile.mobileBlur : activeBgProfile.blur}
                             onChange={(e) => {
-                              if (viewMode === "smartphone") setMobileBgBlur(Number(e.target.value));
-                              else setBgBlur(Number(e.target.value));
+                              const val = Number(e.target.value);
+                              if (viewMode === "smartphone") updateActiveBgProfile({ mobileBlur: val });
+                              else updateActiveBgProfile({ blur: val });
                             }}
                           />
                         </div>
@@ -2558,7 +2655,12 @@ export default function Configuracoes() {
                             Preview da Imagem / Vídeo
                           </span>
                           {(viewMode === "smartphone" ? mobileBgUrl : bgUrl) ? (
-                            <div className="mb-4 rounded-md overflow-hidden border border-[var(--gm-primary)]/25 relative aspect-video shadow-none group bg-[#131315] flex items-center justify-center">
+                            <div
+                              className={
+                                "mb-4 rounded-md overflow-hidden border border-[var(--gm-primary)]/25 relative aspect-video shadow-none group flex items-center justify-center " +
+                                (activeThemeMode === "light" ? "bg-[#F1F4F9]" : "bg-[#09090B]")
+                              }
+                            >
                               {!(viewMode === "smartphone" ? mobileBgEnabled : bgEnabled) && (
                                 <div className="absolute inset-0 bg-[#0B0B0C]/80 z-10 flex items-center justify-center">
                                   <span className="text-xs font-bold text-red-400 uppercase tracking-wider bg-red-950/80 px-3 py-1 rounded-[4px] border border-red-500/30">
@@ -2583,9 +2685,13 @@ export default function Configuracoes() {
                                   className="w-full h-full transition-all duration-200"
                                   style={{
                                     objectFit: (viewMode === "smartphone" ? mobileBgFit : bgFit) as any,
-                                    opacity: (viewMode === "smartphone" ? mobileBgEnabled : bgEnabled) ? (viewMode === "smartphone" ? mobileBgOpacity : bgOpacity) : 0.15,
-                                    transform: `scale(${viewMode === "smartphone" ? mobileBgScale : bgScale})`,
-                                    filter: `blur(${viewMode === "smartphone" ? mobileBgBlur : bgBlur}px)`
+                                    opacity: (viewMode === "smartphone" ? mobileBgEnabled : bgEnabled)
+                                      ? (viewMode === "smartphone" ? activeBgProfile.mobileOpacity : activeBgProfile.opacity)
+                                      : 0.15,
+                                    transform: `scale(${viewMode === "smartphone" ? activeBgProfile.mobileScale : activeBgProfile.scale})`,
+                                    filter: (viewMode === "smartphone" ? activeBgProfile.mobileBlur : activeBgProfile.blur) > 0
+                                      ? `blur(${viewMode === "smartphone" ? activeBgProfile.mobileBlur : activeBgProfile.blur}px)`
+                                      : "none"
                                   }}
                                 />
                               ) : (
@@ -2595,9 +2701,13 @@ export default function Configuracoes() {
                                   className="w-full h-full transition-all duration-200"
                                   style={{
                                     objectFit: (viewMode === "smartphone" ? mobileBgFit : bgFit) as any,
-                                    opacity: (viewMode === "smartphone" ? mobileBgEnabled : bgEnabled) ? (viewMode === "smartphone" ? mobileBgOpacity : bgOpacity) : 0.15,
-                                    transform: `scale(${viewMode === "smartphone" ? mobileBgScale : bgScale})`,
-                                    filter: `blur(${viewMode === "smartphone" ? mobileBgBlur : bgBlur}px)`
+                                    opacity: (viewMode === "smartphone" ? mobileBgEnabled : bgEnabled)
+                                      ? (viewMode === "smartphone" ? activeBgProfile.mobileOpacity : activeBgProfile.opacity)
+                                      : 0.15,
+                                    transform: `scale(${viewMode === "smartphone" ? activeBgProfile.mobileScale : activeBgProfile.scale})`,
+                                    filter: (viewMode === "smartphone" ? activeBgProfile.mobileBlur : activeBgProfile.blur) > 0
+                                      ? `blur(${viewMode === "smartphone" ? activeBgProfile.mobileBlur : activeBgProfile.blur}px)`
+                                      : "none"
                                   }}
                                 />
                               )}

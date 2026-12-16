@@ -928,10 +928,10 @@ export default function Expenses() {
         {/* HERO BANNER DESPESAS — PADRONIZADO COM FINANCEIRO / ORÇAMENTOS / CLIENTES */}
         <section className="gm-enf-hero gm-page-hero relative overflow-hidden">
           <TopBannerBackground slotId="hero_expenses" />
-          <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-5 w-full">
-            <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
-              <div className="gm-hero-icon-box w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-                <Receipt size={24} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+          <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5 sm:gap-5 w-full">
+            <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 min-w-0 pr-7 sm:pr-0">
+              <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
+                <Receipt size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
               </div>
               <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
                 <h1 className="truncate max-w-full">Despesas</h1>
@@ -1456,16 +1456,16 @@ export default function Expenses() {
 
                             {/* Status no Mobile */}
                             <span
-                              className={`md:hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 border ${
+                              className={`md:hidden gm-exp-status-pill inline-flex items-center justify-center gap-1.5 h-[28px] min-w-[96px] px-3 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 border ${
                                 e.paid
-                                  ? "bg-emerald-500/12 text-emerald-400 border-emerald-500/30"
-                                  : "bg-rose-500/12 text-rose-400 border-rose-500/30"
+                                  ? "gm-exp-status-pill--paid bg-emerald-500/12 text-emerald-400 border-emerald-500/30"
+                                  : "gm-exp-status-pill--pending bg-rose-500/12 text-rose-400 border-rose-500/30"
                               }`}
                             >
                               {e.paid ? (
-                                <CheckCircle2 size={12} className="shrink-0" />
+                                <CheckCircle2 size={12.5} strokeWidth={2.3} className="shrink-0 text-current" />
                               ) : (
-                                <Clock size={12} className="shrink-0" />
+                                <Clock size={12.5} strokeWidth={2.3} className="shrink-0 text-current" />
                               )}
                               <span>{e.paid ? "Pago" : "Pendente"}</span>
                             </span>
@@ -1474,16 +1474,16 @@ export default function Expenses() {
                           {/* Col 2: Status no Desktop (coluna dedicada — nunca quebra palavra) */}
                           <div className="hidden md:flex items-center">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 border ${
+                              className={`gm-exp-status-pill inline-flex items-center justify-center gap-1.5 h-[28px] min-w-[104px] px-3 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 border ${
                                 e.paid
-                                  ? "bg-emerald-500/12 text-emerald-400 border-emerald-500/30"
-                                  : "bg-rose-500/12 text-rose-400 border-rose-500/30"
+                                  ? "gm-exp-status-pill--paid bg-emerald-500/12 text-emerald-400 border-emerald-500/30"
+                                  : "gm-exp-status-pill--pending bg-rose-500/12 text-rose-400 border-rose-500/30"
                               }`}
                             >
                               {e.paid ? (
-                                <CheckCircle2 size={12} className="shrink-0" />
+                                <CheckCircle2 size={12.5} strokeWidth={2.3} className="shrink-0 text-current" />
                               ) : (
-                                <Clock size={12} className="shrink-0" />
+                                <Clock size={12.5} strokeWidth={2.3} className="shrink-0 text-current" />
                               )}
                               <span>{e.paid ? "Pago" : "Pendente"}</span>
                             </span>

@@ -415,7 +415,7 @@ const Market = () => {
 
         if (error) throw error;
 
-        setCartItems(prev => [data, ...prev]);
+        setCartItems((prev) => [data, ...prev.filter((it) => it.id !== data.id)]);
         setNewItemName(""); 
         setNewItemPrice(""); 
         setNewItemQty(1);

@@ -187,6 +187,114 @@ async function syncSingleRecordToSubscriptionsTable(user: RegisteredUserRecord):
 }
 
 /**
+ * Deduplica registros de usuários mesclando entradas com mesmo email, id ou tenantId
+ * e garantindo que nenhum id seja repetido na lista renderizada.
+ */
+export function dedupeRegisteredUsers(records: RegisteredUserRecord[]): RegisteredUserRecord[] {
+  if (!Array.isArray(records) || records.length === 0) return [];
+
+  const statusWeight: Record<UserSubscriptionStatus, number> = {
+    adm: 5,
+    solicitou_liberacao: 4,
+    ativo: 3,
+    teste: 2,
+    expirado: 1,
+  };
+
+  const merged: RegisteredUserRecord[] = [];
+  const emailToIdx = new Map<string, number>();
+  const idToIdx = new Map<string, number>();
+  const tenantToIdx = new Map<string, number>();
+
+  const registerIndex = (rec: RegisteredUserRecord, idx: number) => {
+    const emailKey = String(rec.email || "").trim().toLowerCase();
+    const idKey = String(rec.id || "").trim();
+    const tenantKey = String(rec.tenantId || "").trim();
+    if (emailKey) emailToIdx.set(emailKey, idx);
+    if (idKey) idToIdx.set(idKey, idx);
+    if (tenantKey) tenantToIdx.set(tenantKey, idx);
+  };
+
+  for (const raw of records) {
+    if (!raw || typeof raw !== "object") continue;
+    const cleanEmail = String(raw.email || "").trim().toLowerCase();
+    const cleanId = String(raw.id || "").trim();
+    const cleanTenant = String(raw.tenantId || "").trim();
+    if (!cleanEmail && !cleanId) continue;
+
+    const existingIdx =
+      (cleanEmail && emailToIdx.has(cleanEmail) ? emailToIdx.get(cleanEmail)! : -1) >= 0
+        ? emailToIdx.get(cleanEmail)!
+        : cleanId && idToIdx.has(cleanId)
+          ? idToIdx.get(cleanId)!
+          : cleanTenant && tenantToIdx.has(cleanTenant)
+            ? tenantToIdx.get(cleanTenant)!
+            : -1;
+
+    const normalized: RegisteredUserRecord = {
+      ...raw,
+      id: cleanId || cleanEmail || `usr_${merged.length}`,
+      email: cleanEmail || raw.email || "",
+      tenantId: cleanTenant || undefined,
+      name:
+        raw.name && raw.name.trim()
+          ? raw.name.trim()
+          : (cleanEmail ? cleanEmail.split("@")[0] : "Usuário Cadastrado"),
+    };
+
+    if (existingIdx >= 0) {
+      const prev = merged[existingIdx];
+      const prevMaster = prev.status === "adm" || isUserAdminEmail(prev.email);
+      const nextMaster = normalized.status === "adm" || isUserAdminEmail(normalized.email);
+      const prevW = statusWeight[prev.status] ?? 0;
+      const nextW = statusWeight[normalized.status] ?? 0;
+      const preferNext = nextMaster || (!prevMaster && nextW > prevW);
+      const primary = preferNext ? normalized : prev;
+      const secondary = preferNext ? prev : normalized;
+
+      const bestName =
+        primary.name && primary.name !== "Usuário Cadastrado"
+          ? primary.name
+          : secondary.name || primary.name;
+
+      const combined: RegisteredUserRecord = {
+        ...secondary,
+        ...primary,
+        id: prev.id || normalized.id,
+        email: primary.email || secondary.email,
+        tenantId: primary.tenantId || secondary.tenantId,
+        name: bestName,
+        phone: primary.phone || secondary.phone,
+        notes: primary.notes || secondary.notes,
+        avatarUrl: primary.avatarUrl || secondary.avatarUrl,
+        requestedPlanId: primary.requestedPlanId ?? secondary.requestedPlanId,
+        requestedAt: primary.requestedAt ?? secondary.requestedAt,
+        requestedGateway: primary.requestedGateway ?? secondary.requestedGateway,
+        receiptSent: Boolean(primary.receiptSent || secondary.receiptSent),
+      };
+
+      merged[existingIdx] = combined;
+      registerIndex(combined, existingIdx);
+    } else {
+      const nextIdx = merged.length;
+      merged.push(normalized);
+      registerIndex(normalized, nextIdx);
+    }
+  }
+
+  // Garantia final de chave 100% única por id
+  const seenIds = new Set<string>();
+  return merged.map((rec, idx) => {
+    let uid = String(rec.id || "").trim() || `usr_${idx}`;
+    if (seenIds.has(uid)) {
+      uid = `${uid}_${idx}`;
+    }
+    seenIds.add(uid);
+    return uid === rec.id ? rec : { ...rec, id: uid };
+  });
+}
+
+/**
  * Lê o registro de usuários do LocalStorage
  */
 export function getLocalUsersRegistry(): RegisteredUserRecord[] {
@@ -195,11 +303,11 @@ export function getLocalUsersRegistry(): RegisteredUserRecord[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return dedupeRegisteredUsers(parsed);
       }
     }
   } catch {}
-  return INITIAL_KNOWN_USERS;
+  return dedupeRegisteredUsers(INITIAL_KNOWN_USERS);
 }
 
 /**
@@ -207,9 +315,10 @@ export function getLocalUsersRegistry(): RegisteredUserRecord[] {
  */
 export async function saveUsersRegistry(users: RegisteredUserRecord[]): Promise<boolean> {
   try {
+    const cleanUsers = dedupeRegisteredUsers(users);
     // 1. Salva localmente
-    localStorage.setItem(LOCAL_REGISTRY_KEY, JSON.stringify(users));
-    window.dispatchEvent(new CustomEvent("gm_users_registry_updated", { detail: users }));
+    localStorage.setItem(LOCAL_REGISTRY_KEY, JSON.stringify(cleanUsers));
+    window.dispatchEvent(new CustomEvent("gm_users_registry_updated", { detail: cleanUsers }));
 
     // 2. Salva no Supabase app_settings registro mestre
     try {
@@ -222,7 +331,7 @@ export async function saveUsersRegistry(users: RegisteredUserRecord[]): Promise<
       const existingConfig = current?.app_plans_config || DEFAULT_PLANS_CONFIG;
       const updatedConfig = {
         ...existingConfig,
-        users_registry: users,
+        users_registry: cleanUsers,
         users_registry_updated_at: new Date().toISOString(),
       };
 
@@ -257,7 +366,7 @@ export async function fetchConsolidatedUsers(): Promise<RegisteredUserRecord[]> 
       .maybeSingle();
 
     if (masterRow?.app_plans_config?.users_registry && Array.isArray(masterRow.app_plans_config.users_registry)) {
-      list = masterRow.app_plans_config.users_registry;
+      list = dedupeRegisteredUsers(masterRow.app_plans_config.users_registry);
     }
 
     // 2. Mescla com tabela dedicada public.subscriptions (se existir)
@@ -272,7 +381,14 @@ export async function fetchConsolidatedUsers(): Promise<RegisteredUserRecord[]> 
           const email = String(sub.user_email || "").trim().toLowerCase();
           if (!email) return;
 
-          const existingIdx = list.findIndex((u) => u.email.toLowerCase() === email);
+          const subUid = String(sub.user_id || sub.id || "").trim();
+          const subTid = String(sub.tenant_id || "").trim();
+          const existingIdx = list.findIndex(
+            (u) =>
+              u.email.toLowerCase() === email ||
+              (subUid && u.id === subUid) ||
+              (subTid && u.tenantId === subTid)
+          );
           const isMaster = isUserAdminEmail(email);
           const snap = computeSubscriptionSnapshot({
             planId: sub.plan_id,
@@ -334,15 +450,21 @@ export async function fetchConsolidatedUsers(): Promise<RegisteredUserRecord[]> 
 
     if (allSettings && allSettings.length > 0) {
       allSettings.forEach((setting) => {
-        const email = setting.bio_config?.email || "";
+        const email = String(setting.bio_config?.email || "").trim().toLowerCase();
         const name = setting.company_name || setting.bio_config?.title || "Usuário Cadastrado";
         const tid = setting.tenant_id;
-        const exists = list.some((u) => (email && u.email.toLowerCase() === email.toLowerCase()) || (tid && u.tenantId === tid));
+        const ownerOrId = String(setting.owner || setting.id || "").trim();
+        const exists = list.some(
+          (u) =>
+            (email && u.email.toLowerCase() === email) ||
+            (tid && u.tenantId === tid) ||
+            (ownerOrId && u.id === ownerOrId)
+        );
 
         if (!exists && email) {
           const isMaster = isUserAdminEmail(email);
           list.push({
-            id: setting.owner || setting.id,
+            id: ownerOrId || email,
             tenantId: tid,
             name,
             email,
@@ -401,12 +523,13 @@ export async function fetchConsolidatedUsers(): Promise<RegisteredUserRecord[]> 
       return u;
     });
 
+    list = dedupeRegisteredUsers(list);
     localStorage.setItem(LOCAL_REGISTRY_KEY, JSON.stringify(list));
   } catch (err) {
     console.warn("Aviso ao sincronizar usuários cadastrados da nuvem:", err);
   }
 
-  return list;
+  return dedupeRegisteredUsers(list);
 }
 
 /**

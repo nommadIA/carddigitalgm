@@ -1670,13 +1670,13 @@ export default function Budgets() {
       {/* HERO BANNER PADRONIZADO (MESMO TAMANHO DO DASHBOARD NO MOBILE) */}
       <section
         aria-label="Cabeçalho de Orçamentos"
-        className="gm-enf-hero gm-page-hero relative overflow-hidden mb-4 sm:mb-6"
+        className="gm-enf-hero gm-page-hero relative overflow-hidden mb-3 md:mb-6"
       >
         <TopBannerBackground slotId="hero_budgets" />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 w-full">
-          <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
-            <div className="gm-hero-icon-box w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-              <FileText size={24} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-5 w-full">
+          <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 min-w-0 pr-7 sm:pr-0">
+            <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
+              <FileText size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
             </div>
             <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
               <h1 className="truncate max-w-full">
@@ -1707,22 +1707,36 @@ export default function Budgets() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* DESKTOP: Botão Novo Orçamento integrado ao lado direito do banner */}
+          <div className="gm-hero-desktop-actions hidden md:flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={openNewBudgetWithCheck}
-              className="h-11 sm:h-12 px-5 sm:px-6 rounded-full bg-white text-[#0F172A] hover:bg-white/92 active:scale-[0.97] font-extrabold text-[13.5px] sm:text-[14px] tracking-[-0.015em] inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-10px_rgba(0,0,0,0.45)] transition-all cursor-pointer whitespace-nowrap w-full sm:w-auto"
+              className="gm-primary-solid-btn h-11 lg:h-12 px-5 lg:px-6 rounded-full font-extrabold text-[13.5px] lg:text-[14px] tracking-[-0.015em] inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-10px_rgba(254,84,11,0.55)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
               title="Criar novo orçamento"
             >
-              <Plus size={17} strokeWidth={2.7} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <Plus size={17} strokeWidth={2.7} className="shrink-0" />
               <span>Novo Orçamento</span>
             </button>
           </div>
         </div>
       </section>
 
+      {/* MOBILE: Botão Novo Orçamento posicionado abaixo do banner principal */}
+      <div className="md:hidden gm-mobile-hero-actions w-full mb-4">
+        <button
+          type="button"
+          onClick={openNewBudgetWithCheck}
+          className="gm-primary-solid-btn gm-budgets-mobile-cta w-full h-[46px] px-5 rounded-full font-extrabold text-[14px] tracking-[-0.015em] inline-flex items-center justify-center gap-2 shadow-[0_12px_26px_-10px_rgba(254,84,11,0.52)] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+          title="Criar novo orçamento"
+        >
+          <Plus size={18} strokeWidth={2.7} className="shrink-0" />
+          <span>Novo Orçamento</span>
+        </button>
+      </div>
+
       {isExpired && (
-        <div className="mb-6">
+        <div className="mb-4 sm:mb-6">
           <PlanLockedNotice
             variant="inline"
             title="Assinatura Expirada — Ações Bloqueadas"
@@ -1735,10 +1749,10 @@ export default function Budgets() {
       )}
 
       {/* ✅ Resumo geral */}
-      <div className="mb-6 space-y-4">
+      <div className="mb-5 sm:mb-6 space-y-3 sm:space-y-4">
         <div className="flex items-center gap-2.5">
-          <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
-          <h2 className="text-[16px] font-bold text-white tracking-[-0.02em]">Resumo Financeiro</h2>
+          <span className="w-[3.5px] h-4 sm:h-5 rounded-full bg-[var(--gm-primary,#FE540B)] shrink-0" aria-hidden="true" />
+          <h2 className="gm-section-heading text-[15px] sm:text-[16px] font-bold text-white tracking-[-0.02em]">Resumo Financeiro</h2>
         </div>
 
         <div className="gm-metrics-stack gm-metrics-grid lg:grid lg:grid-cols-3 lg:gap-5 items-stretch">
@@ -2215,10 +2229,16 @@ export default function Budgets() {
 
       {/* Share Options Modal */}
       {shareData && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onClick={() => setShareData(null)}>
-          <div className="w-full max-w-md rounded-[22px] overflow-hidden bg-[#131315] border border-[#26262A] text-white" onClick={e => e.stopPropagation()}>
-            <div className="px-6 py-4 border-b border-[#26262A] flex justify-between items-center bg-[#131315]">
-              <h3 className="text-lg font-bold text-white">Compartilhar Orçamento</h3>
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4" onClick={() => setShareData(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Compartilhar Orçamento"
+            className="w-full max-w-md max-h-[86dvh] flex flex-col rounded-[22px] overflow-hidden bg-[#131315] border border-[#26262A] text-white"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#26262A] flex justify-between items-center bg-[#131315] shrink-0">
+              <h3 className="text-[16px] sm:text-lg font-bold text-white">Compartilhar Orçamento</h3>
               <button
                 type="button"
                 onClick={() => setShareData(null)}
@@ -2229,7 +2249,7 @@ export default function Budgets() {
               </button>
             </div>
             
-            <div className="p-5 space-y-3">
+            <div className="p-4 sm:p-5 space-y-2.5 sm:space-y-3 overflow-y-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -2320,14 +2340,20 @@ export default function Budgets() {
 
       {/* Hard Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4 backdrop-blur-sm animate-fade-in" onClick={() => setDeleteConfirmId(null)}>
-          <div className="w-full max-w-sm rounded-[22px] overflow-hidden bg-[#131315] border border-[#26262A] relative z-10 text-white" onClick={e => e.stopPropagation()}>
-            <div className="p-6 text-center">
-              <div className="w-12 h-12 bg-rose-500/10 rounded-[14px] flex items-center justify-center mx-auto mb-4 border border-rose-500/20">
-                <Trash2 size={22} className="text-rose-500" />
+        <div className="fixed inset-0 z-[10000] bg-black/75 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm animate-fade-in" onClick={() => setDeleteConfirmId(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Excluir Definitivamente"
+            className="w-full max-w-sm rounded-[22px] overflow-hidden bg-[#131315] border border-[#26262A] relative z-10 text-white"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="p-5 sm:p-6 text-center">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 bg-rose-500/10 rounded-[14px] flex items-center justify-center mx-auto mb-3.5 sm:mb-4 border border-rose-500/20">
+                <Trash2 size={20} className="sm:w-[22px] sm:h-[22px] text-rose-500" />
               </div>
-              <h3 className="text-lg font-extrabold text-white mb-2">Excluir Definitivamente?</h3>
-              <p className="text-zinc-400 text-[13px] mb-6 leading-relaxed">
+              <h3 className="text-[16px] sm:text-lg font-extrabold text-white mb-1.5 sm:mb-2">Excluir Definitivamente?</h3>
+              <p className="text-zinc-400 text-[13px] mb-5 sm:mb-6 leading-relaxed">
                 Esta ação não pode ser desfeita. O orçamento será removido permanentemente do sistema.
               </p>
               <div className="flex gap-2.5">

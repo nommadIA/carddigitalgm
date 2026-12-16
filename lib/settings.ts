@@ -10,6 +10,38 @@ export type ThemePreset = {
   font_family: string;
 };
 
+export type ThemeBgProfile = {
+  opacity: number;
+  scale: number;
+  blur: number;
+  mobileOpacity: number;
+  mobileScale: number;
+  mobileBlur: number;
+};
+
+export type BgThemeConfig = {
+  light?: Partial<ThemeBgProfile>;
+  dark?: Partial<ThemeBgProfile>;
+};
+
+export const DEFAULT_LIGHT_BG_PROFILE: ThemeBgProfile = {
+  opacity: 0.32,
+  scale: 1.2,
+  blur: 0,
+  mobileOpacity: 0.32,
+  mobileScale: 1.2,
+  mobileBlur: 0,
+};
+
+export const DEFAULT_DARK_BG_PROFILE: ThemeBgProfile = {
+  opacity: 1,
+  scale: 1,
+  blur: 0,
+  mobileOpacity: 1,
+  mobileScale: 1.1,
+  mobileBlur: 0,
+};
+
 export type AppSettings = {
   id?: string;
   tenant_id?: string | null;
@@ -59,6 +91,7 @@ export type AppSettings = {
   mobile_app_background_pos_y?: string;
   mobile_app_background_scale?: number;
   mobile_app_background_blur?: number;
+  bg_theme_config?: BgThemeConfig | null;
 
   app_scale?: number | null;
   mobile_scale?: number | null;
@@ -431,6 +464,163 @@ export function getTenantStorageKey(tenantId?: string | null): string {
   return tid ? `gm.settings.cache.${tid}` : LOCAL_KEY;
 }
 
+function getThemeBgStorageKey(tenantId?: string | null): string {
+  const tid = tenantId || (typeof localStorage !== "undefined" ? localStorage.getItem("tenant_id") : null);
+  return tid ? `gm_bg_theme_cfg_${tid}` : "gm_bg_theme_cfg_default";
+}
+
+export function readThemeBgConfigLocal(tenantId?: string | null): BgThemeConfig | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw =
+      localStorage.getItem(getThemeBgStorageKey(tenantId)) ||
+      localStorage.getItem("gm_bg_theme_cfg_default");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveThemeBgConfigLocal(config: BgThemeConfig, tenantId?: string | null) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const serialized = JSON.stringify(config);
+    localStorage.setItem(getThemeBgStorageKey(tenantId), serialized);
+    localStorage.setItem("gm_bg_theme_cfg_default", serialized);
+  } catch {}
+}
+
+function clampBgNum(v: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+export function getThemeBgProfile(
+  settings: AppSettings | null | undefined,
+  mode: "light" | "dark",
+  tenantId?: string | null
+): ThemeBgProfile {
+  const defaults = mode === "light" ? DEFAULT_LIGHT_BG_PROFILE : DEFAULT_DARK_BG_PROFILE;
+  const tid = tenantId || settings?.tenant_id || null;
+  const localCfg = readThemeBgConfigLocal(tid);
+  const saved =
+    settings?.bg_theme_config?.[mode] ||
+    settings?.bio_config?.bg_theme_config?.[mode] ||
+    localCfg?.[mode];
+
+  if (saved && typeof saved === "object") {
+    return {
+      opacity: clampBgNum(saved.opacity, 0, 1, defaults.opacity),
+      scale: clampBgNum(saved.scale, 0.5, 5, defaults.scale),
+      blur: clampBgNum(saved.blur, 0, 24, defaults.blur),
+      mobileOpacity: clampBgNum(saved.mobileOpacity, 0, 1, defaults.mobileOpacity),
+      mobileScale: clampBgNum(saved.mobileScale, 0.5, 5, defaults.mobileScale),
+      mobileBlur: clampBgNum(saved.mobileBlur, 0, 24, defaults.mobileBlur),
+    };
+  }
+
+  return { ...defaults };
+}
+
+export function applyBackgroundToDOM(
+  s: AppSettings | null | undefined,
+  modeOverride?: "light" | "dark",
+  tenantId?: string | null
+) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const mode: "light" | "dark" =
+    modeOverride ||
+    (typeof localStorage !== "undefined" && localStorage.getItem("theme") === "light"
+      ? "light"
+      : "dark");
+
+  const src = s || DEFAULT_SETTINGS;
+  const tid = tenantId || src.tenant_id || null;
+  const profile = getThemeBgProfile(src, mode, tid);
+
+  const rawDesktopUrl = src.app_background_url || null;
+  const isVideo =
+    Boolean(rawDesktopUrl?.toLowerCase().endsWith(".mp4") || rawDesktopUrl?.toLowerCase().endsWith(".webm"));
+  const desktopEnabledFlag = Number(src.app_background_opacity ?? 0) > 0;
+  const isBgActive = Boolean(rawDesktopUrl && desktopEnabledFlag);
+
+  const rawMobileUrl = src.mobile_app_background_url || rawDesktopUrl || null;
+  const mobileEnabledFlag = Number(src.mobile_app_background_opacity ?? src.app_background_opacity ?? 0) > 0;
+  const isMobileBgActive = Boolean(rawMobileUrl && mobileEnabledFlag);
+
+  const effectiveBgOpacity = isBgActive ? clampBgNum(profile.opacity, 0, 1, mode === "light" ? 0.32 : 1) : 0;
+  const effectiveMobileOpacity = isMobileBgActive
+    ? clampBgNum(profile.mobileOpacity, 0, 1, mode === "light" ? 0.32 : 1)
+    : 0;
+
+  const hasVisibleDesktop = isBgActive && effectiveBgOpacity > 0;
+  const hasVisibleMobile = isMobileBgActive && effectiveMobileOpacity > 0;
+
+  if (isVideo && hasVisibleDesktop) {
+    root.style.setProperty("--gm-app-bg-url", "none");
+  } else {
+    root.style.setProperty(
+      "--gm-app-bg-url",
+      hasVisibleDesktop && rawDesktopUrl ? `url("${rawDesktopUrl}")` : "none"
+    );
+  }
+
+  if (hasVisibleDesktop || hasVisibleMobile) {
+    root.classList.add("gm-has-bg");
+    document.body?.classList.add("gm-has-bg");
+  } else {
+    root.classList.remove("gm-has-bg");
+    document.body?.classList.remove("gm-has-bg");
+  }
+
+  const videoEl = document.getElementById("gm-video-bg") as HTMLVideoElement | null;
+  if (videoEl) {
+    if (isVideo && hasVisibleDesktop && rawDesktopUrl) {
+      if (videoEl.src !== rawDesktopUrl) {
+        videoEl.src = rawDesktopUrl;
+      }
+      videoEl.style.display = "block";
+    } else {
+      videoEl.style.display = "none";
+      if (videoEl.src) videoEl.src = "";
+    }
+  }
+
+  // Desktop: ajustes 100% livres (opacidade, zoom e desfoque exatos sem overrides artificiais)
+  const resolvedScale = clampBgNum(profile.scale, 0.5, 5, mode === "light" ? 1.2 : 1);
+  const resolvedBlur = Math.round(clampBgNum(profile.blur, 0, 24, 0));
+
+  root.style.setProperty("--gm-app-bg-fit", String(src.app_background_fit || "cover"));
+  root.style.setProperty("--gm-app-bg-opacity", String(effectiveBgOpacity));
+  root.style.setProperty("--gm-app-bg-pos-x", src.app_background_pos_x || "50%");
+  root.style.setProperty("--gm-app-bg-pos-y", src.app_background_pos_y || "50%");
+  root.style.setProperty("--gm-app-bg-scale", String(resolvedScale));
+  root.style.setProperty("--gm-app-bg-blur", `${resolvedBlur}px`);
+  root.style.setProperty("--gm-app-bg-blur-effective", `${resolvedBlur}px`);
+  root.style.setProperty("--gm-app-bg-filter", resolvedBlur > 0 ? `blur(${resolvedBlur}px)` : "none");
+
+  // Mobile: ajustes 100% livres
+  const resolvedMobileScale = clampBgNum(profile.mobileScale, 0.5, 5, mode === "light" ? 1.2 : 1.1);
+  const resolvedMobileBlur = Math.round(clampBgNum(profile.mobileBlur, 0, 24, 0));
+
+  root.style.setProperty(
+    "--gm-mobile-bg-url",
+    hasVisibleMobile && rawMobileUrl ? `url("${rawMobileUrl}")` : "none"
+  );
+  root.style.setProperty("--gm-mobile-bg-fit", String(src.mobile_app_background_fit || src.app_background_fit || "cover"));
+  root.style.setProperty("--gm-mobile-bg-opacity", String(effectiveMobileOpacity));
+  root.style.setProperty("--gm-mobile-bg-pos-x", src.mobile_app_background_pos_x || src.app_background_pos_x || "50%");
+  root.style.setProperty("--gm-mobile-bg-pos-y", src.mobile_app_background_pos_y || src.app_background_pos_y || "50%");
+  root.style.setProperty("--gm-mobile-bg-scale", String(resolvedMobileScale));
+  root.style.setProperty("--gm-mobile-bg-blur", `${resolvedMobileBlur}px`);
+  root.style.setProperty("--gm-mobile-bg-blur-effective", `${resolvedMobileBlur}px`);
+  root.style.setProperty("--gm-mobile-bg-filter", resolvedMobileBlur > 0 ? `blur(${resolvedMobileBlur}px)` : "none");
+}
+
 export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: string | null) {
   const root = document.documentElement;
 
@@ -620,78 +810,22 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
   if (btnIcon) root.style.setProperty("--gm-btn-icon", btnIcon);
   else root.style.removeProperty("--gm-btn-icon");
 
-  // Background do app (imagem/video)
-  const isVideo = s.app_background_url?.toLowerCase().endsWith(".mp4") || s.app_background_url?.toLowerCase().endsWith(".webm");
-  const bgOpacityNum = Number(s.app_background_opacity ?? 0);
-  const isBgActive = Boolean(s.app_background_url && bgOpacityNum > 0);
+  // Background do app (imagem/video) — respeita o perfil do tema ativo (Claro/Escuro) sem apagar fundo em atualizações parciais de cores
+  const hasBgFieldsInPayload =
+    "app_background_url" in s ||
+    "app_background_opacity" in s ||
+    "mobile_app_background_url" in s ||
+    "mobile_app_background_opacity" in s ||
+    "bg_theme_config" in s;
 
-  const mobileBgOpacityNum = Number(s.mobile_app_background_opacity ?? s.app_background_opacity ?? 0);
-  const isMobileBgActive = Boolean((s.mobile_app_background_url || s.app_background_url) && mobileBgOpacityNum > 0);
-  
-  if (isVideo && isBgActive) {
-    root.style.setProperty("--gm-app-bg-url", "none");
+  if (hasBgFieldsInPayload) {
+    applyBackgroundToDOM(s, savedTheme, tid);
   } else {
-    root.style.setProperty("--gm-app-bg-url", isBgActive && s.app_background_url ? `url("${s.app_background_url}")` : "none");
-  }
-  
-  if (isBgActive || isMobileBgActive) {
-    root.classList.add("gm-has-bg");
-    document.body?.classList.add("gm-has-bg");
-  } else {
-    root.classList.remove("gm-has-bg");
-    document.body?.classList.remove("gm-has-bg");
-  }
-  
-  const videoEl = document.getElementById("gm-video-bg") as HTMLVideoElement;
-  if (videoEl) {
-    if (isVideo && isBgActive && s.app_background_url) {
-      if (videoEl.src !== s.app_background_url) {
-        videoEl.src = s.app_background_url;
-      }
-      videoEl.style.display = "block";
-    } else {
-      videoEl.style.display = "none";
-      videoEl.src = "";
+    const cachedBgSource = readSettingsLocal(tid);
+    if (cachedBgSource) {
+      applyBackgroundToDOM(cachedBgSource, savedTheme, tid);
     }
   }
-
-  root.style.setProperty("--gm-app-bg-fit", String(s.app_background_fit || "cover"));
-  const effectiveBgOpacity = isBgActive ? (bgOpacityNum <= 0.25 ? 1 : bgOpacityNum) : 0;
-  root.style.setProperty("--gm-app-bg-opacity", String(effectiveBgOpacity));
-  root.style.setProperty("--gm-app-bg-pos-x", s.app_background_pos_x || "50%");
-  root.style.setProperty("--gm-app-bg-pos-y", s.app_background_pos_y || "50%");
-  const resolvedScale = Math.max(Number(s.app_background_scale ?? 1.05), 1.05);
-  root.style.setProperty("--gm-app-bg-scale", String(resolvedScale));
-  root.style.setProperty("--gm-app-bg-blur", (s.app_background_blur ?? 0) + "px");
-
-  // ✅ auto-dimming do blur
-  const op = isBgActive ? effectiveBgOpacity : 0;
-  const blur = Number(s.app_background_blur ?? 0);
-  const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-  const factor = clamp(op * 1.2, 0.25, 1);
-  const effectiveBlur = Math.round(blur * factor);
-  root.style.setProperty("--gm-app-bg-blur-effective", `${effectiveBlur}px`);
-  root.style.setProperty("--gm-app-bg-filter", effectiveBlur > 0 ? `blur(${effectiveBlur}px)` : "none");
-
-  // Mobile backgrounds
-  const mobileBgUrlResolved = isMobileBgActive ? (s.mobile_app_background_url || s.app_background_url) : null;
-  root.style.setProperty("--gm-mobile-bg-url", mobileBgUrlResolved ? `url("${mobileBgUrlResolved}")` : "none");
-  root.style.setProperty("--gm-mobile-bg-fit", String(s.mobile_app_background_fit || s.app_background_fit || "cover"));
-  const effectiveMobileOpacity = isMobileBgActive ? (mobileBgOpacityNum <= 0.25 ? 1 : mobileBgOpacityNum) : 0;
-  root.style.setProperty("--gm-mobile-bg-opacity", String(effectiveMobileOpacity));
-  root.style.setProperty("--gm-mobile-bg-pos-x", s.mobile_app_background_pos_x || s.app_background_pos_x || "50%");
-  root.style.setProperty("--gm-mobile-bg-pos-y", s.mobile_app_background_pos_y || s.app_background_pos_y || "50%");
-  const resolvedMobileScale = Math.max(Number(s.mobile_app_background_scale ?? 1.05), 1.05);
-  root.style.setProperty("--gm-mobile-bg-scale", String(resolvedMobileScale));
-  root.style.setProperty("--gm-mobile-bg-blur", (s.mobile_app_background_blur ?? s.app_background_blur ?? 0) + "px");
-
-  // ✅ auto-dimming do blur (Mobile)
-  const mop = isMobileBgActive ? mobileBgOpacityNum : 0;
-  const mblur = Number(s.mobile_app_background_blur ?? s.app_background_blur ?? 0);
-  const mfactor = clamp(mop * 1.2, 0.25, 1);
-  const meffectiveBlur = Math.round(mblur * mfactor);
-  root.style.setProperty("--gm-mobile-bg-blur-effective", `${meffectiveBlur}px`);
-  root.style.setProperty("--gm-mobile-bg-filter", meffectiveBlur > 0 ? `blur(${meffectiveBlur}px)` : "none");
 
   // ✅ Escala Global do App (Zoom - Padronizado e proporcional)
   let scale = Number(s.app_scale ?? 1.0);
@@ -730,6 +864,10 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
   if (persist) {
     try {
       writeSettingsLocal(s, tid);
+      const bgCfgToPersist = s.bg_theme_config || s.bio_config?.bg_theme_config;
+      if (bgCfgToPersist && typeof bgCfgToPersist === "object") {
+        saveThemeBgConfigLocal(bgCfgToPersist, tid);
+      }
       if (tid) {
         if (savedDark) localStorage.setItem(`gm_colors_dark_${tid}`, JSON.stringify(savedDark));
         if (savedBtnDark) localStorage.setItem(`gm_button_dark_${tid}`, JSON.stringify(savedBtnDark));
@@ -1042,20 +1180,25 @@ export async function upsertSettingsSupabase(tenantId: string | null, patch: Par
   const currentBio = (cached?.bio_config && typeof cached.bio_config === "object") ? cached.bio_config : {};
 
   if (patch.bio_config !== undefined) {
-    // Salvamento explícito originado da bio: mescla com os defaults preservando dados
+    // Salvamento explícito originado da bio ou configurações: mescla com os defaults preservando dados
     payload.bio_config = {
       ...baseBio,
       ...currentBio,
-      ...patch.bio_config
+      ...patch.bio_config,
+      ...(patch.bg_theme_config ? { bg_theme_config: patch.bg_theme_config } : {}),
     };
   } else {
-    // Salvamento veio do app (Configurações, Orçamentos, etc.): NÃO toca na bio_config nem injeta botões do app nela!
-    payload.bio_config = Object.keys(currentBio).length > 0 ? currentBio : (isGM ? baseBio : null);
+    // Salvamento veio do app (Configurações, Orçamentos, etc.): NÃO toca na bio_config, apenas preserva/atualiza bg_theme_config se enviado
+    const mergedBioForApp = Object.keys(currentBio).length > 0 ? { ...currentBio } : (isGM ? { ...baseBio } : {});
+    if (patch.bg_theme_config) {
+      mergedBioForApp.bg_theme_config = patch.bg_theme_config;
+    }
+    payload.bio_config = Object.keys(mergedBioForApp).length > 0 ? mergedBioForApp : null;
   }
 
   if (payload.app_background_opacity != null) {
     const v = Number(payload.app_background_opacity);
-    payload.app_background_opacity = Number.isFinite(v) ? v : 0.18;
+    payload.app_background_opacity = Number.isFinite(v) ? v : 1;
   }
 
   // normaliza horários
@@ -1067,9 +1210,14 @@ export async function upsertSettingsSupabase(tenantId: string | null, patch: Par
   if (tid) {
     if (payload.button_config_dark) localStorage.setItem(`gm_button_dark_${tid}`, JSON.stringify(payload.button_config_dark));
   }
+  const resolvedBgThemeCfg = payload.bg_theme_config || payload.bio_config?.bg_theme_config;
+  if (resolvedBgThemeCfg && typeof resolvedBgThemeCfg === "object") {
+    saveThemeBgConfigLocal(resolvedBgThemeCfg, tid);
+  }
 
   // Removemos chaves de colunas virtuais/dinâmicas para enviar ao Supabase sem gerar aviso PGRST204 de coluna ausente
   const dbPayload: any = { ...payload };
+  delete dbPayload.bg_theme_config;
   delete dbPayload.button_config_light;
   delete dbPayload.button_config_dark;
   delete dbPayload.button_bg;

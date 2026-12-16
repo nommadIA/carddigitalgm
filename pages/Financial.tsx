@@ -489,10 +489,10 @@ export default function Financial() {
         {/* HERO BANNER FINANCEIRO (PADRONIZADO NO MESMO TAMANHO DO DASHBOARD NO MOBILE) */}
         <section className="gm-enf-hero gm-page-hero relative overflow-hidden">
           <TopBannerBackground slotId="hero_financial" />
-          <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-5 w-full">
-            <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
-              <div className="gm-hero-icon-box w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-                <Wallet size={24} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+          <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5 sm:gap-5 w-full">
+            <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 min-w-0 pr-7 sm:pr-0">
+              <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
+                <Wallet size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
               </div>
               <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
                 <h1 className="truncate max-w-full">

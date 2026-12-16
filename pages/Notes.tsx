@@ -1460,7 +1460,7 @@ export default function Notes() {
         }
         if (result.error) throw result.error;
         savedNote = result.data;
-        setNotes((prev) => [result.data, ...prev]);
+        setNotes((prev) => [result.data, ...prev.filter((n) => n.id !== result.data.id)]);
         setEditingNote(result.data);
       }
 

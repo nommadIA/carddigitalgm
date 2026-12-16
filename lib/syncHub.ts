@@ -1,6 +1,6 @@
 // lib/syncHub.ts
 import { supabase } from "./supabase";
-import { AppSettings, applySettingsToDOM, writeSettingsLocal, fetchSettingsSupabase } from "./settings";
+import { AppSettings, BgThemeConfig, applySettingsToDOM, writeSettingsLocal, fetchSettingsSupabase, saveThemeBgConfigLocal } from "./settings";
 import { triggerRealNotification, getUserRegisteredLogo } from "./realNotification";
 
 export interface SyncNotificationItem {
@@ -33,6 +33,7 @@ export interface SyncBackgroundPayload {
   mobileBgFit?: string;
   mobileBgPosX?: string;
   mobileBgPosY?: string;
+  bgThemeConfig?: BgThemeConfig;
   timestamp: number;
 }
 
@@ -839,22 +840,34 @@ async function handleIncomingBackgroundSync(bg: SyncBackgroundPayload, tenantId:
     const updated: AppSettings = {
       ...(current || {}),
       app_background_url: bg.bgUrl !== undefined ? bg.bgUrl : current?.app_background_url,
-      app_background_opacity: bg.enabled ? (bg.bgOpacity ?? 0.18) : 0,
+      app_background_opacity: bg.enabled ? (bg.bgOpacity ?? 1) : 0,
       app_background_scale: bg.bgScale ?? current?.app_background_scale ?? 1,
-      app_background_blur: bg.bgBlur ?? current?.app_background_blur ?? 10,
+      app_background_blur: bg.bgBlur ?? current?.app_background_blur ?? 0,
       app_background_fit: bg.bgFit ?? current?.app_background_fit ?? "cover",
       app_background_pos_x: bg.bgPosX ?? current?.app_background_pos_x ?? "50%",
       app_background_pos_y: bg.bgPosY ?? current?.app_background_pos_y ?? "50%",
 
       mobile_app_background_url: bg.mobileBgUrl !== undefined ? bg.mobileBgUrl : current?.mobile_app_background_url,
-      mobile_app_background_opacity: bg.enabled ? (bg.mobileBgOpacity ?? 0.18) : 0,
-      mobile_app_background_scale: bg.mobileBgScale ?? current?.mobile_app_background_scale ?? 1.2,
-      mobile_app_background_blur: bg.mobileBgBlur ?? current?.mobile_app_background_blur ?? 10,
+      mobile_app_background_opacity: bg.enabled ? (bg.mobileBgOpacity ?? 1) : 0,
+      mobile_app_background_scale: bg.mobileBgScale ?? current?.mobile_app_background_scale ?? 1.1,
+      mobile_app_background_blur: bg.mobileBgBlur ?? current?.mobile_app_background_blur ?? 0,
       mobile_app_background_fit: bg.mobileBgFit ?? current?.mobile_app_background_fit ?? "cover",
       mobile_app_background_pos_x: bg.mobileBgPosX ?? current?.mobile_app_background_pos_x ?? "50%",
       mobile_app_background_pos_y: bg.mobileBgPosY ?? current?.mobile_app_background_pos_y ?? "50%",
+      ...(bg.bgThemeConfig
+        ? {
+            bg_theme_config: bg.bgThemeConfig,
+            bio_config: {
+              ...(current?.bio_config || {}),
+              bg_theme_config: bg.bgThemeConfig,
+            },
+          }
+        : {}),
     };
 
+    if (bg.bgThemeConfig) {
+      saveThemeBgConfigLocal(bg.bgThemeConfig, tenantId);
+    }
     writeSettingsLocal(updated, tenantId);
     applySettingsToDOM(updated, true, tenantId);
     window.dispatchEvent(new CustomEvent("gm_settings_updated", { detail: updated }));

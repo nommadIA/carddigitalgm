@@ -764,23 +764,23 @@ export function NewBudgetModal({
   if (step === "pick" && !budgetToEditId) {
     return createPortal(
       <div
-        className="gm-nb-backdrop gm-raw-dialog fixed inset-0 z-[10050] flex items-center justify-center p-4 sm:p-6 animate-fade-in"
+        className="gm-nb-backdrop gm-raw-dialog fixed inset-0 z-[10050] flex items-center justify-center p-3 sm:p-6 animate-fade-in"
         onClick={onClose}
       >
         <div
-          className="gm-nb-picker-shell gm-raw-dialog relative w-full max-w-[680px] rounded-[28px] p-6 sm:p-8 overflow-hidden"
+          className="gm-nb-picker-shell gm-raw-dialog relative w-full max-w-[680px] max-h-[calc(100dvh-28px)] overflow-y-auto rounded-[22px] sm:rounded-[28px] p-5 sm:p-8"
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="true"
           aria-label="Novo Orçamento"
         >
           {/* Header */}
-          <div className="flex items-start justify-between gap-4 mb-6">
+          <div className="flex items-start justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
             <div className="min-w-0">
-              <h2 className="gm-nb-title text-[22px] sm:text-[26px] font-extrabold tracking-[-0.03em] leading-tight">
+              <h2 className="gm-nb-title text-[19px] sm:text-[26px] font-extrabold tracking-[-0.03em] leading-tight">
                 Novo Orçamento
               </h2>
-              <p className="gm-nb-muted text-[13.5px] mt-1.5 leading-relaxed">
+              <p className="gm-nb-muted text-[12.5px] sm:text-[13.5px] mt-1 sm:mt-1.5 leading-relaxed">
                 Selecione o modelo de proposta ideal para este projeto.
               </p>
             </div>
@@ -789,23 +789,23 @@ export function NewBudgetModal({
               type="button"
               onClick={onClose}
               aria-label="Fechar"
-              className="gm-nb-icon-btn w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95"
+              className="gm-nb-icon-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95"
             >
               <X size={17} />
             </button>
           </div>
 
           {/* Choice Cards — Neutral Crystal Glass Idle · Vibrant Orange on Hover */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             {/* Agência & Design */}
             <button
               type="button"
               onClick={() => handleSelectMode("agency")}
-              className="gm-nb-choice-card group text-left rounded-[22px] p-5 sm:p-6 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-none"
+              className="gm-nb-choice-card group text-left rounded-[18px] sm:rounded-[22px] p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-5 cursor-pointer focus-visible:outline-none"
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="gm-nb-choice-icon w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 transition-all duration-200">
-                  <Palette size={22} strokeWidth={2} />
+                <div className="gm-nb-choice-icon w-10 h-10 sm:w-12 sm:h-12 rounded-[13px] sm:rounded-[16px] flex items-center justify-center shrink-0 transition-all duration-200">
+                  <Palette size={20} strokeWidth={2} className="sm:w-[22px] sm:h-[22px]" />
                 </div>
                 <span className="gm-nb-choice-arrow w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-200">
                   <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -813,15 +813,15 @@ export function NewBudgetModal({
               </div>
 
               <div>
-                <h3 className="gm-nb-title text-[17px] font-extrabold tracking-[-0.02em] transition-colors duration-200">
+                <h3 className="gm-nb-title text-[15.5px] sm:text-[17px] font-extrabold tracking-[-0.02em] transition-colors duration-200">
                   Agência &amp; Design
                 </h3>
-                <p className="gm-nb-muted text-[13px] mt-1.5 leading-relaxed">
+                <p className="gm-nb-muted text-[12.5px] sm:text-[13px] mt-1 sm:mt-1.5 leading-relaxed">
                   Orçamentos baseados em serviços, artes digitais, social media e criação.
                 </p>
               </div>
 
-              <div className="gm-nb-choice-meta flex items-center flex-wrap gap-x-2 gap-y-1 text-[11.5px] font-semibold pt-2 border-t border-white/[0.08] transition-colors duration-200">
+              <div className="gm-nb-choice-meta flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] sm:text-[11.5px] font-semibold pt-2 border-t border-white/[0.08] transition-colors duration-200">
                 <span>Serviços</span>
                 <span aria-hidden="true" className="opacity-45">·</span>
                 <span>Criação</span>
@@ -834,11 +834,11 @@ export function NewBudgetModal({
             <button
               type="button"
               onClick={() => handleSelectMode("print")}
-              className="gm-nb-choice-card group text-left rounded-[22px] p-5 sm:p-6 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-none"
+              className="gm-nb-choice-card group text-left rounded-[18px] sm:rounded-[22px] p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-5 cursor-pointer focus-visible:outline-none"
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="gm-nb-choice-icon w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 transition-all duration-200">
-                  <Printer size={22} strokeWidth={2} />
+                <div className="gm-nb-choice-icon w-10 h-10 sm:w-12 sm:h-12 rounded-[13px] sm:rounded-[16px] flex items-center justify-center shrink-0 transition-all duration-200">
+                  <Printer size={20} strokeWidth={2} className="sm:w-[22px] sm:h-[22px]" />
                 </div>
                 <span className="gm-nb-choice-arrow w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-200">
                   <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -846,15 +846,15 @@ export function NewBudgetModal({
               </div>
 
               <div>
-                <h3 className="gm-nb-title text-[17px] font-extrabold tracking-[-0.02em] transition-colors duration-200">
+                <h3 className="gm-nb-title text-[15.5px] sm:text-[17px] font-extrabold tracking-[-0.02em] transition-colors duration-200">
                   Impressão &amp; Gráfica
                 </h3>
-                <p className="gm-nb-muted text-[13px] mt-1.5 leading-relaxed">
+                <p className="gm-nb-muted text-[12.5px] sm:text-[13px] mt-1 sm:mt-1.5 leading-relaxed">
                   Cálculo automático de lonas (m²), adesivos e materiais gráficos em geral.
                 </p>
               </div>
 
-              <div className="gm-nb-choice-meta flex items-center flex-wrap gap-x-2 gap-y-1 text-[11.5px] font-semibold pt-2 border-t border-white/[0.08] transition-colors duration-200">
+              <div className="gm-nb-choice-meta flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] sm:text-[11.5px] font-semibold pt-2 border-t border-white/[0.08] transition-colors duration-200">
                 <span>Cálculo m²</span>
                 <span aria-hidden="true" className="opacity-45">·</span>
                 <span>Comunicação Visual</span>
@@ -883,15 +883,15 @@ export function NewBudgetModal({
       onClick={onClose}
     >
       <div
-        className="gm-nb-editor-modal gm-raw-dialog relative w-full max-w-[1040px] h-[94dvh] sm:h-[min(90dvh,860px)] rounded-[24px] sm:rounded-[28px] flex flex-col overflow-hidden"
+        className="gm-nb-editor-modal gm-raw-dialog relative w-full max-w-[1040px] h-[calc(100dvh-20px)] sm:h-[min(90dvh,860px)] rounded-[22px] sm:rounded-[28px] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={headerTitle}
       >
         {/* 1. Integrated Glass Modal Header */}
-        <header className="gm-nb-topbar shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="gm-nb-topbar shrink-0 px-3.5 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-3 z-20">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             {!budgetToEditId && (
               <button
                 type="button"
@@ -903,8 +903,8 @@ export function NewBudgetModal({
               </button>
             )}
 
-            <div className="min-w-0 flex items-center gap-3 flex-wrap">
-              <h2 className="gm-nb-title text-[17px] sm:text-[19px] font-extrabold tracking-[-0.025em] leading-none truncate">
+            <div className="min-w-0 flex items-center gap-2 sm:gap-3 flex-wrap">
+              <h2 className="gm-nb-title text-[16px] sm:text-[19px] font-extrabold tracking-[-0.025em] leading-none truncate">
                 {headerTitle}
               </h2>
 

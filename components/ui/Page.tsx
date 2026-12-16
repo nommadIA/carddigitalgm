@@ -80,13 +80,13 @@ export function Page({
     <div className={`min-h-full flex flex-col w-full min-w-0 ${className || ""}`}>
       {showHeader && (
         <>
-          <header className="gm-page-hero gm-enf-hero relative overflow-hidden mb-4 sm:mb-6">
+          <header className="gm-page-hero gm-enf-hero relative overflow-hidden mb-3 md:mb-6">
             <TopBannerBackground slotId={resolvedSlot} />
-            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-5 w-full">
-              <div className="gm-hero-brand-row w-full lg:w-auto min-w-0 flex-1 flex flex-row items-center gap-3.5 sm:gap-5 text-left pr-6 sm:pr-0">
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5 w-full">
+              <div className="gm-hero-brand-row w-full lg:w-auto min-w-0 flex-1 flex flex-row items-center gap-3 sm:gap-5 text-left pr-7 sm:pr-0">
                 {/* Ícone padronizado ao lado do título em todas as janelas */}
-                <div className="gm-hero-icon-box w-[52px] h-[52px] sm:w-[60px] sm:h-[60px] rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-                  <HeroIcon size={24} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+                <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
+                  <HeroIcon size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
                 </div>
 
                 <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
@@ -127,7 +127,7 @@ export function Page({
           )}
         </>
       )}
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col gap-4 sm:gap-6 pb-5 sm:pb-6">{children}</div>
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col gap-3.5 sm:gap-6 pb-4 sm:pb-6">{children}</div>
     </div>
   );
 }

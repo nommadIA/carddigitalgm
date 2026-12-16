@@ -3,11 +3,25 @@
  * Motor IDM Pro: Multi-Segmentação Paralela e Download Direto Sem Restrições
  */
 
+export interface MediaCarouselItem {
+  index: number;
+  type: 'image' | 'video';
+  title: string;
+  thumbnail: string;
+  directUrl: string;
+  imageUrl?: string;
+  extension: 'jpg' | 'png' | 'mp4';
+  width?: number;
+  height?: number;
+}
+
 export interface MediaMetadata {
   url: string;
   platform: 'youtube' | 'tiktok' | 'kwai' | 'instagram' | 'twitter' | 'facebook' | 'vimeo' | 'pinterest' | 'adult' | 'image' | 'generic';
   platformLabel: string;
   detectedMediaKind?: 'video' | 'audio' | 'image';
+  isCarousel?: boolean;
+  carouselItems?: MediaCarouselItem[];
   title: string;
   author: string;
   thumbnail: string;
@@ -67,16 +81,13 @@ export function detectPlatform(url: string): MediaMetadata['platform'] {
   if (u.includes('kwai.com') || u.includes('kw.ai') || u.includes('kuaishou.com')) return 'kwai';
   if (u.includes('instagram.com')) return 'instagram';
   if (u.includes('twitter.com') || u.includes('x.com')) return 'twitter';
-  if (u.includes('facebook.com') || u.includes('fb.watch')) return 'facebook';
+  if (u.includes('facebook.com') || u.includes('fb.watch') || u.includes('fb.com')) return 'facebook';
   if (u.includes('vimeo.com')) return 'vimeo';
   if (u.includes('pinterest.com') || u.includes('pin.it')) return 'pinterest';
   if (
-    u.includes('xvideos.com') ||
-    u.includes('xnxx.com') ||
-    u.includes('pornhub.com') ||
-    u.includes('redtube.com') ||
-    u.includes('youporn.com') ||
-    u.includes('spankbang.com')
+    /(?:pornhub|xvideos\d*|xnxx\d*|xhamster\d*|redtube|youporn|spankbang|eporner|tube8|txxx|beeg|tnaflix|drtuber|hqporner|porntrex|motherless|erome|bunkr|rule34video|youjizz|porn\.com|sunporno|vporn|xtube|thumbzilla|gotporn|4tube|pornone|faphouse|hclips|upornia|voyeurhit|nuvid|empflix|keezmovies|extremetube|slutload|xfreehd|thisvid|sxyprn|daftsex)\./i.test(
+      u
+    )
   ) {
     return 'adult';
   }
@@ -94,11 +105,11 @@ export function getPlatformBadge(platform: MediaMetadata['platform']): { label: 
     case 'kwai':
       return { label: 'Kwai Vídeo', color: '#FF5E00', bg: 'rgba(255, 94, 0, 0.15)' };
     case 'instagram':
-      return { label: 'Instagram Reels', color: '#E1306C', bg: 'rgba(225, 48, 108, 0.15)' };
+      return { label: 'Instagram', color: '#E1306C', bg: 'rgba(225, 48, 108, 0.15)' };
     case 'twitter':
       return { label: 'X (Twitter)', color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.15)' };
     case 'facebook':
-      return { label: 'Facebook Vídeo', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.15)' };
+      return { label: 'Facebook', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.15)' };
     case 'vimeo':
       return { label: 'Vimeo HD', color: '#06B6D4', bg: 'rgba(6, 182, 212, 0.15)' };
     case 'pinterest':
@@ -171,11 +182,18 @@ export async function fetchMediaMetadata(inputUrl: string): Promise<MediaMetadat
 
   const data = await res.json().catch(() => null);
   if (res.ok && data && data.success && Array.isArray(data.formats) && data.formats.length > 0) {
+    const rawCarousel = Array.isArray(data.carouselItems)
+      ? (data.carouselItems as MediaCarouselItem[]).filter(
+          (item) => item && typeof item.directUrl === 'string' && /^https?:\/\//i.test(item.directUrl)
+        )
+      : undefined;
     return {
       url: data.url || cleanUrl,
       platform: (data.platform as MediaMetadata['platform']) || detectPlatform(cleanUrl),
       platformLabel: data.platformLabel || getPlatformBadge(detectPlatform(cleanUrl)).label,
       detectedMediaKind: data.detectedMediaKind,
+      isCarousel: Boolean(data.isCarousel && rawCarousel && rawCarousel.length > 1),
+      carouselItems: rawCarousel && rawCarousel.length > 1 ? rawCarousel : undefined,
       title: data.title || 'Mídia Original',
       author: data.author || 'Canal Original',
       thumbnail: data.thumbnail || '',
@@ -225,14 +243,16 @@ export async function fetchMediaMetadata(inputUrl: string): Promise<MediaMetadat
   if (platform === 'youtube') {
     const ytId = extractYouTubeId(cleanUrl);
     if (ytId) {
+      const isShorts = /youtube\.com\/shorts\//i.test(cleanUrl);
+      const thumbUrl = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
       return {
         url: cleanUrl,
         platform: 'youtube',
-        platformLabel: 'YouTube',
+        platformLabel: isShorts ? 'YouTube Shorts' : 'YouTube',
         detectedMediaKind: 'video',
-        title: 'Vídeo do YouTube',
+        title: isShorts ? 'YouTube Shorts' : 'Vídeo do YouTube',
         author: 'YouTube',
-        thumbnail: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+        thumbnail: thumbUrl,
         formats: [
           {
             id: 'v_best',
@@ -243,11 +263,12 @@ export async function fetchMediaMetadata(inputUrl: string): Promise<MediaMetadat
             label: 'MP4 · Máxima Automática',
             badge: 'MAX AUTO',
             directUrl: cleanUrl,
+            isPopular: true,
           },
           {
             id: 'v_4k',
             type: 'video',
-            quality: '4k',
+            quality: '2160p',
             resolution: '3840x2160 4K Ultra HD',
             extension: 'mp4',
             label: 'MP4 · 4K Ultra HD',
@@ -262,6 +283,26 @@ export async function fetchMediaMetadata(inputUrl: string): Promise<MediaMetadat
             extension: 'mp4',
             label: 'MP4 · 1080p Full HD',
             badge: 'FULL HD',
+            directUrl: cleanUrl,
+          },
+          {
+            id: 'v_720',
+            type: 'video',
+            quality: '720p',
+            resolution: '1280x720 HD',
+            extension: 'mp4',
+            label: 'MP4 · 720p HD',
+            badge: 'HD 720P',
+            directUrl: cleanUrl,
+          },
+          {
+            id: 'v_480',
+            type: 'video',
+            quality: '480p',
+            resolution: '854x480 SD',
+            extension: 'mp4',
+            label: 'MP4 · 480p Padrão',
+            badge: '480P',
             directUrl: cleanUrl,
           },
           {
@@ -304,6 +345,16 @@ export async function fetchMediaMetadata(inputUrl: string): Promise<MediaMetadat
             badge: 'LEVE',
             directUrl: cleanUrl,
           },
+          {
+            id: 'i_thumb',
+            type: 'image',
+            quality: 'original',
+            resolution: 'Capa Original HD',
+            extension: 'jpg',
+            label: 'JPG · Capa Original HD',
+            badge: 'IMAGEM HD',
+            directUrl: `https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg`,
+          },
         ],
       };
     }
@@ -319,6 +370,9 @@ export interface BatchDownloadTask {
   id: string;
   serverJobId?: string;
   url: string;
+  directUrl?: string;
+  carouselIndex?: number;
+  carouselTotal?: number;
   title: string;
   author: string;
   thumbnail: string;
@@ -879,16 +933,31 @@ export async function downloadMediaItem(
   }
 }
 
-export function saveBlobToDevice(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
+const pendingBlobSaves: Array<{ blob: Blob; filename: string }> = [];
+let blobSaveQueueActive = false;
+
+function flushBlobSaveQueue() {
+  if (blobSaveQueueActive || pendingBlobSaves.length === 0) return;
+  blobSaveQueueActive = true;
+  const next = pendingBlobSaves.shift()!;
+  const url = URL.createObjectURL(next.blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
+  link.download = next.filename;
   link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  setTimeout(() => URL.revokeObjectURL(url), 12000);
+  setTimeout(() => {
+    blobSaveQueueActive = false;
+    flushBlobSaveQueue();
+  }, 360);
+}
+
+export function saveBlobToDevice(blob: Blob, filename: string) {
+  pendingBlobSaves.push({ blob, filename });
+  flushBlobSaveQueue();
 }
 
 function sanitizeFilename(name: string): string {

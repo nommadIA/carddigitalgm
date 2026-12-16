@@ -143,14 +143,32 @@ function buildSmartReferer(targetUrl: string, pageUrl?: string): string {
     if (host.includes("vimeo") || host.includes("vimeocdn") || host.includes("akamaized")) {
       return "https://vimeo.com/";
     }
+    if (host.includes("yt-dl.click") || host.includes("cnv.cx")) {
+      return "https://mp3youtube.cc/";
+    }
     if (host.includes("phncdn") || host.includes("pornhub")) {
       return "https://www.pornhub.com/";
     }
     if (host.includes("spankbang") || host.includes("sb-cd")) {
       return "https://spankbang.com/";
     }
-    if (host.includes("xvideos") || host.includes("xnxx")) {
+    if (host.includes("xvideos")) {
       return "https://www.xvideos.com/";
+    }
+    if (host.includes("xnxx")) {
+      return "https://www.xnxx.com/";
+    }
+    if (host.includes("xhamster") || host.includes("xhcdn")) {
+      return "https://xhamster.com/";
+    }
+    if (host.includes("redtube") || host.includes("rdtcdn")) {
+      return "https://www.redtube.com/";
+    }
+    if (host.includes("youporn") || host.includes("ypncdn")) {
+      return "https://www.youporn.com/";
+    }
+    if (host.includes("eporner")) {
+      return "https://www.eporner.com/";
     }
     if (pageUrl && isSafeExternalUrlSync(pageUrl)) {
       return `${new URL(pageUrl).origin}/`;
@@ -247,6 +265,18 @@ export interface ExtractedMediaFormat {
   isPopular?: boolean;
 }
 
+export interface MediaCarouselItem {
+  index: number;
+  type: "image" | "video";
+  title: string;
+  thumbnail: string;
+  directUrl: string;
+  imageUrl?: string;
+  extension: "jpg" | "png" | "mp4";
+  width?: number;
+  height?: number;
+}
+
 export interface ExtractedMediaResponse {
   success: boolean;
   url: string;
@@ -257,6 +287,8 @@ export interface ExtractedMediaResponse {
   platform: string;
   platformLabel: string;
   detectedMediaKind?: "video" | "audio" | "image";
+  isCarousel?: boolean;
+  carouselItems?: MediaCarouselItem[];
   formats: ExtractedMediaFormat[];
   error?: string;
 }
@@ -397,12 +429,26 @@ function isPornhubUrl(url: string): boolean {
   return /pornhub\.(?:com|org)/i.test(url);
 }
 
+function isXVideosOrXnxxUrl(url: string): boolean {
+  return /(?:xvideos\d*|xnxx\d*)\.(?:com|es|red|tv|health)/i.test(url);
+}
+
 function normalizeTargetUrl(url: string): string {
   let u = cleanYouTubeUrl(url.trim());
   try {
     const parsed = new URL(u);
-    if (/^([a-z0-9-]+\.)?pornhub\.(com|org)$/i.test(parsed.hostname)) {
+    const h = parsed.hostname.toLowerCase();
+    if (/^([a-z0-9-]+\.)?pornhub\.(com|org)$/i.test(h)) {
       parsed.hostname = "www.pornhub.com";
+      u = parsed.toString();
+    } else if (h === "m.facebook.com" || h === "mbasic.facebook.com" || h === "touch.facebook.com") {
+      parsed.hostname = "www.facebook.com";
+      u = parsed.toString();
+    } else if (h === "m.xvideos.com") {
+      parsed.hostname = "www.xvideos.com";
+      u = parsed.toString();
+    } else if (h === "m.xnxx.com") {
+      parsed.hostname = "www.xnxx.com";
       u = parsed.toString();
     }
   } catch {}
@@ -511,18 +557,11 @@ function formatYtDlpError(rawErr: string): { message: string; needsAuth: boolean
   };
 }
 
+const ADULT_DOMAIN_REGEX =
+  /(?:pornhub|xvideos\d*|xnxx\d*|xhamster\d*|redtube|youporn|spankbang|eporner|tube8|txxx|beeg|tnaflix|drtuber|hqporner|porntrex|motherless|erome|bunkr|rule34video|youjizz|porn\.com|sunporno|vporn|xtube|thumbzilla|gotporn|4tube|pornone|faphouse|hclips|upornia|voyeurhit|nuvid|empflix|keezmovies|extremetube|slutload|xfreehd|thisvid|sxyprn|daftsex|camwhores|vjav|javhd|missav|jable|hanime|hentaihaven)\./i;
+
 function isAdultDomain(url: string): boolean {
-  const u = url.toLowerCase();
-  return (
-    u.includes("pornhub.com") ||
-    u.includes("xvideos.com") ||
-    u.includes("xnxx.com") ||
-    u.includes("spankbang.com") ||
-    u.includes("redtube.com") ||
-    u.includes("youporn.com") ||
-    u.includes("xhamster.com") ||
-    u.includes("eporner.com")
-  );
+  return ADULT_DOMAIN_REGEX.test(url.toLowerCase());
 }
 
 function detectPlatformServer(url: string): { platform: string; platformLabel: string } {
@@ -531,6 +570,8 @@ function detectPlatformServer(url: string): { platform: string; platformLabel: s
     return { platform: "image", platformLabel: "Imagem Web" };
   }
   if (u.includes("youtube.com") || u.includes("youtu.be")) {
+    if (u.includes("/shorts/")) return { platform: "youtube", platformLabel: "YouTube Shorts" };
+    if (u.includes("music.youtube.com")) return { platform: "youtube", platformLabel: "YouTube Music" };
     return { platform: "youtube", platformLabel: "YouTube" };
   }
   if (u.includes("tiktok.com")) {
@@ -540,12 +581,16 @@ function detectPlatformServer(url: string): { platform: string; platformLabel: s
     return { platform: "kwai", platformLabel: "Kwai" };
   }
   if (u.includes("instagram.com") || u.includes("threads.net")) {
+    if (u.includes("/stories/")) return { platform: "instagram", platformLabel: "Instagram Stories" };
+    if (u.includes("/reel")) return { platform: "instagram", platformLabel: "Instagram Reels" };
     return { platform: "instagram", platformLabel: "Instagram" };
   }
   if (u.includes("twitter.com") || u.includes("x.com")) {
     return { platform: "twitter", platformLabel: "X (Twitter)" };
   }
-  if (u.includes("facebook.com") || u.includes("fb.watch")) {
+  if (u.includes("facebook.com") || u.includes("fb.watch") || u.includes("fb.com")) {
+    if (u.includes("/reel")) return { platform: "facebook", platformLabel: "Facebook Reels" };
+    if (u.includes("/photo") || u.includes("/share/p/")) return { platform: "facebook", platformLabel: "Facebook · Foto" };
     return { platform: "facebook", platformLabel: "Facebook" };
   }
   if (u.includes("vimeo.com")) {
@@ -555,6 +600,14 @@ function detectPlatformServer(url: string): { platform: string; platformLabel: s
     return { platform: "pinterest", platformLabel: "Pinterest" };
   }
   if (isAdultDomain(u)) {
+    if (u.includes("pornhub")) return { platform: "adult", platformLabel: "Pornhub HD" };
+    if (u.includes("xvideos")) return { platform: "adult", platformLabel: "XVideos HD" };
+    if (u.includes("xnxx")) return { platform: "adult", platformLabel: "XNXX HD" };
+    if (u.includes("xhamster")) return { platform: "adult", platformLabel: "xHamster HD" };
+    if (u.includes("redtube")) return { platform: "adult", platformLabel: "RedTube HD" };
+    if (u.includes("youporn")) return { platform: "adult", platformLabel: "YouPorn HD" };
+    if (u.includes("spankbang")) return { platform: "adult", platformLabel: "SpankBang HD" };
+    if (u.includes("eporner")) return { platform: "adult", platformLabel: "Eporner 4K" };
     return { platform: "adult", platformLabel: "Mídia Web HD" };
   }
   return { platform: "generic", platformLabel: "Mídia Web" };
@@ -575,7 +628,10 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/\\u002F/g, "/")
+    .replace(/\\u002F/gi, "/")
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u0025/gi, "%")
+    .replace(/\\u003D/gi, "=")
     .replace(/\\\//g, "/")
     .trim();
 }
@@ -684,16 +740,23 @@ function serializeCookieMap(map: Map<string, string>): string {
     .join("; ");
 }
 
+const SAFE_PROXY_URL_RE = /^(https?|socks4|socks5|socks5h):\/\/[0-9a-zA-Z._:@-]+$/i;
+
 async function fetchUrlViaCurlProxy(
   proxyUrl: string,
   targetUrl: string,
   timeoutMs = 6000,
   signal?: AbortSignal,
-  cookieHeader = "age_verified=1; accessAgeDisclaimerPH=1; platform=pc"
+  cookieHeader = "age_verified=1; accessAgeDisclaimerPH=1; platform=pc",
+  matchMarker?: (html: string) => boolean
 ): Promise<{ proxyUrl: string; html: string; confirmedUnavailable?: boolean }> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("aborted"));
+    if (!SAFE_PROXY_URL_RE.test(proxyUrl) || !isSafeExternalUrlSync(targetUrl)) {
+      return reject(new Error("invalid_url"));
+    }
 
+    const referer = buildSmartReferer(targetUrl) || "https://www.pornhub.com/";
     const child = spawn(
       "curl",
       [
@@ -712,7 +775,7 @@ async function fetchUrlViaCurlProxy(
         "-H",
         "Accept-Language: pt-BR,pt;q=0.9,en-US;q=0.8",
         "-H",
-        "Referer: https://www.pornhub.com/",
+        `Referer: ${referer}`,
         "--",
         targetUrl,
       ],
@@ -762,7 +825,8 @@ async function fetchUrlViaCurlProxy(
       if (settled) return;
       settled = true;
       cleanup();
-      if (out.includes("mediaDefinitions")) {
+      const matched = matchMarker ? matchMarker(out) : out.includes("mediaDefinitions");
+      if (matched) {
         resolve({ proxyUrl, html: out });
         return;
       }
@@ -836,21 +900,22 @@ async function getPornhubGeoProxyCandidates(): Promise<string[]> {
 }
 
 /**
- * Desbloqueio automático de região para vídeos do Pornhub que retornam 302 / a partir do IP dos EUA.
- * Busca apenas o HTML leve via nós internacionais paralelos; o download pesado da CDN (phncdn.com) roda direto no servidor.
+ * Desbloqueio automático de região para sites adultos (Pornhub, XVideos, XNXX, RedTube, YouPorn, SpankBang)
+ * quando o IP do servidor cai em bloqueio regional/verificação de idade.
  */
-async function racePornhubGeoUnblock(
-  targetUrl: string
+async function raceAdultGeoUnblock(
+  targetUrl: string,
+  matchMarker: (html: string) => boolean = (h) => h.includes("mediaDefinitions"),
+  cookieHeader = "age_verified=1; accessAgeDisclaimerPH=1; platform=pc"
 ): Promise<{ html: string; proxyUrl: string; confirmedUnavailable?: boolean } | null> {
   const candidates = await getPornhubGeoProxyCandidates();
   if (candidates.length === 0) return null;
 
-  // Tenta primeiro proxy em cache / env rapidamente antes da corrida paralela
   const fastFirstCount = CACHED_PH_GEO_PROXY || getActiveProxyUrl() ? 1 : 0;
   if (fastFirstCount > 0) {
     try {
-      const quick = await fetchUrlViaCurlProxy(candidates[0], targetUrl, 4500);
-      if (quick.html.includes("mediaDefinitions")) {
+      const quick = await fetchUrlViaCurlProxy(candidates[0], targetUrl, 4500, undefined, cookieHeader, matchMarker);
+      if (matchMarker(quick.html)) {
         CACHED_PH_GEO_PROXY = quick.proxyUrl;
         return { html: quick.html, proxyUrl: quick.proxyUrl };
       }
@@ -858,7 +923,6 @@ async function racePornhubGeoUnblock(
   }
 
   let unavailableConfirmations = 0;
-  // Limita corrida para evitar atrasos longos quando nós públicos não respondem
   const pool = candidates.slice(fastFirstCount, 24);
 
   for (let i = 0; i < pool.length; i += 12) {
@@ -867,7 +931,7 @@ async function racePornhubGeoUnblock(
     try {
       const win = await Promise.any(
         batch.map(async (p) => {
-          const r = await fetchUrlViaCurlProxy(p, targetUrl, 4500, ac.signal);
+          const r = await fetchUrlViaCurlProxy(p, targetUrl, 4500, ac.signal, cookieHeader, matchMarker);
           if (r.confirmedUnavailable) {
             unavailableConfirmations++;
             throw new Error("confirmed_unavailable");
@@ -891,20 +955,127 @@ async function racePornhubGeoUnblock(
     : null;
 }
 
+interface CliptoExtractedMedia {
+  title?: string;
+  author?: string;
+  thumbnail?: string;
+  duration?: string;
+  videoUrls: ScrapedVideoCandidate[];
+  audioUrls: string[];
+  imageUrls: string[];
+  carouselItems: MediaCarouselItem[];
+}
+
+/**
+ * Extrator rápido universal via API Clipto (suporta Facebook Watch/Reels, XVideos, XNXX,
+ * Instagram Stories/Reels/Posts e demais plataformas públicas, ignorando URLs IP-bound do googlevideo).
+ */
+async function extractViaCliptoUniversal(rawUrl: string): Promise<CliptoExtractedMedia | null> {
+  if (!isSafeExternalUrlSync(rawUrl) || isYouTubeUrl(rawUrl)) return null;
+  try {
+    const res = await fetch("https://www.clipto.com/api/youtube", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": USER_AGENT,
+        Origin: "https://www.clipto.com",
+        Referer: "https://www.clipto.com/",
+      },
+      body: JSON.stringify({ url: rawUrl }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json().catch(() => null);
+    const medias: any[] = Array.isArray(data?.medias) ? data.medias : [];
+    if (!data?.success || medias.length === 0) return null;
+
+    const videoUrls: ScrapedVideoCandidate[] = [];
+    const audioUrls: string[] = [];
+    const imageUrls: string[] = [];
+    const carouselItems: MediaCarouselItem[] = [];
+    const seen = new Set<string>();
+
+    const title = typeof data.title === "string" && data.title.trim() ? data.title.trim().slice(0, 140) : undefined;
+    const author = typeof data.author === "string" && data.author.trim() ? data.author.trim() : undefined;
+    const thumbnail =
+      typeof data.thumbnail === "string" && isSafeExternalUrlSync(data.thumbnail) ? data.thumbnail : undefined;
+    const durNum = Number(data.duration);
+    const duration =
+      Number.isFinite(durNum) && durNum > 0 && durNum < 86400
+        ? `${Math.floor(durNum / 60)}:${String(Math.floor(durNum % 60)).padStart(2, "0")}`
+        : undefined;
+
+    for (const m of medias) {
+      const u = typeof m?.url === "string" ? m.url.trim() : "";
+      if (!u || seen.has(u) || !isSafeExternalUrlSync(u)) continue;
+      if (u.includes("googlevideo.com")) continue;
+      seen.add(u);
+
+      const mType = String(m?.type || "").toLowerCase();
+      const qRaw = String(m?.quality || m?.extension || "").trim();
+      const h =
+        parseQualityHeight(qRaw) ||
+        (Number(m?.height) > 0 ? Number(m.height) : undefined) ||
+        (/hd|high/i.test(qRaw) ? 1080 : /sd|low/i.test(qRaw) ? 480 : undefined);
+
+      if (mType === "video" || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)) {
+        if (/\.m3u8(\?|$)/i.test(u)) {
+          videoUrls.push({ url: u, quality: "hls", height: h });
+        } else {
+          videoUrls.push({ url: u, quality: qRaw || "hd", height: h });
+        }
+      } else if (mType === "audio" || /\.(mp3|m4a|ogg|aac|wav)(\?|$)/i.test(u)) {
+        audioUrls.push(u);
+      } else if (mType === "image" || /\.(jpg|jpeg|png|webp|avif)(\?|$)/i.test(u)) {
+        imageUrls.push(u);
+        const idx = carouselItems.length + 1;
+        carouselItems.push({
+          index: idx,
+          type: "image",
+          title: `${title || "Mídia"} · Imagem ${String(idx).padStart(2, "0")}`,
+          thumbnail: u,
+          directUrl: u,
+          imageUrl: u,
+          extension: /\.png(\?|$)/i.test(u) ? "png" : "jpg",
+        });
+      }
+    }
+
+    if (videoUrls.length === 0 && audioUrls.length === 0 && imageUrls.length === 0) return null;
+    videoUrls.sort((a, b) => (b.height || 0) - (a.height || 0));
+
+    return {
+      title,
+      author,
+      thumbnail: thumbnail || imageUrls[0],
+      duration,
+      videoUrls,
+      audioUrls,
+      imageUrls,
+      carouselItems,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Raspador universal de HTML/JSON para plataformas como Kwai, XVideos, XNXX,
- * Pornhub (com sessão etária + /embed/ fallback + desbloqueio geo automático + get_media JSON + HLS por qualidade),
- * Instagram Photo/Reel e qualquer site web com tags <video>, <meta og:video>, JSON-LD etc.
+ * Pornhub, xHamster, RedTube, YouPorn, SpankBang, Facebook (vídeos, Reels e fotos),
+ * Instagram e qualquer site web com tags <video>, <meta og:video>, JSON-LD etc.
  */
 async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
   const targetUrl = normalizeTargetUrl(rawUrl);
   const isKwai = /kwai\.com|kw\.ai|kuaishou\.com/i.test(targetUrl);
   const isInstagram = /instagram\.com|threads\.net/i.test(targetUrl);
   const isPinterest = /pinterest\.|pin\.it/i.test(targetUrl);
-  const isFacebook = /facebook\.com|fb\.watch/i.test(targetUrl);
+  const isFacebook = /facebook\.com|fb\.watch|fb\.com/i.test(targetUrl);
   const isPornhub = isPornhubUrl(targetUrl);
+  const isXVideos = isXVideosOrXnxxUrl(targetUrl);
+  const isAdult = isAdultDomain(targetUrl);
 
-  if (isPornhub) {
+  if (isAdult) {
     const cached = PH_SCRAPE_CACHE.get(targetUrl);
     if (cached && cached.expiresAt > Date.now()) {
       return cached.data;
@@ -916,6 +1087,12 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
     Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
   };
+  if (isFacebook) {
+    headers["Sec-Fetch-Mode"] = "navigate";
+    headers["Sec-Fetch-Dest"] = "document";
+    headers["Sec-Fetch-Site"] = "none";
+    headers["Upgrade-Insecure-Requests"] = "1";
+  }
 
   const cookieMap = new Map<string, string>();
   if (isPornhub) {
@@ -981,31 +1158,35 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
 
   // Instagram / Threads: se redirecionou para login ou faltam meta tags, tenta /embed/captioned/ público
   if (isInstagram) {
-    const igMatch = targetUrl.match(/instagram\.com\/(?:p|reel|tv|reels)\/([A-Za-z0-9_-]+)/i);
+    const igMatch = targetUrl.match(/instagram\.com\/(?:[^\/?#]+\/)?(?:p|reel|tv|reels)\/([A-Za-z0-9_-]+)/i);
     const looksBlocked =
       /\/accounts\/login/i.test(finalUrl) ||
       (!html.includes("og:video") && !html.includes("og:image") && !html.includes("EmbeddedMediaImage"));
     if (igMatch && looksBlocked) {
-      try {
-        const embRes = await fetch(`https://www.instagram.com/p/${igMatch[1]}/embed/captioned/`, {
-          headers: {
-            "User-Agent": USER_AGENT,
-            "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8",
-            Referer: "https://www.instagram.com/",
-          },
-          redirect: "follow",
-          signal: AbortSignal.timeout(10000),
-        });
-        const embHtml = await embRes.text();
-        if (
-          embHtml.includes("EmbeddedMediaImage") ||
-          embHtml.includes("video_url") ||
-          embHtml.includes("playable_url") ||
-          embHtml.includes("scontent")
-        ) {
-          html = `${html}\n${embHtml}`;
-        }
-      } catch {}
+      for (const embedUa of ["facebookexternalhit/1.1", USER_AGENT]) {
+        try {
+          const embRes = await fetch(`https://www.instagram.com/p/${igMatch[1]}/embed/captioned/`, {
+            headers: {
+              "User-Agent": embedUa,
+              "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8",
+              Referer: "https://www.instagram.com/",
+            },
+            redirect: "follow",
+            signal: AbortSignal.timeout(10000),
+          });
+          const embHtml = await embRes.text();
+          if (
+            embHtml.includes("EmbeddedMediaImage") ||
+            embHtml.includes("gql_data") ||
+            embHtml.includes("video_url") ||
+            embHtml.includes("playable_url") ||
+            embHtml.includes("scontent")
+          ) {
+            html = `${html}\n${embHtml}`;
+            break;
+          }
+        } catch {}
+      }
     }
   }
 
@@ -1050,7 +1231,7 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
 
     // Se ainda sem mediaDefinitions (bloqueio regional nos EUA / SC), executa desbloqueio geo automático via nós externos
     if (!html.includes("mediaDefinitions") && vkMatch) {
-      const geo = await racePornhubGeoUnblock(targetUrl);
+      const geo = await raceAdultGeoUnblock(targetUrl, (h) => h.includes("mediaDefinitions"));
       if (geo?.html && geo.html.includes("mediaDefinitions")) {
         html = geo.html;
         finalUrl = targetUrl;
@@ -1088,6 +1269,42 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
     }
   }
 
+  // XVideos / XNXX: se bloqueio etário dos EUA esconder setVideoUrlHigh/setVideoHLS, faz desbloqueio geo automático
+  if (isXVideos && !html.includes("setVideoUrlHigh") && !html.includes("setVideoHLS")) {
+    const geoXv = await raceAdultGeoUnblock(
+      targetUrl,
+      (h) => h.includes("setVideoUrlHigh") || h.includes("setVideoHLS"),
+      "age_verified=1"
+    );
+    if (geoXv?.html) {
+      html = geoXv.html;
+      proxyUsed = geoXv.proxyUrl;
+    }
+  }
+
+  // Facebook: se não houver URLs de vídeo no HTML principal, tenta /plugins/video.php público
+  if (
+    isFacebook &&
+    !html.includes("browser_native_hd_url") &&
+    !html.includes("playable_url") &&
+    !html.includes("hd_src")
+  ) {
+    try {
+      const pluginUrl = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(targetUrl)}&show_text=false`;
+      const pRes = await fetch(pluginUrl, {
+        headers,
+        redirect: "follow",
+        signal: AbortSignal.timeout(9000),
+      });
+      if (pRes.ok) {
+        const pHtml = await pRes.text();
+        if (pHtml.includes("playable_url") || pHtml.includes("browser_native") || pHtml.includes("hd_src")) {
+          html = `${html}\n${pHtml}`;
+        }
+      }
+    } catch {}
+  }
+
   const videoUrls: ScrapedVideoCandidate[] = [];
   const imageUrls: string[] = [];
   const audioUrls: string[] = [];
@@ -1095,9 +1312,10 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
   const pushVideo = (raw?: string, quality?: string, height?: number) => {
     if (!raw) return;
     const abs = resolveAbsoluteUrl(raw, finalUrl);
-    if (!abs) return;
-    // Nunca tratar endpoints JSON do get_media diretamente como arquivo MP4
+    if (!abs || !isSafeExternalUrlSync(abs)) return;
+    // Nunca tratar endpoints JSON do get_media ou intros de verificação etária como vídeo real
     if (/pornhub\.[^\/]+\/video\/get_media/i.test(abs)) return;
+    if (/sfw_intro|age_verification|preview_intro|age-gate/i.test(abs)) return;
     const parsedH = height ?? parseQualityHeight(quality);
     if (!videoUrls.some((v) => v.url === abs)) {
       videoUrls.push({ url: abs, quality, height: parsedH });
@@ -1181,20 +1399,30 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
     }
   }
 
-  // Facebook: campos HD/SD nativos no HTML/JSON
+  // Facebook: campos HD/SD nativos no HTML/JSON + fotos em alta resolução
   if (isFacebook) {
     const fbPatterns = [
-      /"playable_url_quality_hd"\s*:\s*"([^"]+)"/gi,
       /"browser_native_hd_url"\s*:\s*"([^"]+)"/gi,
+      /"playable_url_quality_hd"\s*:\s*"([^"]+)"/gi,
       /"hd_src(?:_no_ratelimit)?"\s*:\s*"([^"]+)"/gi,
-      /"playable_url"\s*:\s*"([^"]+)"/gi,
       /"browser_native_sd_url"\s*:\s*"([^"]+)"/gi,
+      /"playable_url"\s*:\s*"([^"]+)"/gi,
       /"sd_src(?:_no_ratelimit)?"\s*:\s*"([^"]+)"/gi,
     ];
     for (const pat of fbPatterns) {
       let m: RegExpExecArray | null;
       while ((m = pat.exec(html)) !== null) {
-        pushVideo(m[1]);
+        pushVideo(m[1], /hd/i.test(pat.source) ? "1080p" : "480p", /hd/i.test(pat.source) ? 1080 : 480);
+      }
+    }
+    const fbPhotoPatterns = [
+      /"(?:viewer_image|full_image|photo_image|image)"\s*:\s*\{[^{}]*"uri"\s*:\s*"(https?:\\?\/\\?\/[^"]+scontent[^"]+)"/gi,
+      /"image_uri"\s*:\s*"(https?:\\?\/\\?\/[^"]+scontent[^"]+)"/gi,
+    ];
+    for (const pat of fbPhotoPatterns) {
+      let m: RegExpExecArray | null;
+      while ((m = pat.exec(html)) !== null) {
+        pushImage(m[1]);
       }
     }
   }
@@ -1306,6 +1534,44 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
     }
   }
 
+  // xHamster xplayerSettings (sources.mp4 + sources.hls)
+  if (/xhamster/i.test(finalUrl) || html.includes("xplayerSettings")) {
+    const xhMp4Block = html.match(/"mp4"\s*:\s*(\{[^{}]+\})/i);
+    if (xhMp4Block) {
+      const qPairs = xhMp4Block[1].matchAll(/"(\d+p|4k|auto)"\s*:\s*"([^"]+)"/gi);
+      for (const qp of qPairs) {
+        pushVideo(qp[2], qp[1], parseQualityHeight(qp[1]));
+      }
+    }
+    const xhHlsMatches = html.matchAll(/"url"\s*:\s*"(https?:\\?\/\\?\/[^"]+\.m3u8[^"]*)"/gi);
+    for (const hm of xhHlsMatches) {
+      pushVideo(hm[1], "hls");
+    }
+  }
+
+  // RedTube / YouPorn / Tube8 mediaDefinition
+  if (/(?:redtube|youporn|tube8)\./i.test(finalUrl) && html.includes("mediaDefinition")) {
+    const rdMatches = html.matchAll(/"videoUrl"\s*:\s*"([^"]+)"/gi);
+    for (const rm of rdMatches) {
+      const candidateUrl = decodeHtmlEntities(rm[1]);
+      if (/\/media\/mp4|\/video\/get_media/i.test(candidateUrl) && isSafeExternalUrlSync(candidateUrl)) {
+        try {
+          const rJson = await fetch(candidateUrl, {
+            headers: { "User-Agent": USER_AGENT, Referer: finalUrl },
+            signal: AbortSignal.timeout(5000),
+          }).then((r) => r.json());
+          if (Array.isArray(rJson)) {
+            for (const item of rJson) {
+              if (item?.videoUrl) pushVideo(item.videoUrl, String(item.quality || ""), parseQualityHeight(item.quality));
+            }
+          }
+        } catch {}
+      } else {
+        pushVideo(candidateUrl);
+      }
+    }
+  }
+
   // Meta Video & JSON-LD & Kwai / Instagram / Generic video URLs
   const videoPatterns = [
     /<meta[^>]+property=["']og:video(?::secure_url|:url)?["'][^>]+content=["']([^"']+)["']/gi,
@@ -1352,7 +1618,7 @@ async function scrapeWebPageMedia(rawUrl: string): Promise<ScrapedPageMedia> {
     imageUrls,
     audioUrls,
   };
-  if (isPornhub && videoUrls.length > 0) {
+  if (isAdult && videoUrls.length > 0) {
     setPhScrapeCache(targetUrl, result);
   }
   return result;
@@ -1624,6 +1890,434 @@ function buildFormatsList(params: {
 }
 
 /**
+ * Extrai carrosséis, fotos e reels públicos do Instagram em máxima resolução
+ * lendo contextJSON / gql_data.shortcode_media do endpoint /embed/captioned/
+ */
+function pickBestInstagramImage(node: any): { url: string; width?: number; height?: number } {
+  const resources: any[] = Array.isArray(node?.display_resources) ? node.display_resources : [];
+  if (resources.length > 0) {
+    const best = [...resources]
+      .filter((r) => typeof r?.src === "string" && isSafeExternalUrlSync(r.src))
+      .sort(
+        (a, b) =>
+          (Number(b.config_width || 0) * Number(b.config_height || 0)) -
+          (Number(a.config_width || 0) * Number(a.config_height || 0))
+      )[0];
+    if (best?.src) {
+      return {
+        url: best.src,
+        width: Number(best.config_width) || Number(node?.dimensions?.width) || undefined,
+        height: Number(best.config_height) || Number(node?.dimensions?.height) || undefined,
+      };
+    }
+  }
+  const fallbackUrl = typeof node?.display_url === "string" && isSafeExternalUrlSync(node.display_url)
+    ? node.display_url
+    : "";
+  return {
+    url: fallbackUrl,
+    width: Number(node?.dimensions?.width) || undefined,
+    height: Number(node?.dimensions?.height) || undefined,
+  };
+}
+
+function parseContextJsonFromEmbedHtml(html: string): any | null {
+  const ctxMatch = html.match(/"contextJSON":"((?:[^"\\]|\\.)*)"/);
+  if (ctxMatch?.[1]) {
+    try {
+      const unescaped = JSON.parse(`"${ctxMatch[1]}"`);
+      return JSON.parse(unescaped);
+    } catch {}
+  }
+
+  const gqlIdx = html.indexOf("gql_data");
+  if (gqlIdx > -1) {
+    const startIdx = html.lastIndexOf('"{', gqlIdx);
+    if (startIdx > -1 && gqlIdx - startIdx < 2000) {
+      let i = startIdx + 1;
+      while (i < html.length) {
+        if (html[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (html[i] === '"') break;
+        i++;
+      }
+      if (i < html.length) {
+        try {
+          const decoded = JSON.parse(html.slice(startIdx, i + 1));
+          return JSON.parse(decoded);
+        } catch {}
+      }
+    }
+  }
+  return null;
+}
+
+async function extractInstagramPost(rawUrl: string): Promise<ExtractedMediaResponse | null> {
+  // 1. Instagram Stories públicas (/stories/<user>/<id>) via extrator universal Clipto
+  if (/instagram\.com\/stories\//i.test(rawUrl)) {
+    const clip = await extractViaCliptoUniversal(rawUrl);
+    if (clip && (clip.videoUrls.length > 0 || clip.imageUrls.length > 0)) {
+      const hasVideo = clip.videoUrls.length > 0;
+      const isCarousel = clip.carouselItems.length > 1;
+      return {
+        success: true,
+        url: rawUrl,
+        title: clip.title || "Story do Instagram",
+        author: clip.author || "Instagram",
+        thumbnail: clip.thumbnail || clip.imageUrls[0] || "",
+        duration: clip.duration,
+        platform: "instagram",
+        platformLabel: "Instagram Stories",
+        detectedMediaKind: hasVideo ? "video" : "image",
+        isCarousel,
+        carouselItems: isCarousel ? clip.carouselItems : undefined,
+        formats: buildFormatsList({
+          pageUrl: rawUrl,
+          directVideoUrl: clip.videoUrls[0]?.url,
+          directAudioUrl: clip.audioUrls[0] || clip.videoUrls[0]?.url,
+          directImageUrl: clip.imageUrls[0] || clip.thumbnail,
+          hasVideo,
+          hasAudio: hasVideo || clip.audioUrls.length > 0,
+        }),
+      };
+    }
+    return null;
+  }
+
+  const match = rawUrl.match(
+    /instagram\.com\/(?:[^\/?#]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i
+  );
+  if (!match) return null;
+
+  const pathKind = match[1].toLowerCase();
+  const shortcode = match[2];
+  const embedUrls = pathKind.startsWith("reel")
+    ? [
+        `https://www.instagram.com/reel/${shortcode}/embed/captioned/`,
+        `https://www.instagram.com/p/${shortcode}/embed/captioned/`,
+        `https://www.instagram.com/p/${shortcode}/embed/`,
+      ]
+    : [
+        `https://www.instagram.com/p/${shortcode}/embed/captioned/`,
+        `https://www.instagram.com/p/${shortcode}/embed/`,
+      ];
+  const userAgents = [
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "WhatsApp/2.23.20.0",
+    USER_AGENT,
+  ];
+
+  let embedHtml = "";
+  let parsedContext: any = null;
+
+  for (const embedUrl of embedUrls) {
+    for (const ua of userAgents) {
+      try {
+        const res = await fetch(embedUrl, {
+          headers: {
+            "User-Agent": ua,
+            "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8",
+            Referer: "https://www.instagram.com/",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(9000),
+        });
+        if (!res.ok) continue;
+        const html = await res.text();
+        const ctx = parseContextJsonFromEmbedHtml(html);
+        if (ctx?.gql_data?.shortcode_media) {
+          embedHtml = html;
+          parsedContext = ctx;
+          break;
+        }
+        if (!embedHtml && html.includes("EmbeddedMediaImage")) {
+          embedHtml = html;
+        }
+      } catch {}
+    }
+    if (parsedContext) break;
+  }
+
+  let media = parsedContext?.gql_data?.shortcode_media;
+
+  // Fallback nativo: API pública Polaris GraphQL do Instagram (retorna xdt_shortcode_media com carrossel + video_url de Reels)
+  if (!media) {
+    try {
+      const gqlRes = await fetch("https://www.instagram.com/api/graphql", {
+        method: "POST",
+        headers: {
+          "User-Agent": USER_AGENT,
+          "Content-Type": "application/x-www-form-urlencoded",
+          "X-IG-App-ID": "936619743392459",
+          "X-FB-LSD": "AVqbxe3J_YA",
+          "X-ASBD-ID": "129477",
+          "Sec-Fetch-Site": "same-origin",
+          Origin: "https://www.instagram.com",
+          Referer: `https://www.instagram.com/p/${shortcode}/`,
+        },
+        body: new URLSearchParams({
+          av: "0",
+          __d: "www",
+          __user: "0",
+          __a: "1",
+          __req: "3",
+          lsd: "AVqbxe3J_YA",
+          fb_api_caller_class: "RelayModern",
+          fb_api_req_friendly_name: "PolarisPostActionLoadPostQueryQuery",
+          variables: JSON.stringify({
+            shortcode,
+            fetch_tagged_user_count: null,
+            hoisted_comment_id: null,
+            hoisted_reply_id: null,
+          }),
+          server_timestamps: "true",
+          doc_id: "8845758582119845",
+        }).toString(),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (gqlRes.ok) {
+        const gqlJson: any = await gqlRes.json().catch(() => null);
+        if (gqlJson?.data?.xdt_shortcode_media) {
+          media = gqlJson.data.xdt_shortcode_media;
+        }
+      }
+    } catch {}
+  }
+
+  if (media) {
+    const ownerUsername =
+      media?.owner?.username ||
+      parsedContext?.context?.username ||
+      "";
+    const author = ownerUsername ? `@${ownerUsername}` : "Instagram";
+    const rawCaption =
+      media?.edge_media_to_caption?.edges?.[0]?.node?.text ||
+      parsedContext?.context?.caption ||
+      "";
+    const cleanCaption = String(rawCaption)
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)[0]
+      ?.slice(0, 110) || "";
+
+    const sidecarEdges: any[] = Array.isArray(media?.edge_sidecar_to_children?.edges)
+      ? media.edge_sidecar_to_children.edges
+      : [];
+
+    const carouselItems: MediaCarouselItem[] = [];
+    if (sidecarEdges.length > 0) {
+      for (let idx = 0; idx < sidecarEdges.length; idx++) {
+        const node = sidecarEdges[idx]?.node;
+        if (!node) continue;
+        const bestImg = pickBestInstagramImage(node);
+        const videoUrl =
+          node.is_video && typeof node.video_url === "string" && isSafeExternalUrlSync(node.video_url)
+            ? node.video_url
+            : "";
+        if (!bestImg.url && !videoUrl) continue;
+
+        const slideNum = carouselItems.length + 1;
+        const isVideoSlide = Boolean(videoUrl);
+        carouselItems.push({
+          index: slideNum,
+          type: isVideoSlide ? "video" : "image",
+          title: `${cleanCaption || `Post ${author}`} · Imagem ${String(slideNum).padStart(2, "0")}`,
+          thumbnail: bestImg.url || videoUrl,
+          directUrl: isVideoSlide ? videoUrl : bestImg.url,
+          imageUrl: bestImg.url || undefined,
+          extension: isVideoSlide ? "mp4" : "jpg",
+          width: bestImg.width,
+          height: bestImg.height,
+        });
+      }
+    }
+
+    const coverImg = pickBestInstagramImage(media);
+    const mainVideoUrl =
+      media.is_video && typeof media.video_url === "string" && isSafeExternalUrlSync(media.video_url)
+        ? media.video_url
+        : "";
+    const firstSlide = carouselItems[0];
+    const firstVideoSlide = carouselItems.find((c) => c.type === "video");
+    const primaryImageUrl = firstSlide?.imageUrl || firstSlide?.thumbnail || coverImg.url || "";
+    const primaryVideoUrl = mainVideoUrl || firstVideoSlide?.directUrl || "";
+
+    const isCarousel = carouselItems.length > 1;
+    const hasVideo = Boolean(primaryVideoUrl);
+    const hasImage = Boolean(primaryImageUrl);
+
+    if (hasVideo || hasImage) {
+      const isCarousel = carouselItems.length > 1;
+      let finalVideoUrl = primaryVideoUrl;
+      if (!finalVideoUrl && pathKind.startsWith("reel") && !isCarousel) {
+        const clipReel = await extractViaCliptoUniversal(rawUrl);
+        if (clipReel?.videoUrls[0]?.url) {
+          finalVideoUrl = clipReel.videoUrls[0].url;
+        }
+      }
+
+      const finalHasVideo = Boolean(finalVideoUrl);
+      const title =
+        cleanCaption ||
+        (isCarousel
+          ? `Carrossel de ${author} (${carouselItems.length} itens)`
+          : pathKind.startsWith("reel") || finalHasVideo
+          ? `Reel de ${author}`
+          : `Foto de ${author}`);
+
+      const platformLabel = isCarousel
+        ? `Instagram · Carrossel (${carouselItems.length})`
+        : finalHasVideo || pathKind.startsWith("reel")
+        ? "Instagram Reels"
+        : "Instagram · Foto";
+
+      return {
+        success: true,
+        url: rawUrl,
+        title,
+        author,
+        thumbnail: primaryImageUrl,
+        platform: "instagram",
+        platformLabel,
+        detectedMediaKind: finalHasVideo && !isCarousel ? "video" : "image",
+        isCarousel,
+        carouselItems: isCarousel ? carouselItems : undefined,
+        formats: buildFormatsList({
+          pageUrl: rawUrl,
+          directVideoUrl: finalVideoUrl || undefined,
+          directAudioUrl: finalVideoUrl || undefined,
+          directImageUrl: primaryImageUrl || undefined,
+          hasVideo: finalHasVideo,
+          hasAudio: finalHasVideo,
+        }),
+      };
+    }
+  }
+
+  // Fallback Clipto (Reels, posts ou carrosséis bloqueados no embed)
+  const clipFallback = await extractViaCliptoUniversal(rawUrl);
+  if (clipFallback && (clipFallback.videoUrls.length > 0 || clipFallback.imageUrls.length > 0)) {
+    const hasVideo = clipFallback.videoUrls.length > 0;
+    const isCarousel = clipFallback.carouselItems.length > 1;
+    return {
+      success: true,
+      url: rawUrl,
+      title: clipFallback.title || (pathKind.startsWith("reel") ? "Reel do Instagram" : "Post do Instagram"),
+      author: clipFallback.author || "Instagram",
+      thumbnail: clipFallback.thumbnail || clipFallback.imageUrls[0] || "",
+      duration: clipFallback.duration,
+      platform: "instagram",
+      platformLabel: isCarousel
+        ? `Instagram · Carrossel (${clipFallback.carouselItems.length})`
+        : hasVideo || pathKind.startsWith("reel")
+        ? "Instagram Reels"
+        : "Instagram · Foto",
+      detectedMediaKind: hasVideo && !isCarousel ? "video" : "image",
+      isCarousel,
+      carouselItems: isCarousel ? clipFallback.carouselItems : undefined,
+      formats: buildFormatsList({
+        pageUrl: rawUrl,
+        directVideoUrl: clipFallback.videoUrls[0]?.url,
+        directAudioUrl: clipFallback.audioUrls[0] || clipFallback.videoUrls[0]?.url,
+        directImageUrl: clipFallback.imageUrls[0] || clipFallback.thumbnail,
+        hasVideo,
+        hasAudio: hasVideo || clipFallback.audioUrls.length > 0,
+      }),
+    };
+  }
+
+  // Fallback leve quando o embed traz apenas <img class="EmbeddedMediaImage">
+  if (embedHtml) {
+    const imgMatch = embedHtml.match(/<img[^>]+class="[^"]*EmbeddedMediaImage[^"]*"[^>]+src="([^"]+)"/i);
+    const rawImg = imgMatch?.[1]?.replace(/&amp;/g, "&") || "";
+    if (rawImg && isSafeExternalUrlSync(rawImg)) {
+      const userMatch = embedHtml.match(/class="UsernameText"[^>]*>([^<]+)</i);
+      const author = userMatch?.[1]?.trim() ? `@${userMatch[1].trim()}` : "Instagram";
+      return {
+        success: true,
+        url: rawUrl,
+        title: `Post de ${author}`,
+        author,
+        thumbnail: rawImg,
+        platform: "instagram",
+        platformLabel: pathKind.startsWith("reel") ? "Instagram Reels" : "Instagram · Foto",
+        detectedMediaKind: "image",
+        formats: buildFormatsList({
+          pageUrl: rawUrl,
+          directImageUrl: rawImg,
+          hasVideo: false,
+          hasAudio: false,
+        }),
+      };
+    }
+  }
+
+  return null;
+}
+
+async function extractFacebookMedia(rawUrl: string): Promise<ExtractedMediaResponse | null> {
+  const detected = detectPlatformServer(rawUrl);
+  const clip = await extractViaCliptoUniversal(rawUrl);
+  if (clip && (clip.videoUrls.length > 0 || clip.imageUrls.length > 0)) {
+    const hasVideo = clip.videoUrls.length > 0;
+    const isCarousel = clip.carouselItems.length > 1;
+    return {
+      success: true,
+      url: rawUrl,
+      title: clip.title || (hasVideo ? "Vídeo do Facebook" : "Foto do Facebook"),
+      author: clip.author || "Facebook",
+      thumbnail: clip.thumbnail || clip.imageUrls[0] || "",
+      duration: clip.duration,
+      platform: "facebook",
+      platformLabel: hasVideo ? detected.platformLabel : "Facebook · Foto",
+      detectedMediaKind: hasVideo ? "video" : "image",
+      isCarousel,
+      carouselItems: isCarousel ? clip.carouselItems : undefined,
+      formats: buildFormatsList({
+        pageUrl: rawUrl,
+        directVideoUrl: clip.videoUrls[0]?.url,
+        directAudioUrl: clip.audioUrls[0] || clip.videoUrls[0]?.url,
+        directImageUrl: clip.imageUrls[0] || clip.thumbnail,
+        hasVideo,
+        hasAudio: hasVideo || clip.audioUrls.length > 0,
+      }),
+    };
+  }
+
+  // Fallback rápido: scrape nativo (suporta Facebook Watch, Reels, /plugins/video.php e fotos /photo/)
+  try {
+    const scraped = await scrapeWebPageMedia(rawUrl);
+    const hasVideo = scraped.videoUrls.length > 0;
+    const hasImage = scraped.imageUrls.length > 0;
+    if (hasVideo || hasImage) {
+      const sortedVideos = sortVideoCandidatesByQuality(scraped.videoUrls, "best");
+      return {
+        success: true,
+        url: scraped.finalUrl || rawUrl,
+        title: scraped.title || (hasVideo ? "Vídeo do Facebook" : "Foto do Facebook"),
+        author: scraped.author || "Facebook",
+        thumbnail: scraped.imageUrls[0] || scraped.thumbnail || "",
+        duration: scraped.duration,
+        platform: "facebook",
+        platformLabel: hasVideo ? detected.platformLabel : "Facebook · Foto",
+        detectedMediaKind: hasVideo ? "video" : "image",
+        formats: buildFormatsList({
+          pageUrl: scraped.finalUrl || rawUrl,
+          directVideoUrl: sortedVideos[0]?.url,
+          directAudioUrl: scraped.audioUrls[0] || sortedVideos[0]?.url,
+          directImageUrl: scraped.imageUrls[0] || scraped.thumbnail,
+          hasVideo,
+          hasAudio: hasVideo || scraped.audioUrls.length > 0,
+        }),
+      };
+    }
+  } catch {}
+  return null;
+}
+
+/**
  * MOTOR UNIVERSAL DE EXTRAÇÃO DE METADADOS REAIS
  * Extrai título, autor, miniatura autêntica e formatos disponíveis para qualquer plataforma.
  */
@@ -1732,23 +2426,43 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
           const directAudio = normalizeTikWmUrl(d.music);
           const cover = normalizeTikWmUrl(d.origin_cover || d.cover);
           const images: string[] = Array.isArray(d.images)
-            ? d.images.map((img: string) => normalizeTikWmUrl(img)).filter(Boolean)
+            ? d.images
+                .map((img: string) => normalizeTikWmUrl(img))
+                .filter((img: string) => Boolean(img) && isSafeExternalUrlSync(img))
             : [];
 
           if (directVideo || images.length > 0) {
             const isPhotoSlide = !directVideo && images.length > 0;
+            const isCarousel = images.length > 1;
+            const baseTitle = d.title || (isPhotoSlide ? "Fotos do TikTok" : "Vídeo do TikTok");
+            const carouselItems: MediaCarouselItem[] | undefined = isCarousel
+              ? images.map((imgUrl, idx) => ({
+                  index: idx + 1,
+                  type: "image" as const,
+                  title: `${baseTitle} · Imagem ${String(idx + 1).padStart(2, "0")}`,
+                  thumbnail: imgUrl,
+                  directUrl: imgUrl,
+                  imageUrl: imgUrl,
+                  extension: "jpg" as const,
+                }))
+              : undefined;
+
             const resp: ExtractedMediaResponse = {
               success: true,
               url,
-              title: d.title || (isPhotoSlide ? "Fotos do TikTok" : "Vídeo do TikTok"),
+              title: baseTitle,
               author: d.author?.nickname || d.author?.unique_id || "@tiktok",
               thumbnail: images[0] || cover || "",
               duration: d.duration
                 ? `${Math.floor(d.duration / 60)}:${String(d.duration % 60).padStart(2, "0")}`
                 : undefined,
               platform: "tiktok",
-              platformLabel: "TikTok (Sem Marca)",
+              platformLabel: isCarousel
+                ? `TikTok · Carrossel (${images.length})`
+                : "TikTok (Sem Marca)",
               detectedMediaKind: isPhotoSlide ? "image" : "video",
+              isCarousel,
+              carouselItems,
               formats: buildFormatsList({
                 pageUrl: url,
                 directVideoUrl: directVideo || undefined,
@@ -1799,10 +2513,27 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
               .filter((v) => v?.url && !String(v.url).includes(".m3u8"))
               .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
 
+            const allRawPhotos = [
+              ...photos.map((p: any) => ({ url: p?.url, width: p?.width, height: p?.height })),
+              ...vxMedia
+                .filter((m) => m?.type === "image" && m?.url)
+                .map((m) => ({ url: m.url, width: m.size?.width, height: m.size?.height })),
+            ]
+              .map((p) => ({ ...p, url: upgradeTwitterPhotoUrl(p.url) }))
+              .filter((p) => Boolean(p.url) && isSafeExternalUrlSync(p.url));
+
+            const uniquePhotos: typeof allRawPhotos = [];
+            const seenPhotoSet = new Set<string>();
+            for (const p of allRawPhotos) {
+              if (!seenPhotoSet.has(p.url)) {
+                seenPhotoSet.add(p.url);
+                uniquePhotos.push(p);
+              }
+            }
+
             const directVideoUrl = videoVariants[0]?.url || videos[0]?.url || vxVideo?.url;
             const rawImageUrl =
-              photos[0]?.url ||
-              vxPhoto?.url ||
+              uniquePhotos[0]?.url ||
               videos[0]?.thumbnail_url ||
               vxVideo?.thumbnail_url ||
               tw?.author?.avatar_url;
@@ -1814,11 +2545,27 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
               const titleText = String(tw.text || xJson.text || "Post do X (Twitter)")
                 .replace(/https?:\/\/t\.co\/\w+/g, "")
                 .trim();
+              const finalTitle = titleText || "Post do X (Twitter)";
               const durSec = videos[0]?.duration || vxVideo?.duration_millis / 1000;
+              const isCarousel = uniquePhotos.length > 1;
+              const carouselItems: MediaCarouselItem[] | undefined = isCarousel
+                ? uniquePhotos.map((photo, idx) => ({
+                    index: idx + 1,
+                    type: "image" as const,
+                    title: `${finalTitle} · Imagem ${String(idx + 1).padStart(2, "0")}`,
+                    thumbnail: photo.url,
+                    directUrl: photo.url,
+                    imageUrl: photo.url,
+                    extension: "jpg" as const,
+                    width: photo.width,
+                    height: photo.height,
+                  }))
+                : undefined;
+
               const resp: ExtractedMediaResponse = {
                 success: true,
                 url,
-                title: titleText || "Post do X (Twitter)",
+                title: finalTitle,
                 author: tw?.author?.screen_name ? `@${tw.author.screen_name}` : tw?.author?.name || "X (Twitter)",
                 thumbnail: directImageUrl || "",
                 duration:
@@ -1826,8 +2573,10 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
                     ? `${Math.floor(durSec / 60)}:${String(Math.floor(durSec % 60)).padStart(2, "0")}`
                     : undefined,
                 platform: "twitter",
-                platformLabel: "X (Twitter)",
+                platformLabel: isCarousel ? `X · Galeria (${uniquePhotos.length})` : "X (Twitter)",
                 detectedMediaKind: hasVideo ? "video" : "image",
+                isCarousel,
+                carouselItems,
                 formats: buildFormatsList({
                   pageUrl: url,
                   directVideoUrl: directVideoUrl || undefined,
@@ -1846,31 +2595,86 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
     }
   }
 
-  // 4. YOUTUBE (oEmbed + yt-dlp -J)
+  // 3C. INSTAGRAM (Stories, Carrossel, fotos, Reels e áudio)
+  if (detected.platform === "instagram" && /instagram\.com/i.test(url)) {
+    try {
+      const igResp = await extractInstagramPost(url);
+      if (igResp && igResp.success) {
+        setExtractCache(normalizedKey, igResp);
+        return igResp;
+      }
+    } catch {}
+  }
+
+  // 3D. FACEBOOK (Watch, Reels, Vídeos, Áudio MP3 e Fotos em HD)
+  if (detected.platform === "facebook") {
+    try {
+      const fbResp = await extractFacebookMedia(url);
+      if (fbResp && fbResp.success) {
+        setExtractCache(normalizedKey, fbResp);
+        return fbResp;
+      }
+    } catch {}
+  }
+
+  // 3E. XVIDEOS / XNXX (via extrator rápido Clipto para evitar age-gate dos EUA)
+  if (isXVideosOrXnxxUrl(url)) {
+    try {
+      const xvClip = await extractViaCliptoUniversal(url);
+      if (xvClip && xvClip.videoUrls.length > 0) {
+        const resp: ExtractedMediaResponse = {
+          success: true,
+          url,
+          title: xvClip.title || detected.platformLabel,
+          author: xvClip.author || detected.platformLabel,
+          thumbnail: xvClip.thumbnail || "",
+          duration: xvClip.duration,
+          platform: "adult",
+          platformLabel: detected.platformLabel,
+          detectedMediaKind: "video",
+          formats: buildFormatsList({
+            pageUrl: url,
+            directVideoUrl: xvClip.videoUrls[0]?.url,
+            directAudioUrl: xvClip.audioUrls[0] || xvClip.videoUrls[0]?.url,
+            directImageUrl: xvClip.thumbnail,
+            hasVideo: true,
+            hasAudio: true,
+          }),
+        };
+        setExtractCache(normalizedKey, resp);
+        return resp;
+      }
+    } catch {}
+  }
+
+  // 4. YOUTUBE & YOUTUBE SHORTS (oEmbed instantâneo + verificação de capa HD; yt-dlp -J só quando cookies ativos)
   if (detected.platform === "youtube") {
     const ytId = extractYouTubeId(url);
     const cleanUrl = cleanYouTubeUrl(url);
+    const isShorts = /youtube\.com\/shorts\//i.test(url);
     let title = "";
     let author = "";
     let thumbnail = ytId ? `https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg` : "";
     let duration: string | undefined;
 
-    // Consulta rápida oEmbed em paralelo com yt-dlp -J
     const [oembedRes, ytdlpData] = await Promise.all([
       (async () => {
         try {
           const r = await fetch(
-            `https://www.youtube.com/oembed?url=${encodeURIComponent(cleanUrl)}&format=json`
+            `https://www.youtube.com/oembed?url=${encodeURIComponent(cleanUrl)}&format=json`,
+            { signal: AbortSignal.timeout(5000) }
           );
           if (r.ok) return await r.json();
         } catch {}
         try {
-          const r2 = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(cleanUrl)}`);
+          const r2 = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(cleanUrl)}`, {
+            signal: AbortSignal.timeout(5000),
+          });
           if (r2.ok) return await r2.json();
         } catch {}
         return null;
       })(),
-      runYtDlpJson(cleanUrl),
+      getActiveCookiesPath() ? runYtDlpJson(cleanUrl) : Promise.resolve(null),
     ]);
 
     if (oembedRes) {
@@ -1888,7 +2692,6 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
       if (ytdlpData.duration_string) duration = ytdlpData.duration_string;
     }
 
-    // Verifica melhor thumbnail disponível: maxresdefault -> sddefault -> hqdefault
     if (ytId && thumbnail.includes("maxresdefault.jpg")) {
       try {
         const headMax = await fetch(thumbnail, { method: "HEAD", signal: AbortSignal.timeout(3000) });
@@ -1904,13 +2707,13 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
 
     const resp: ExtractedMediaResponse = {
       success: true,
-      url: cleanUrl,
-      title: title || "Vídeo do YouTube",
+      url: isShorts ? url : cleanUrl,
+      title: title || (isShorts ? "YouTube Shorts" : "Vídeo do YouTube"),
       author: author || "YouTube",
       thumbnail,
       duration,
       platform: "youtube",
-      platformLabel: "YouTube",
+      platformLabel: isShorts ? "YouTube Shorts" : detected.platformLabel,
       detectedMediaKind: "video",
       formats: buildFormatsList({
         pageUrl: cleanUrl,
@@ -1934,14 +2737,14 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
       item.uploader || item.channel || item.creator || item.uploader_id || detected.platformLabel;
     const sortedThumbs = Array.isArray(item.thumbnails)
       ? [...item.thumbnails]
-          .filter((t: any) => t?.url)
+          .filter((t: any) => t?.url && isSafeExternalUrlSync(String(t.url)))
           .sort(
             (a: any, b: any) =>
               ((b.width || 0) * (b.height || 0) || b.preference || 0) -
               ((a.width || 0) * (a.height || 0) || a.preference || 0)
           )
       : [];
-    const thumb = sortedThumbs[0]?.url || item.thumbnail || "";
+    const thumb = sortedThumbs[0]?.url || (typeof item.thumbnail === "string" && isSafeExternalUrlSync(item.thumbnail) ? item.thumbnail : "");
     const duration =
       item.duration_string ||
       (item.duration
@@ -1953,7 +2756,11 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
     const isImageExt = /^(jpg|jpeg|png|webp|gif|avif|bmp)$/i.test(itemExt);
     const isAudioExt = /^(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(itemExt);
 
-    const hasExplicitVideo = itemFormats.some((f) => f.vcodec && f.vcodec !== "none");
+    const hasExplicitVideo = itemFormats.some(
+      (f) =>
+        (f.vcodec && f.vcodec !== "none") ||
+        (/^(mp4|webm|mov|mkv|m3u8|flv|m4v)$/i.test(String(f.ext || "")) && (!f.vcodec || f.vcodec !== "none"))
+    );
     const hasExplicitAudio = itemFormats.some((f) => f.acodec && f.acodec !== "none");
     const hasVideo = isImageExt
       ? false
@@ -1971,6 +2778,7 @@ export async function extractMediaEngine(inputUrl: string): Promise<ExtractedMed
       .filter(
         (f: any) =>
           f.url &&
+          isSafeExternalUrlSync(String(f.url)) &&
           f.ext === "mp4" &&
           f.vcodec !== "none" &&
           f.acodec !== "none"
@@ -2569,7 +3377,7 @@ function isValidMediaFile(filePath: string): boolean {
   try {
     if (!fs.existsSync(filePath)) return false;
     const stat = fs.statSync(filePath);
-    if (stat.size < 8192) return false;
+    if (stat.size < 2048) return false;
     const fd = fs.openSync(filePath, "r");
     const headBuf = Buffer.alloc(64);
     fs.readSync(fd, headBuf, 0, 64, 0);
@@ -2583,10 +3391,175 @@ function isValidMediaFile(filePath: string): boolean {
     ) {
       return false;
     }
+    if (stat.size < 8192) {
+      const isFtyp = headBuf.subarray(4, 8).toString("ascii") === "ftyp";
+      const isEbml = headBuf[0] === 0x1a && headBuf[1] === 0x45 && headBuf[2] === 0xdf && headBuf[3] === 0xa3;
+      const isMp3 =
+        headBuf.subarray(0, 3).toString("ascii") === "ID3" ||
+        (headBuf[0] === 0xff && (headBuf[1] & 0xe0) === 0xe0);
+      const isOggOrRiff =
+        headBuf.subarray(0, 4).toString("ascii") === "OggS" ||
+        headBuf.subarray(0, 4).toString("ascii") === "RIFF";
+      return isFtyp || isEbml || isMp3 || isOggOrRiff;
+    }
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Camada Primária YouTube & Shorts (Zero-Config): Resolvedor cnv.cx (MP4 até 2160p/4K + MP3 320kbps)
+ * Funciona 100% em IPs de datacenter sem cookies, suportando vídeos longos, Shorts e áudio HQ.
+ */
+async function downloadYouTubeViaCnvCx(
+  ytUrl: string,
+  jobDir: string,
+  job: MediaJobState
+): Promise<{ ok: boolean; filePath?: string; contentType?: string }> {
+  const ytId = extractYouTubeId(ytUrl);
+  if (!ytId) return { ok: false };
+  const watchUrl = `https://www.youtube.com/watch?v=${ytId}`;
+  const isAudio = job.type === "audio";
+  const qLower = (job.quality || "").toLowerCase();
+
+  const baseHeaders: Record<string, string> = {
+    "User-Agent": USER_AGENT,
+    Accept: "application/json, text/plain, */*",
+    Origin: "https://mp3youtube.cc",
+    Referer: "https://mp3youtube.cc/",
+  };
+
+  try {
+    job.status = "extracting";
+    job.percentage = Math.max(job.percentage, 12);
+    job.statusText = isAudio
+      ? "Preparando conversão MP3 HQ do YouTube..."
+      : "Conectando ao servidor de vídeo HD/4K do YouTube...";
+
+    const keyRes = await fetch(`https://cnv.cx/v2/sanity/key?id=${encodeURIComponent(ytId)}`, {
+      headers: baseHeaders,
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!keyRes.ok) return { ok: false };
+    const keyJson: any = await keyRes.json().catch(() => null);
+    const key = typeof keyJson?.key === "string" ? keyJson.key : "";
+    if (!key) return { ok: false };
+
+    const audioBitrate = qLower.includes("128")
+      ? "128"
+      : qLower.includes("192")
+      ? "192"
+      : qLower.includes("256")
+      ? "256"
+      : "320";
+
+    const attempts: Array<{ format: string; audioBitrate: string; videoQuality: string; vCodec: string }> = isAudio
+      ? [{ format: "mp3", audioBitrate, videoQuality: "720", vCodec: "h264" }]
+      : qLower.includes("4k") || qLower.includes("2160")
+      ? [
+          { format: "mp4", audioBitrate: "128", videoQuality: "2160", vCodec: "vp9" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "1080", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "720", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "480", vCodec: "h264" },
+        ]
+      : qLower.includes("480")
+      ? [
+          { format: "mp4", audioBitrate: "128", videoQuality: "480", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "360", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "720", vCodec: "h264" },
+        ]
+      : qLower.includes("720")
+      ? [
+          { format: "mp4", audioBitrate: "128", videoQuality: "720", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "480", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "360", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "1080", vCodec: "h264" },
+        ]
+      : [
+          { format: "mp4", audioBitrate: "128", videoQuality: "1080", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "720", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "480", vCodec: "h264" },
+          { format: "mp4", audioBitrate: "128", videoQuality: "360", vCodec: "h264" },
+        ];
+
+    for (let i = 0; i < attempts.length; i++) {
+      if ((job.status as string) === "paused") return { ok: false };
+      const cfg = attempts[i];
+      const params = new URLSearchParams({
+        link: watchUrl,
+        format: cfg.format,
+        audioBitrate: cfg.audioBitrate,
+        videoQuality: cfg.videoQuality,
+        filenameStyle: "pretty",
+        vCodec: cfg.vCodec,
+      });
+
+      const convRes = await fetch("https://cnv.cx/v2/converter", {
+        method: "POST",
+        headers: {
+          ...baseHeaders,
+          "Content-Type": "application/x-www-form-urlencoded",
+          key,
+        },
+        body: params.toString(),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!convRes.ok) continue;
+
+      const convJson: any = await convRes.json().catch(() => null);
+      const tunnelUrl = typeof convJson?.url === "string" ? convJson.url.trim() : "";
+      if (!tunnelUrl || !isSafeExternalUrlSync(tunnelUrl)) continue;
+
+      const ext = isAudio ? "mp3" : "mp4";
+      const rawPath = path.join(jobDir, `cnvcx_${i}.${ext}`);
+      const dlHeaders = {
+        Origin: "https://mp3youtube.cc",
+        Referer: "https://mp3youtube.cc/",
+      };
+
+      const dl = await downloadDirectUrlToFile(tunnelUrl, rawPath, job, dlHeaders);
+      if (
+        dl.ok &&
+        !dl.contentType.includes("text/html") &&
+        !dl.contentType.includes("application/json") &&
+        isValidMediaFile(rawPath)
+      ) {
+        // Se 4K VP9 vier em container WebM/MKV, remuxa rapidamente para MP4 compatível
+        if (!isAudio && cfg.vCodec === "vp9") {
+          try {
+            const fd = fs.openSync(rawPath, "r");
+            const magic = Buffer.alloc(12);
+            fs.readSync(fd, magic, 0, 12, 0);
+            fs.closeSync(fd);
+            const isFtyp = magic.subarray(4, 8).toString("ascii") === "ftyp";
+            if (!isFtyp) {
+              const remuxPath = path.join(jobDir, `cnvcx_${i}_remux.mp4`);
+              job.status = "merging";
+              job.percentage = 94;
+              job.statusText = "Finalizando container MP4 4K...";
+              const okRemux = await runFfmpegProcess(
+                ["-y", "-i", rawPath, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", remuxPath],
+                job
+              );
+              if (okRemux && isValidMediaFile(remuxPath)) {
+                try { fs.unlinkSync(rawPath); } catch {}
+                return { ok: true, filePath: remuxPath, contentType: "video/mp4" };
+              }
+            }
+          } catch {}
+        }
+        return {
+          ok: true,
+          filePath: rawPath,
+          contentType: isAudio ? "audio/mpeg" : "video/mp4",
+        };
+      }
+
+      try { fs.unlinkSync(rawPath); } catch {}
+    }
+  } catch {}
+  return { ok: false };
 }
 
 /**
@@ -3004,9 +3977,19 @@ async function processMediaJob(job: MediaJobState) {
       job.statusText = "Localizando imagem em alta resolução...";
 
       let imageUrlToFetch = directUrlCandidate;
+      const isExplicitSlideDirectUrl =
+        Boolean(directUrlCandidate) &&
+        directUrlCandidate !== targetPageUrl &&
+        isSafeExternalUrlSync(directUrlCandidate);
+      const isDirectImageCdnOrFile =
+        /\.(jpg|jpeg|png|webp|gif|avif|bmp|heic|heif)(\?|$)/i.test(imageUrlToFetch) ||
+        /(?:cdninstagram\.com|fbcdn\.net|pbs\.twimg\.com|i\.pinimg\.com|tikwm\.com|tiktokcdn|i\.ytimg\.com)/i.test(
+          imageUrlToFetch
+        ) ||
+        isExplicitSlideDirectUrl;
 
-      // Se a URL passada for uma página web (e não arquivo de imagem direto), extrai a imagem real da página
-      if (!/\.(jpg|jpeg|png|webp|gif|avif|bmp)(\?|$)/i.test(imageUrlToFetch)) {
+      // Se a URL passada for uma página web (e não imagem direta/slide de carrossel), extrai a imagem real da página
+      if (!isDirectImageCdnOrFile) {
         const meta = await extractMediaEngine(targetPageUrl);
         const directImgFmt = meta.formats.find(
           (f) => f.type === "image" && f.directUrl && f.directUrl !== targetPageUrl
@@ -3030,8 +4013,11 @@ async function processMediaJob(job: MediaJobState) {
       let sniffedMime = dl.ok ? detectImageMimeFromFile(rawImgPath) : null;
       let effectiveCt = dl.contentType.startsWith("image/") ? dl.contentType : sniffedMime || "";
 
-      // Se retornou HTML em vez de imagem, tenta raspar a página HTML
+      // Se retornou HTML em vez de imagem (somente quando não era um slide direto específico), tenta raspar a página
       if (!dl.ok || !effectiveCt.startsWith("image/")) {
+        if (isExplicitSlideDirectUrl) {
+          throw new Error("Não foi possível baixar esta imagem do carrossel (link expirado ou bloqueado).");
+        }
         const scraped = await scrapeWebPageMedia(targetPageUrl);
         const foundImg = scraped.imageUrls[0];
         if (!foundImg) {
@@ -3045,13 +4031,14 @@ async function processMediaJob(job: MediaJobState) {
         }
       }
 
-      const wantPng =
-        job.quality.toLowerCase().includes("png") || job.filename.toLowerCase().endsWith(".png");
+      const qImgLower = job.quality.toLowerCase();
+      const wantPng = qImgLower.includes("png") || job.filename.toLowerCase().endsWith(".png");
+      const want1080 = qImgLower.includes("1080");
       const actualSrcPath = rawImgPath;
       const detectedCt = effectiveCt;
 
-      // Se a imagem original já está em JPEG/PNG nativo desejado, entrega imediatamente sem recompressão!
-      if ((detectedCt.includes("jpeg") || detectedCt.includes("jpg")) && !wantPng) {
+      // Se não pediu redimensionamento 1080p e o arquivo já está no formato nativo desejado, entrega sem recompressão!
+      if (!want1080 && (detectedCt.includes("jpeg") || detectedCt.includes("jpg")) && !wantPng) {
         const finalStat = fs.statSync(actualSrcPath);
         job.filePath = actualSrcPath;
         job.contentType = "image/jpeg";
@@ -3064,7 +4051,7 @@ async function processMediaJob(job: MediaJobState) {
         job.updatedAt = Date.now();
         return;
       }
-      if (detectedCt.includes("png") && wantPng) {
+      if (!want1080 && detectedCt.includes("png") && wantPng) {
         const finalStat = fs.statSync(actualSrcPath);
         job.filePath = actualSrcPath;
         job.contentType = "image/png";
@@ -3078,15 +4065,20 @@ async function processMediaJob(job: MediaJobState) {
         return;
       }
 
-      // Converte WebP/AVIF/GIF -> JPG/PNG sem perda (usando -frames:v 1 para suportar GIF/WebP animado)
+      // Converte WebP/AVIF/GIF -> JPG/PNG ou aplica redimensionamento proporcional 1080p HD via FFmpeg
       const finalPath = path.join(jobDir, wantPng ? "image.png" : "image.jpg");
       job.status = "merging";
       job.percentage = 85;
-      job.statusText = "Convertendo imagem em máxima definição...";
+      job.statusText = want1080
+        ? "Ajustando imagem para resolução 1080p HD..."
+        : "Convertendo imagem em máxima definição...";
 
+      const scaleArgs = want1080
+        ? ["-vf", "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease"]
+        : [];
       const ffArgs = wantPng
-        ? ["-y", "-i", actualSrcPath, "-frames:v", "1", finalPath]
-        : ["-y", "-i", actualSrcPath, "-frames:v", "1", "-q:v", "1", finalPath];
+        ? ["-y", "-i", actualSrcPath, ...scaleArgs, "-frames:v", "1", finalPath]
+        : ["-y", "-i", actualSrcPath, ...scaleArgs, "-frames:v", "1", "-q:v", "1", finalPath];
       const converted = await runFfmpegProcess(ffArgs, job);
 
       const useConverted = converted && fs.existsSync(finalPath) && fs.statSync(finalPath).size > 0;
@@ -3127,7 +4119,7 @@ async function processMediaJob(job: MediaJobState) {
         }
         const preferredFmt =
           job.type === "audio"
-            ? cachedMeta?.formats.find((f) => f.type === "audio" && f.directUrl && f.directUrl !== targetPageUrl)
+            ? cachedMeta?.formats.find((f) => (f.type === "audio" || f.type === "video") && f.directUrl && f.directUrl !== targetPageUrl)
             : cachedMeta?.formats.find((f) => f.type === "video" && f.directUrl && f.directUrl !== targetPageUrl);
         if (preferredFmt?.directUrl) {
           resolvedDirectUrl = preferredFmt.directUrl;
@@ -3135,18 +4127,25 @@ async function processMediaJob(job: MediaJobState) {
       } catch {}
     }
 
-    // B1. Se já temos URL direta de CDN (TikTok, X/Twitter, FB, IG, Pinterest, Kwai, .mp4/.mp3 direto) — baixa em 6-Threads!
+    // B1. Se já temos URL direta de CDN (TikTok, X/Twitter, FB, IG, Pinterest, Kwai, sites adultos, .mp4/.mp3 direto — nunca HLS .m3u8)
     const isDirectVideoOrAudioCdn =
-      resolvedDirectUrl.includes("tikwm.com") ||
-      resolvedDirectUrl.includes("tiktokcdn") ||
-      resolvedDirectUrl.includes("video.twimg.com") ||
-      resolvedDirectUrl.includes("fbcdn.net") ||
-      resolvedDirectUrl.includes("cdninstagram.com") ||
-      resolvedDirectUrl.includes("v1.pinimg.com") ||
-      resolvedDirectUrl.includes("kwimgs.com") ||
-      resolvedDirectUrl.includes("phncdn.com") ||
-      resolvedDirectUrl.includes("xvideos-cdn.com") ||
-      /\.(mp4|webm|mov|mp3|m4a|wav|aac)(\?|$)/i.test(resolvedDirectUrl);
+      !/\.m3u8(\?|$)/i.test(resolvedDirectUrl) &&
+      (resolvedDirectUrl.includes("tikwm.com") ||
+        resolvedDirectUrl.includes("tiktokcdn") ||
+        resolvedDirectUrl.includes("video.twimg.com") ||
+        resolvedDirectUrl.includes("fbcdn.net") ||
+        resolvedDirectUrl.includes("cdninstagram.com") ||
+        resolvedDirectUrl.includes("v1.pinimg.com") ||
+        resolvedDirectUrl.includes("kwimgs.com") ||
+        resolvedDirectUrl.includes("phncdn.com") ||
+        resolvedDirectUrl.includes("xvideos-cdn.com") ||
+        resolvedDirectUrl.includes("xnxx-cdn.com") ||
+        resolvedDirectUrl.includes("xhcdn.com") ||
+        resolvedDirectUrl.includes("rdtcdn.com") ||
+        resolvedDirectUrl.includes("ypncdn.com") ||
+        resolvedDirectUrl.includes("sb-cd.com") ||
+        resolvedDirectUrl.includes("yt-dl.click") ||
+        /\.(mp4|webm|mov|mp3|m4a|wav|aac)(\?|$)/i.test(resolvedDirectUrl));
 
     if (isDirectVideoOrAudioCdn) {
       const rawPath = path.join(jobDir, "direct_media.bin");
@@ -3212,8 +4211,29 @@ async function processMediaJob(job: MediaJobState) {
       }
     }
 
-    // B2. Motor principal YT-DLP (se Pornhub já estiver em cache geo-desbloqueado, pula direto para B4)
-    const phCachedHit = isPornhubUrl(targetPageUrl)
+    // B1-YT. Via rápida primária para YouTube & Shorts (cnv.cx zero-config quando sem cookies YouTube)
+    let cnvCxTried = false;
+    if (isYouTubeUrl(targetPageUrl) && !getActiveCookiesPath()) {
+      cnvCxTried = true;
+      const cnvCxFast = await downloadYouTubeViaCnvCx(targetPageUrl, jobDir, job);
+      if (cnvCxFast.ok && cnvCxFast.filePath && isValidMediaFile(cnvCxFast.filePath)) {
+        const stat = fs.statSync(cnvCxFast.filePath);
+        job.filePath = cnvCxFast.filePath;
+        job.contentType = cnvCxFast.contentType || (job.type === "audio" ? "audio/mpeg" : "video/mp4");
+        job.totalBytes = stat.size;
+        job.totalSize = formatBytesMB(stat.size);
+        job.downloadedSize = formatBytesMB(stat.size);
+        job.percentage = 100;
+        job.status = "ready";
+        job.statusText = "Mídia original pronta! Salvando...";
+        job.updatedAt = Date.now();
+        return;
+      }
+      if ((job.status as string) === "paused") return;
+    }
+
+    // B2. Motor principal YT-DLP (se adulto já estiver em cache geo-desbloqueado, pula direto para B4)
+    const phCachedHit = isAdultDomain(targetPageUrl)
       ? PH_SCRAPE_CACHE.get(targetPageUrl)
       : undefined;
     const hasFreshPhCache = Boolean(phCachedHit && phCachedHit.expiresAt > Date.now());
@@ -3237,7 +4257,6 @@ async function processMediaJob(job: MediaJobState) {
             if (ytRes.ok) break;
           }
         } else if (!isPornhubUrl(targetPageUrl)) {
-          // Tenta perfis Safari/Firefox + formato flexível para sites com proteção 403/Cloudflare
           for (const profile of ["safari", "firefox"]) {
             if ((job.status as string) === "paused") break;
             job.statusText = `Selecionando perfil alternativo (${profile}) e melhor qualidade...`;
@@ -3273,6 +4292,24 @@ async function processMediaJob(job: MediaJobState) {
 
     // B2-YT. CASCATA AUTOMÁTICA ZERO-CONFIG PARA YOUTUBE
     if (isYouTubeUrl(targetPageUrl)) {
+      if (!cnvCxTried) {
+        const cnvCxRes = await downloadYouTubeViaCnvCx(targetPageUrl, jobDir, job);
+        if (cnvCxRes.ok && cnvCxRes.filePath && isValidMediaFile(cnvCxRes.filePath)) {
+          const stat = fs.statSync(cnvCxRes.filePath);
+          job.filePath = cnvCxRes.filePath;
+          job.contentType = cnvCxRes.contentType || (job.type === "audio" ? "audio/mpeg" : "video/mp4");
+          job.totalBytes = stat.size;
+          job.totalSize = formatBytesMB(stat.size);
+          job.downloadedSize = formatBytesMB(stat.size);
+          job.percentage = 100;
+          job.status = "ready";
+          job.statusText = "Mídia original pronta! Salvando...";
+          job.updatedAt = Date.now();
+          return;
+        }
+        if ((job.status as string) === "paused") return;
+      }
+
       // Camada 2: Extrator nativo @distube/ytdl-core (PO Token + clientes TV/MWEB/Embed)
       job.statusText = "Extraindo stream via cliente nativo automático...";
       const ytdlRes = await downloadYouTubeViaYtdlCore(targetPageUrl, jobDir, job);
@@ -3368,6 +4405,58 @@ async function processMediaJob(job: MediaJobState) {
             return;
           }
         }
+      }
+    }
+
+    // B3.5. Fallback Clipto universal (Facebook, Instagram Stories/Reels, XVideos, XNXX)
+    if (
+      /facebook\.com|fb\.watch|fb\.com|instagram\.com/i.test(targetPageUrl) ||
+      isXVideosOrXnxxUrl(targetPageUrl)
+    ) {
+      const clip = await extractViaCliptoUniversal(targetPageUrl);
+      const sortedClipVids = clip ? sortVideoCandidatesByQuality(clip.videoUrls, job.quality) : [];
+      const clipDirect =
+        (job.type === "audio" ? clip?.audioUrls[0] : undefined) || sortedClipVids[0]?.url;
+      if (clipDirect && !/\.m3u8(\?|$)/i.test(clipDirect)) {
+        const rawPath = path.join(jobDir, "clipto_media.bin");
+        const dl = await downloadDirectUrlToFile(clipDirect, rawPath, job);
+        if (dl.ok && !dl.contentType.includes("text/html") && isValidMediaFile(rawPath)) {
+          if (job.type === "audio") {
+            const mp3Path = path.join(jobDir, "clipto_audio.mp3");
+            const bitrate = getAudioBitrate(job.quality);
+            const ok = await runFfmpegProcess(
+              ["-y", "-i", rawPath, "-vn", "-c:a", "libmp3lame", "-b:a", bitrate, mp3Path],
+              job
+            );
+            if (ok && isValidMediaFile(mp3Path)) {
+              try { fs.unlinkSync(rawPath); } catch {}
+              const stat = fs.statSync(mp3Path);
+              job.filePath = mp3Path;
+              job.contentType = "audio/mpeg";
+              job.totalBytes = stat.size;
+              job.totalSize = formatBytesMB(stat.size);
+              job.downloadedSize = formatBytesMB(stat.size);
+              job.percentage = 100;
+              job.status = "ready";
+              job.statusText = "Áudio MP3 pronto! Salvando...";
+              return;
+            }
+          } else {
+            const mp4Path = path.join(jobDir, "clipto_video.mp4");
+            fs.renameSync(rawPath, mp4Path);
+            const stat = fs.statSync(mp4Path);
+            job.filePath = mp4Path;
+            job.contentType = "video/mp4";
+            job.totalBytes = stat.size;
+            job.totalSize = formatBytesMB(stat.size);
+            job.downloadedSize = formatBytesMB(stat.size);
+            job.percentage = 100;
+            job.status = "ready";
+            job.statusText = "Vídeo pronto! Salvando...";
+            return;
+          }
+        }
+        try { fs.unlinkSync(rawPath); } catch {}
       }
     }
 
@@ -3481,8 +4570,13 @@ async function processMediaJob(job: MediaJobState) {
       }
     }
 
-    // B5. Última camada para Pornhub: se CDN bloqueou download direto no servidor, usa yt-dlp via nó geo-desbloqueado vencedor
-    if (isPornhubUrl(targetPageUrl) && scraped.proxyUsed && (job.status as string) !== "paused") {
+    // B5. Última camada para sites adultos: se CDN bloqueou download direto no servidor, usa yt-dlp via nó geo-desbloqueado vencedor
+    if (
+      isAdultDomain(targetPageUrl) &&
+      scraped.proxyUsed &&
+      SAFE_PROXY_URL_RE.test(scraped.proxyUsed) &&
+      (job.status as string) !== "paused"
+    ) {
       job.statusText = "Concluindo transferência via rota internacional automática...";
       const proxiedYtRes = await runYtDlpDownloadToJob(
         targetPageUrl,

@@ -24,6 +24,18 @@ interface ExtractedFormat {
   isPopular?: boolean;
 }
 
+interface MediaCarouselItem {
+  index: number;
+  type: "image" | "video";
+  title: string;
+  thumbnail: string;
+  directUrl: string;
+  imageUrl?: string;
+  extension: "jpg" | "png" | "mp4";
+  width?: number;
+  height?: number;
+}
+
 interface ExtractedResponse {
   success: boolean;
   url: string;
@@ -34,6 +46,8 @@ interface ExtractedResponse {
   platform: string;
   platformLabel: string;
   detectedMediaKind?: "video" | "audio" | "image";
+  isCarousel?: boolean;
+  carouselItems?: MediaCarouselItem[];
   formats: ExtractedFormat[];
   error?: string;
 }
@@ -86,7 +100,10 @@ function detectPlatform(url: string): { platform: string; platformLabel: string 
     return { platform: "image", platformLabel: "Imagem Web" };
   }
   if (u.includes("youtube.com") || u.includes("youtu.be")) {
-    return { platform: "youtube", platformLabel: "YouTube" };
+    return {
+      platform: "youtube",
+      platformLabel: u.includes("/shorts/") ? "YouTube Shorts" : "YouTube",
+    };
   }
   if (u.includes("tiktok.com")) {
     return { platform: "tiktok", platformLabel: "TikTok (Sem Marca)" };
@@ -95,19 +112,44 @@ function detectPlatform(url: string): { platform: string; platformLabel: string 
     return { platform: "kwai", platformLabel: "Kwai Vídeo" };
   }
   if (u.includes("instagram.com")) {
-    return { platform: "instagram", platformLabel: "Instagram" };
+    return {
+      platform: "instagram",
+      platformLabel: u.includes("/stories/")
+        ? "Instagram Stories"
+        : u.includes("/reel")
+        ? "Instagram Reels"
+        : "Instagram",
+    };
   }
   if (u.includes("twitter.com") || u.includes("x.com")) {
     return { platform: "twitter", platformLabel: "X (Twitter)" };
   }
-  if (u.includes("facebook.com") || u.includes("fb.watch")) {
-    return { platform: "facebook", platformLabel: "Facebook Vídeo" };
+  if (u.includes("facebook.com") || u.includes("fb.watch") || u.includes("fb.com")) {
+    return {
+      platform: "facebook",
+      platformLabel: u.includes("/reel") ? "Facebook Reels" : u.includes("/photo") ? "Facebook · Foto" : "Facebook",
+    };
   }
   if (u.includes("vimeo.com")) {
     return { platform: "vimeo", platformLabel: "Vimeo HD" };
   }
   if (u.includes("pinterest.com") || u.includes("pin.it")) {
     return { platform: "pinterest", platformLabel: "Pinterest" };
+  }
+  if (
+    /(?:pornhub|xvideos\d*|xnxx\d*|xhamster\d*|redtube|youporn|spankbang|eporner|tube8|txxx|beeg|tnaflix|drtuber|hqporner|porntrex|motherless|erome|bunkr|rule34video|youjizz|porn\.com|sunporno|vporn|xtube|thumbzilla|gotporn|4tube|pornone|faphouse|hclips|upornia|voyeurhit|nuvid|empflix|keezmovies|extremetube|slutload|xfreehd|thisvid|sxyprn|daftsex)\./i.test(
+      u
+    )
+  ) {
+    if (u.includes("pornhub")) return { platform: "adult", platformLabel: "Pornhub HD" };
+    if (u.includes("xvideos")) return { platform: "adult", platformLabel: "XVideos HD" };
+    if (u.includes("xnxx")) return { platform: "adult", platformLabel: "XNXX HD" };
+    if (u.includes("xhamster")) return { platform: "adult", platformLabel: "xHamster HD" };
+    if (u.includes("redtube")) return { platform: "adult", platformLabel: "RedTube HD" };
+    if (u.includes("youporn")) return { platform: "adult", platformLabel: "YouPorn HD" };
+    if (u.includes("spankbang")) return { platform: "adult", platformLabel: "SpankBang HD" };
+    if (u.includes("eporner")) return { platform: "adult", platformLabel: "Eporner 4K" };
+    return { platform: "adult", platformLabel: "Mídia Web HD" };
   }
   return { platform: "generic", platformLabel: "Mídia Web" };
 }
@@ -158,8 +200,14 @@ function sanitizeHeaderFilename(name: string): string {
 function buildRefererForUrl(targetUrl: string): string | undefined {
   try {
     const host = new URL(targetUrl).hostname.toLowerCase();
-    if (host.includes("instagram") || host.includes("cdninstagram") || host.includes("fbcdn")) {
+    if (host.includes("yt-dl.click") || host.includes("cnv.cx")) {
+      return "https://mp3youtube.cc/";
+    }
+    if (host.includes("instagram") || host.includes("cdninstagram")) {
       return "https://www.instagram.com/";
+    }
+    if (host.includes("fbcdn") || host.includes("facebook")) {
+      return "https://www.facebook.com/";
     }
     if (host.includes("tiktok") || host.includes("tikwm")) {
       return "https://www.tiktok.com/";
@@ -173,6 +221,14 @@ function buildRefererForUrl(targetUrl: string): string | undefined {
     if (host.includes("vimeo") || host.includes("vimeocdn")) {
       return "https://vimeo.com/";
     }
+    if (host.includes("xvideos")) return "https://www.xvideos.com/";
+    if (host.includes("xnxx")) return "https://www.xnxx.com/";
+    if (host.includes("pornhub") || host.includes("phncdn")) return "https://www.pornhub.com/";
+    if (host.includes("xhamster") || host.includes("xhcdn")) return "https://xhamster.com/";
+    if (host.includes("redtube") || host.includes("rdtcdn")) return "https://www.redtube.com/";
+    if (host.includes("youporn") || host.includes("ypncdn")) return "https://www.youporn.com/";
+    if (host.includes("spankbang") || host.includes("sb-cd")) return "https://spankbang.com/";
+    if (host.includes("eporner")) return "https://www.eporner.com/";
     return `${new URL(targetUrl).origin}/`;
   } catch {
     return undefined;
@@ -535,9 +591,11 @@ async function extractTwitter(cleanUrl: string): Promise<ExtractedResponse | nul
       }
     }
 
+    const carouselItems: MediaCarouselItem[] = [];
     photos.forEach((p, idx) => {
       if (!p?.url) return;
       const hiRes = p.url.includes("?") ? `${p.url}&name=orig` : `${p.url}?name=orig`;
+      if (!isSafeExternalUrl(hiRes)) return;
       formats.push({
         id: `i_tw_${idx}`,
         type: "image",
@@ -549,9 +607,21 @@ async function extractTwitter(cleanUrl: string): Promise<ExtractedResponse | nul
         directUrl: hiRes,
         isPopular: formats.length === 0 && idx === 0,
       });
+      carouselItems.push({
+        index: carouselItems.length + 1,
+        type: "image",
+        title: `${(tweet.text || `Post de @${handle}`).slice(0, 90)} · Imagem ${String(carouselItems.length + 1).padStart(2, "0")}`,
+        thumbnail: hiRes,
+        directUrl: hiRes,
+        imageUrl: hiRes,
+        extension: "jpg",
+        width: p.width,
+        height: p.height,
+      });
     });
 
     if (formats.length > 0) {
+      const isCarousel = carouselItems.length > 1;
       return {
         success: true,
         url: cleanUrl,
@@ -560,13 +630,181 @@ async function extractTwitter(cleanUrl: string): Promise<ExtractedResponse | nul
         thumbnail: videos[0]?.thumbnail_url || photos[0]?.url || tweet.author?.avatar_url || "",
         duration: formatDuration(videos[0]?.duration),
         platform: "twitter",
-        platformLabel: "X (Twitter)",
+        platformLabel: isCarousel ? `X · Galeria (${carouselItems.length})` : "X (Twitter)",
         detectedMediaKind: videos.length > 0 ? "video" : "image",
+        isCarousel,
+        carouselItems: isCarousel ? carouselItems : undefined,
         formats,
       };
     }
   } catch {}
   return null;
+}
+
+async function extractInstagram(cleanUrl: string): Promise<ExtractedResponse | null> {
+  if (/instagram\.com\/stories\//i.test(cleanUrl)) {
+    return await extractViaCliptoServerless(cleanUrl, "instagram", "Instagram Stories");
+  }
+  const match = cleanUrl.match(
+    /instagram\.com\/(?:[^\/?#]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i
+  );
+  if (!match) return null;
+  const pathKind = match[1].toLowerCase();
+  const shortcode = match[2];
+  const embedPaths = pathKind.startsWith("reel")
+    ? [
+        `https://www.instagram.com/reel/${shortcode}/embed/captioned/`,
+        `https://www.instagram.com/p/${shortcode}/embed/captioned/`,
+      ]
+    : [`https://www.instagram.com/p/${shortcode}/embed/captioned/`];
+
+  for (const embedUrl of embedPaths) {
+    for (const ua of [
+      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "WhatsApp/2.23.20.0",
+      USER_AGENT,
+    ]) {
+      try {
+        const res = await fetchWithTimeout(
+          embedUrl,
+          {
+            headers: {
+              "User-Agent": ua,
+              "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+              Referer: "https://www.instagram.com/",
+            },
+            redirect: "follow",
+          },
+          8000
+        );
+        if (!res.ok) continue;
+      const html = await res.text();
+      const ctxMatch = html.match(/"contextJSON":"((?:[^"\\]|\\.)*)"/);
+      if (!ctxMatch?.[1]) continue;
+      const parsed = JSON.parse(JSON.parse(`"${ctxMatch[1]}"`));
+      const media = parsed?.gql_data?.shortcode_media;
+      if (!media) continue;
+
+      const pickImg = (node: any): string => {
+        const list: any[] = Array.isArray(node?.display_resources) ? node.display_resources : [];
+        const best = [...list]
+          .filter((r) => typeof r?.src === "string" && isSafeExternalUrl(r.src))
+          .sort(
+            (a, b) =>
+              Number(b.config_width || 0) * Number(b.config_height || 0) -
+              Number(a.config_width || 0) * Number(a.config_height || 0)
+          )[0];
+        if (best?.src) return best.src;
+        return typeof node?.display_url === "string" && isSafeExternalUrl(node.display_url)
+          ? node.display_url
+          : "";
+      };
+
+      const owner = media?.owner?.username ? `@${media.owner.username}` : "Instagram";
+      const rawCap = media?.edge_media_to_caption?.edges?.[0]?.node?.text || "";
+      const caption =
+        String(rawCap)
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)[0]
+          ?.slice(0, 100) || "";
+
+      const edges: any[] = Array.isArray(media?.edge_sidecar_to_children?.edges)
+        ? media.edge_sidecar_to_children.edges
+        : [];
+      const carouselItems: MediaCarouselItem[] = [];
+      for (const edge of edges) {
+        const node = edge?.node;
+        if (!node) continue;
+        const imgUrl = pickImg(node);
+        const vidUrl =
+          node.is_video && typeof node.video_url === "string" && isSafeExternalUrl(node.video_url)
+            ? node.video_url
+            : "";
+        if (!imgUrl && !vidUrl) continue;
+        const idx = carouselItems.length + 1;
+        carouselItems.push({
+          index: idx,
+          type: vidUrl ? "video" : "image",
+          title: `${caption || `Post ${owner}`} · Imagem ${String(idx).padStart(2, "0")}`,
+          thumbnail: imgUrl || vidUrl,
+          directUrl: vidUrl || imgUrl,
+          imageUrl: imgUrl || undefined,
+          extension: vidUrl ? "mp4" : "jpg",
+          width: Number(node?.dimensions?.width) || undefined,
+          height: Number(node?.dimensions?.height) || undefined,
+        });
+      }
+
+      const coverImg = carouselItems[0]?.imageUrl || carouselItems[0]?.thumbnail || pickImg(media);
+      const videoUrl =
+        (media.is_video && typeof media.video_url === "string" && isSafeExternalUrl(media.video_url)
+          ? media.video_url
+          : "") ||
+        carouselItems.find((c) => c.type === "video")?.directUrl ||
+        "";
+      const formats: ExtractedFormat[] = [];
+      if (videoUrl) {
+        formats.push({
+          id: "v_ig_hd",
+          type: "video",
+          quality: "1080p",
+          resolution: "Full HD",
+          extension: "mp4",
+          label: "MP4 · Full HD",
+          badge: "FULL HD",
+          directUrl: videoUrl,
+          isPopular: true,
+        });
+      }
+      if (coverImg) {
+        formats.push({
+          id: "i_ig_orig",
+          type: "image",
+          quality: "8k",
+          resolution: "Original HQ",
+          extension: "jpg",
+          label: "JPG · Original HQ",
+          badge: "ORIGINAL",
+          directUrl: coverImg,
+          isPopular: formats.length === 0,
+        });
+      }
+      if (formats.length === 0) continue;
+
+      const isCarousel = carouselItems.length > 1;
+      if (!videoUrl && pathKind.startsWith("reel") && !isCarousel) {
+        const cliptoReel = await extractViaCliptoServerless(cleanUrl, "instagram", "Instagram Reels");
+        if (cliptoReel && cliptoReel.formats.some((f) => f.type === "video")) {
+          return {
+            ...cliptoReel,
+            title: caption || cliptoReel.title,
+            author: owner !== "Instagram" ? owner : cliptoReel.author,
+            thumbnail: coverImg || cliptoReel.thumbnail,
+          };
+        }
+      }
+      return {
+        success: true,
+        url: cleanUrl,
+        title: caption || (isCarousel ? `Carrossel de ${owner} (${carouselItems.length})` : `Post de ${owner}`),
+        author: owner,
+        thumbnail: coverImg,
+        platform: "instagram",
+        platformLabel: isCarousel
+          ? `Instagram · Carrossel (${carouselItems.length})`
+          : videoUrl || pathKind.startsWith("reel")
+          ? "Instagram Reels"
+          : "Instagram · Foto",
+        detectedMediaKind: videoUrl && !isCarousel ? "video" : "image",
+        isCarousel,
+        carouselItems: isCarousel ? carouselItems : undefined,
+        formats,
+      };
+      } catch {}
+    }
+  }
+  return await extractViaCliptoServerless(cleanUrl, "instagram", pathKind.startsWith("reel") ? "Instagram Reels" : "Instagram");
 }
 
 async function extractVimeo(cleanUrl: string): Promise<ExtractedResponse | null> {
@@ -668,6 +906,163 @@ async function tryCobaltExtract(
     }
   } catch {}
   return null;
+}
+
+async function extractViaCliptoServerless(
+  cleanUrl: string,
+  platform: string,
+  platformLabel: string
+): Promise<ExtractedResponse | null> {
+  if (!isSafeExternalUrl(cleanUrl)) return null;
+  try {
+    const res = await fetchWithTimeout(
+      "https://www.clipto.com/api/youtube",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "User-Agent": USER_AGENT,
+          Origin: "https://www.clipto.com",
+          Referer: "https://www.clipto.com/",
+        },
+        body: JSON.stringify({ url: cleanUrl }),
+      },
+      10000
+    );
+    if (!res.ok) return null;
+    const data: any = await res.json().catch(() => null);
+    const medias: any[] = Array.isArray(data?.medias) ? data.medias : [];
+    if (!data?.success || medias.length === 0) return null;
+
+    const formats: ExtractedFormat[] = [];
+    const carouselItems: MediaCarouselItem[] = [];
+    const seen = new Set<string>();
+
+    const videoMedias = medias
+      .filter((m) => {
+        const u = typeof m?.url === "string" ? m.url : "";
+        return (
+          u &&
+          isSafeExternalUrl(u) &&
+          !u.includes("googlevideo.com") &&
+          !/\.m3u8(\?|$)/i.test(u) &&
+          (String(m?.type || "").toLowerCase() === "video" || /\.(mp4|webm|mov)(\?|$)/i.test(u))
+        );
+      })
+      .sort((a, b) => {
+        const rank = (m: any) => {
+          const q = String(m?.quality || "").toLowerCase();
+          if (q.includes("2160") || q.includes("4k")) return 2160;
+          if (q.includes("1080")) return 1080;
+          if (q.includes("720") || q === "hd" || q.includes("high")) return 720;
+          if (q.includes("480") || q === "sd") return 480;
+          return Number(m?.height) || 360;
+        };
+        return rank(b) - rank(a);
+      });
+
+    for (const vm of videoMedias.slice(0, 4)) {
+      if (seen.has(vm.url)) continue;
+      seen.add(vm.url);
+      const q = String(vm.quality || "hd").toUpperCase();
+      formats.push({
+        id: `v_clip_${formats.length + 1}`,
+        type: "video",
+        quality: String(vm.quality || "hd").toLowerCase(),
+        resolution: q,
+        extension: /\.webm(\?|$)/i.test(vm.url) ? "webm" : "mp4",
+        label: `MP4 · ${q}`,
+        badge: formats.length === 0 ? "HD ORIGINAL" : q,
+        directUrl: vm.url,
+        isPopular: formats.length === 0,
+      });
+    }
+
+    for (const am of medias) {
+      const u = typeof am?.url === "string" ? am.url : "";
+      if (!u || seen.has(u) || !isSafeExternalUrl(u) || u.includes("googlevideo.com")) continue;
+      if (String(am?.type || "").toLowerCase() === "audio" || /\.(mp3|m4a|ogg)(\?|$)/i.test(u)) {
+        seen.add(u);
+        const ext = /\.m4a(\?|$)/i.test(u) ? "m4a" : "mp3";
+        formats.push({
+          id: `a_clip_${formats.length + 1}`,
+          type: "audio",
+          quality: "192k",
+          bitrate: "Original",
+          extension: ext,
+          label: `${ext.toUpperCase()} · Áudio Original`,
+          badge: "ÁUDIO HQ",
+          directUrl: u,
+        });
+      }
+    }
+
+    for (const im of medias) {
+      const u = typeof im?.url === "string" ? im.url : "";
+      if (!u || seen.has(u) || !isSafeExternalUrl(u)) continue;
+      if (String(im?.type || "").toLowerCase() === "image" || /\.(jpg|jpeg|png|webp)(\?|$)/i.test(u)) {
+        seen.add(u);
+        const idx = carouselItems.length + 1;
+        carouselItems.push({
+          index: idx,
+          type: "image",
+          title: `${String(data.title || platformLabel).slice(0, 80)} · Imagem ${String(idx).padStart(2, "0")}`,
+          thumbnail: u,
+          directUrl: u,
+          imageUrl: u,
+          extension: /\.png(\?|$)/i.test(u) ? "png" : "jpg",
+        });
+        if (formats.filter((f) => f.type === "image").length < 3) {
+          formats.push({
+            id: `i_clip_${idx}`,
+            type: "image",
+            quality: "original",
+            resolution: "Original HQ",
+            extension: /\.png(\?|$)/i.test(u) ? "png" : "jpg",
+            label: `JPG · Imagem ${idx} Original`,
+            badge: "ORIGINAL",
+            directUrl: u,
+            isPopular: formats.length === 0,
+          });
+        }
+      }
+    }
+
+    const thumb = typeof data.thumbnail === "string" && isSafeExternalUrl(data.thumbnail) ? data.thumbnail : carouselItems[0]?.thumbnail || "";
+    if (thumb && !formats.some((f) => f.type === "image")) {
+      formats.push({
+        id: "i_clip_thumb",
+        type: "image",
+        quality: "original",
+        resolution: "Capa HD",
+        extension: "jpg",
+        label: "JPG · Capa Original",
+        badge: "IMAGEM HD",
+        directUrl: thumb,
+        isPopular: formats.length === 0,
+      });
+    }
+
+    if (formats.length === 0) return null;
+    const isCarousel = carouselItems.length > 1;
+    return {
+      success: true,
+      url: cleanUrl,
+      title: String(data.title || platformLabel).slice(0, 120),
+      author: String(data.author || platformLabel),
+      thumbnail: thumb,
+      duration: formatDuration(data.duration),
+      platform,
+      platformLabel: isCarousel ? `${platformLabel} · Carrossel (${carouselItems.length})` : platformLabel,
+      detectedMediaKind: formats.some((f) => f.type === "video") ? "video" : "image",
+      isCarousel,
+      carouselItems: isCarousel ? carouselItems : undefined,
+      formats,
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function extractGenericWebOrDirect(cleanUrl: string): Promise<ExtractedResponse | null> {
@@ -965,6 +1360,10 @@ async function runExtract(rawUrl: string): Promise<ExtractedResponse> {
     result = await extractTikTok(cleanUrl);
   } else if (platform === "twitter") {
     result = await extractTwitter(cleanUrl);
+  } else if (platform === "instagram") {
+    result = await extractInstagram(cleanUrl);
+  } else if (platform === "facebook" || platform === "adult") {
+    result = await extractViaCliptoServerless(cleanUrl, platform, platformLabel);
   } else if (platform === "vimeo") {
     result = await extractVimeo(cleanUrl);
   }
@@ -995,7 +1394,92 @@ async function runExtract(rawUrl: string): Promise<ExtractedResponse> {
   return result;
 }
 
-/* ==================== FALLBACK YOUTUBE CNVMP3 SERVERLESS ==================== */
+/* ==================== FALLBACK YOUTUBE CNV.CX + CNVMP3 SERVERLESS ==================== */
+
+async function resolveYouTubeViaCnvCx(
+  ytId: string,
+  watchUrl: string,
+  type: string,
+  quality: string
+): Promise<{ streamUrl: string; contentType?: string; extraHeaders?: Record<string, string> } | null> {
+  const isAudio = type === "audio";
+  const baseHeaders: Record<string, string> = {
+    "User-Agent": USER_AGENT,
+    Accept: "application/json, text/plain, */*",
+    Origin: "https://mp3youtube.cc",
+    Referer: "https://mp3youtube.cc/",
+  };
+
+  try {
+    const keyRes = await fetchWithTimeout(
+      `https://cnv.cx/v2/sanity/key?id=${encodeURIComponent(ytId)}`,
+      { headers: baseHeaders },
+      7000
+    );
+    if (!keyRes.ok) return null;
+    const keyData: any = await keyRes.json().catch(() => null);
+    const key = typeof keyData?.key === "string" ? keyData.key : "";
+    if (!key) return null;
+
+    const audioBitrate = quality.includes("128")
+      ? "128"
+      : quality.includes("192")
+      ? "192"
+      : quality.includes("256")
+      ? "256"
+      : "320";
+
+    const videoCandidates = quality.includes("480")
+      ? ["480", "720", "360"]
+      : quality.includes("720")
+      ? ["720", "480", "360", "1080"]
+      : ["1080", "720", "480", "360"];
+
+    const attempts = isAudio
+      ? [{ format: "mp3", audioBitrate, videoQuality: "720", vCodec: "h264" }]
+      : videoCandidates.map((vq) => ({ format: "mp4", audioBitrate: "128", videoQuality: vq, vCodec: "h264" }));
+
+    for (const cfg of attempts) {
+      const params = new URLSearchParams({
+        link: watchUrl,
+        format: cfg.format,
+        audioBitrate: cfg.audioBitrate,
+        videoQuality: cfg.videoQuality,
+        filenameStyle: "pretty",
+        vCodec: cfg.vCodec,
+      });
+
+      const convRes = await fetchWithTimeout(
+        "https://cnv.cx/v2/converter",
+        {
+          method: "POST",
+          headers: {
+            ...baseHeaders,
+            "Content-Type": "application/x-www-form-urlencoded",
+            key,
+          },
+          body: params.toString(),
+        },
+        18000
+      );
+      if (!convRes.ok) continue;
+      const convJson: any = await convRes.json().catch(() => null);
+      const tunnelUrl = typeof convJson?.url === "string" ? convJson.url : "";
+      if (tunnelUrl && isSafeExternalUrl(tunnelUrl)) {
+        return {
+          streamUrl: tunnelUrl,
+          contentType: isAudio ? "audio/mpeg" : "video/mp4",
+          extraHeaders: {
+            "User-Agent": USER_AGENT,
+            Origin: "https://mp3youtube.cc",
+            Referer: "https://mp3youtube.cc/",
+          },
+        };
+      }
+    }
+  } catch {}
+  return null;
+}
 
 async function resolveYouTubeViaCnvmp3(
   ytId: string,
@@ -1142,7 +1626,13 @@ async function resolveStreamUrl(
         }
       } catch {}
 
-      // Fallback automático via cnvmp3 (MP4/MP3)
+      // Fallback primário via cnv.cx (YouTube & Shorts MP4 1080p/720p/480p e MP3 320k)
+      const cnvCx = await resolveYouTubeViaCnvCx(ytId, watchUrl, type, quality);
+      if (cnvCx) {
+        return cnvCx;
+      }
+
+      // Fallback secundário via cnvmp3 (MP4/MP3)
       const cnv = await resolveYouTubeViaCnvmp3(ytId, watchUrl, type, quality);
       if (cnv) {
         return {
@@ -1157,6 +1647,8 @@ async function resolveStreamUrl(
   const looksDirectMedia =
     /\.(mp4|webm|mov|m4v|mp3|m4a|ogg|wav|jpg|jpeg|png|webp|gif|avif)(\?|$)/i.test(candidate) ||
     candidate.includes("googlevideo.com") ||
+    candidate.includes("yt-dl.click") ||
+    candidate.includes("i.ytimg.com") ||
     candidate.includes("tikwm.com") ||
     candidate.includes("tiktokcdn") ||
     candidate.includes("video.twimg.com") ||
@@ -1166,6 +1658,13 @@ async function resolveStreamUrl(
     candidate.includes("scontent") ||
     candidate.includes("fbcdn.net") ||
     candidate.includes("cdninstagram.com") ||
+    candidate.includes("xvideos-cdn.com") ||
+    candidate.includes("xnxx-cdn.com") ||
+    candidate.includes("phncdn.com") ||
+    candidate.includes("xhcdn.com") ||
+    candidate.includes("rdtcdn.com") ||
+    candidate.includes("ypncdn.com") ||
+    candidate.includes("sb-cd.com") ||
     candidate.includes("vimeocdn.com");
 
   if (!looksDirectMedia) {

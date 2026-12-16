@@ -5,6 +5,7 @@ import {
   BannerGroup,
   BannerSlotId,
   getBannerSlotMeta,
+  preloadBannerUrl,
   resolveBannerVariantForViewport,
 } from "../../lib/globalBanners";
 import { useGlobalBanners } from "../../store/GlobalBannersContext";
@@ -52,56 +53,138 @@ export const BannerEditPencilButton: React.FC<BannerEditPencilButtonProps> = ({
 
 interface TopBannerBackgroundProps {
   slotId: BannerSlotId;
+  group?: BannerGroup;
+  showEditButton?: boolean;
+  scrimBackground?: string;
+}
+
+function appendRetryParam(url: string, attempt: number): string {
+  if (attempt <= 0) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}_r=${attempt}`;
 }
 
 export const TopBannerBackground: React.FC<TopBannerBackgroundProps> = ({
   slotId,
+  group = "top",
+  showEditButton = true,
+  scrimBackground = "linear-gradient(95deg, rgba(10,12,18,0.72) 0%, rgba(10,12,18,0.46) 52%, rgba(10,12,18,0.32) 100%)",
 }) => {
   const { banners, isMobileViewport } = useGlobalBanners();
-  const [imgFailed, setImgFailed] = useState(false);
+  const [retryState, setRetryState] = useState<{
+    urlKey: string;
+    attempt: number;
+    useAlternate: boolean;
+    exhausted: boolean;
+  }>({ urlKey: "", attempt: 0, useAlternate: false, exhausted: false });
 
-  const variant = resolveBannerVariantForViewport(
-    banners.slots[slotId],
+  const slotConfig = banners.slots[slotId];
+  const primaryVariant = resolveBannerVariantForViewport(
+    slotConfig,
     isMobileViewport
   );
+  const alternateVariant = isMobileViewport
+    ? slotConfig?.desktop?.url
+      ? slotConfig.desktop
+      : null
+    : slotConfig?.mobile?.url
+      ? slotConfig.mobile
+      : null;
+
+  const activeVariant =
+    retryState.useAlternate && alternateVariant?.url
+      ? alternateVariant
+      : primaryVariant;
+
+  const baseUrl = activeVariant?.url || null;
+  const stateKey = `${slotId}:${primaryVariant?.url || ""}:${isMobileViewport ? "m" : "d"}`;
 
   useEffect(() => {
-    setImgFailed(false);
-  }, [variant?.url]);
+    if (primaryVariant?.url) preloadBannerUrl(primaryVariant.url);
+    if (alternateVariant?.url) preloadBannerUrl(alternateVariant.url);
+    setRetryState((prev) =>
+      prev.urlKey === stateKey
+        ? prev
+        : { urlKey: stateKey, attempt: 0, useAlternate: false, exhausted: false }
+    );
+  }, [stateKey, primaryVariant?.url, alternateVariant?.url]);
 
-  const hasImage = Boolean(variant?.url && !imgFailed);
+  const effectiveAttempt = retryState.urlKey === stateKey ? retryState.attempt : 0;
+  const isExhausted = retryState.urlKey === stateKey && retryState.exhausted;
+  const resolvedSrc = baseUrl ? appendRetryParam(baseUrl, effectiveAttempt) : null;
+  const hasImage = Boolean(resolvedSrc && activeVariant && !isExhausted);
+
+  const handleImgError = () => {
+    setRetryState((prev) => {
+      const current =
+        prev.urlKey === stateKey
+          ? prev
+          : { urlKey: stateKey, attempt: 0, useAlternate: false, exhausted: false };
+
+      if (current.attempt < 2) {
+        return { ...current, attempt: current.attempt + 1 };
+      }
+      if (
+        !current.useAlternate &&
+        alternateVariant?.url &&
+        alternateVariant.url !== primaryVariant?.url
+      ) {
+        return {
+          ...current,
+          useAlternate: true,
+          attempt: 0,
+          exhausted: false,
+        };
+      }
+      return { ...current, exhausted: true };
+    });
+  };
 
   return (
     <>
-      {hasImage && variant?.url && (
+      {hasImage && resolvedSrc && activeVariant && (
         <div
           aria-hidden="true"
           className="gm-hero-custom-bg absolute inset-0 z-0 overflow-hidden rounded-[inherit] pointer-events-none select-none"
+          style={{ backgroundColor: "#0D0F14" }}
         >
-          <img
-            src={variant.url}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover will-change-transform"
+          {/* Camada instantânea em CSS para pintura em 0ms ao alternar entre seções (sem flash de cor sólida) */}
+          <div
+            className="absolute inset-0 bg-cover bg-no-repeat"
             style={{
-              objectPosition: `${variant.posX}% ${variant.posY}%`,
-              transform: `scale(${variant.zoom})`,
-              transformOrigin: `${variant.posX}% ${variant.posY}%`,
+              backgroundImage: `url("${resolvedSrc}")`,
+              backgroundPosition: `${activeVariant.posX}% ${activeVariant.posY}%`,
+              transform: `scale(${activeVariant.zoom})`,
+              transformOrigin: `${activeVariant.posX}% ${activeVariant.posY}%`,
+            }}
+          />
+          <img
+            key={resolvedSrc}
+            src={resolvedSrc}
+            alt=""
+            loading="eager"
+            decoding="sync"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            onError={handleImgError}
+            className="relative w-full h-full object-cover"
+            style={{
+              objectPosition: `${activeVariant.posX}% ${activeVariant.posY}%`,
+              transform: `scale(${activeVariant.zoom})`,
+              transformOrigin: `${activeVariant.posX}% ${activeVariant.posY}%`,
             }}
           />
           {/* Scrim calibrado para garantir contraste AA/AAA nos títulos e botões */}
           <div
             className="absolute inset-0"
             style={{
-              background:
-                "linear-gradient(95deg, rgba(10,12,18,0.74) 0%, rgba(10,12,18,0.48) 52%, rgba(10,12,18,0.34) 100%)",
+              background: scrimBackground,
             }}
           />
         </div>
       )}
 
-      <BannerEditPencilButton slotId={slotId} group="top" />
+      {showEditButton && <BannerEditPencilButton slotId={slotId} group={group} />}
     </>
   );
 };

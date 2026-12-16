@@ -56,6 +56,8 @@ export function preloadCoreRoutesIdle(): void {
     "/notes",
     "/planos",
     "/minha-bio",
+    "/admin/usuarios",
+    "/admin/banners",
   ];
 
   let idx = 0;
@@ -64,18 +66,18 @@ export function preloadCoreRoutesIdle(): void {
     const nextPath = coreRoutes[idx++];
     const run = () => {
       preloadRoute(nextPath);
-      window.setTimeout(scheduleNext, 80);
+      window.setTimeout(scheduleNext, 60);
     };
 
     const idleCb = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
     if (typeof idleCb === "function") {
-      idleCb(run, { timeout: 800 });
+      idleCb(run, { timeout: 650 });
     } else {
-      globalThis.setTimeout(run, 100);
+      globalThis.setTimeout(run, 80);
     }
   };
 
-  window.setTimeout(scheduleNext, 250);
+  window.setTimeout(scheduleNext, 180);
 }
 
 export const LazyBudgets = lazy(routeLoaders["/budgets"]);

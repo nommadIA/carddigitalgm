@@ -3,8 +3,10 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from "react-route
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   ExternalLink,
   Film,
+  HardDriveDownload,
   Image as ImageIcon,
   Loader2,
   Minus,
@@ -26,6 +28,7 @@ import {
   BannerSlotMeta,
   CAROUSEL_BANNER_SLOTS,
   DEFAULT_VARIANT,
+  DOWNLOADER_BANNER_SLOTS,
   FramingPreset,
   LOGIN_BANNER_SLOTS,
   PLAN_BANNER_SLOTS,
@@ -247,6 +250,7 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
   const isCarousel = meta.group === "carousel";
   const isPlan = meta.group === "plans";
   const isLogin = meta.group === "login";
+  const isDownloader = meta.group === "downloader";
   const isFullPlan = meta.id.startsWith("plan_full_");
   const isVideoVariant = isBannerVideoUrl(variant.url);
   const isGifVariant = isBannerGifUrl(variant.url);
@@ -914,6 +918,99 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
               </div>
             )}
           </div>
+        ) : isDownloader ? (
+          <div
+            ref={previewRef}
+            onPointerDown={handlePreviewPointerDown}
+            onPointerMove={handlePreviewPointerMove}
+            onPointerUp={handlePreviewPointerUp}
+            onPointerCancel={handlePreviewPointerUp}
+            onWheel={handlePreviewWheel}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            className={`relative overflow-hidden rounded-[22px] border border-white/14 select-none touch-none flex items-center justify-between gap-3 transition-all ${
+              device === "mobile"
+                ? "w-full max-w-[360px] min-h-[104px] px-4 py-5"
+                : "w-full min-h-[118px] px-6 py-6"
+            } ${
+              variant.url
+                ? dragging
+                  ? "cursor-grabbing"
+                  : "cursor-grab"
+                : "cursor-default"
+            }`}
+            style={{
+              background:
+                "linear-gradient(125deg, #FF5E14 0%, var(--gm-primary, #FE540B) 46%, #A92800 100%)",
+            }}
+          >
+            {variant.url ? (
+              <>
+                <img
+                  src={variant.url}
+                  alt={meta.title}
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover absolute inset-0 pointer-events-none select-none"
+                  style={{
+                    objectPosition: `${variant.posX}% ${variant.posY}%`,
+                    transform: `scale(${variant.zoom})`,
+                    transformOrigin: `${variant.posX}% ${variant.posY}%`,
+                  }}
+                />
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      "linear-gradient(96deg, rgba(8,10,16,0.78) 0%, rgba(8,10,16,0.48) 54%, rgba(8,10,16,0.34) 100%)",
+                  }}
+                />
+              </>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background:
+                    "radial-gradient(62% 130% at 88% 10%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 68%)",
+                }}
+              />
+            )}
+
+            <div className="relative z-10 flex items-center gap-3.5 min-w-0 pointer-events-none">
+              <div className="w-12 h-12 rounded-[15px] bg-white text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0 shadow-lg">
+                <HardDriveDownload size={21} strokeWidth={2.2} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[16px] sm:text-[18px] font-extrabold text-white tracking-[-0.025em] truncate leading-tight">
+                    Motor de Download
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-black/55 border border-white/25 text-[10px] font-extrabold text-white whitespace-nowrap shrink-0">
+                    4K · MP3
+                  </span>
+                </div>
+                <span className="text-[12px] font-semibold text-white/90 block mt-1 truncate">
+                  Vídeo · Áudio · Imagem · {device === "desktop" ? "1600 × 240 px" : "900 × 260 px"}
+                </span>
+              </div>
+            </div>
+
+            <div className="relative z-10 flex items-center gap-2 shrink-0 pointer-events-none">
+              <span className="w-10 h-10 rounded-full bg-white/18 border border-white/35 text-white flex items-center justify-center backdrop-blur-md">
+                <ChevronDown size={17} strokeWidth={2.5} />
+              </span>
+            </div>
+
+            {variant.url && (
+              <div className="absolute bottom-2 right-3 z-20 px-2.5 py-0.5 rounded-full bg-[#0B0C10]/82 border border-white/15 text-[10.5px] font-bold text-white tabular-nums inline-flex items-center gap-1.5 pointer-events-none whitespace-nowrap">
+                <Move size={10.5} className="text-[var(--gm-primary,#FE540B)]" />
+                <span>
+                  X {variant.posX.toFixed(1)}% · Y {variant.posY.toFixed(1)}%
+                </span>
+              </div>
+            )}
+          </div>
         ) : (
           <div
             ref={previewRef}
@@ -1182,7 +1279,9 @@ export default function AdminBannersPage({
         ? "plans"
         : rawTabParam === "login"
           ? "login"
-          : "top";
+          : rawTabParam === "downloader"
+            ? "downloader"
+            : "top";
   const focusSlotParam = embedded
     ? null
     : ((searchParams.get("slot") || null) as BannerSlotId | null);
@@ -1201,7 +1300,13 @@ export default function AdminBannersPage({
   useEffect(() => {
     if (embedded) return;
     const tabParam = searchParams.get("tab");
-    if (tabParam === "carousel" || tabParam === "top" || tabParam === "plans" || tabParam === "login") {
+    if (
+      tabParam === "carousel" ||
+      tabParam === "top" ||
+      tabParam === "plans" ||
+      tabParam === "login" ||
+      tabParam === "downloader"
+    ) {
       setActiveTab(tabParam);
     }
   }, [searchParams, embedded]);
@@ -1217,6 +1322,7 @@ export default function AdminBannersPage({
     if (activeTab === "carousel") return CAROUSEL_BANNER_SLOTS;
     if (activeTab === "plans") return PLAN_BANNER_SLOTS;
     if (activeTab === "login") return LOGIN_BANNER_SLOTS;
+    if (activeTab === "downloader") return DOWNLOADER_BANNER_SLOTS;
     return TOP_BANNER_SLOTS;
   }, [activeTab]);
 
@@ -1381,7 +1487,9 @@ export default function AdminBannersPage({
                 ? "Imagens de Fundo dos Planos"
                 : activeTab === "login"
                   ? "Vitrine da Tela de Login"
-                  : "Banners de Fundo do Topo"}
+                  : activeTab === "downloader"
+                    ? "Banner do Motor de Download"
+                    : "Banners de Fundo do Topo"}
           </h1>
           {activeTab === "login" && (
             <button
@@ -1401,7 +1509,9 @@ export default function AdminBannersPage({
               ? "Personalize separadamente as imagens das Miniaturas dos Planos (carrossel animado na página inicial) e dos Cards de Planos em Tamanho Real (página Planos). Ao salvar, a atualização vai direto para o banco de dados para todas as contas."
               : activeTab === "login"
                 ? "Substitua a área do logo animado na tela de login por uma imagem banner, GIF animado ou vídeo em loop, com enquadramento independente para Desktop e Smartphone. Ao salvar, a vitrine é publicada globalmente para todos os acessos."
-                : "Personalize a imagem de plano de fundo (Desktop e Smartphone) dos banners do topo de cada página do aplicativo. Ao salvar, a atualização vai direto para o banco de dados e aparece automaticamente para todas as contas."}
+                : activeTab === "downloader"
+                  ? "Personalize o banner de fundo (Desktop e Smartphone) da barra premium do Motor de Download na página inicial. Quando não houver imagem personalizada, o visual gradiente padrão é exibido automaticamente."
+                  : "Personalize a imagem de plano de fundo (Desktop e Smartphone) dos banners do topo de cada página do aplicativo. Ao salvar, a atualização vai direto para o banco de dados e aparece automaticamente para todas as contas."}
         </p>
       </div>
 
@@ -1425,10 +1535,10 @@ export default function AdminBannersPage({
         </div>
       )}
 
-      {/* Alternador entre Banners do Topo, Cards Animados, Planos e Tela de Login */}
+      {/* Alternador entre Banners do Topo, Cards Animados, Planos, Motor de Download e Tela de Login */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          className="gm-banner-device-switch grid grid-cols-1 sm:inline-flex items-center p-1 rounded-[16px] sm:rounded-full border gap-1 w-full sm:w-auto"
+          className="gm-banner-device-switch grid grid-cols-1 sm:inline-flex sm:flex-wrap items-center p-1 rounded-[16px] sm:rounded-full border gap-1 w-full sm:w-auto"
           role="tablist"
           aria-label="Categoria de banners"
         >
@@ -1468,6 +1578,17 @@ export default function AdminBannersPage({
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === "downloader"}
+            onClick={() => handleTabSwitch("downloader")}
+            className={`gm-banner-device-btn h-9.5 sm:h-9 px-4 rounded-[12px] sm:rounded-full text-[13px] font-bold inline-flex items-center justify-center w-full sm:w-auto transition-all cursor-pointer ${
+              activeTab === "downloader" ? "is-active" : ""
+            }`}
+          >
+            Motor de Download ({DOWNLOADER_BANNER_SLOTS.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === "login"}
             onClick={() => handleTabSwitch("login")}
             className={`gm-banner-device-btn h-9.5 sm:h-9 px-4 rounded-[12px] sm:rounded-full text-[13px] font-bold inline-flex items-center justify-center w-full sm:w-auto transition-all cursor-pointer ${
@@ -1492,7 +1613,9 @@ export default function AdminBannersPage({
                 ? "Miniaturas 900 × 600 px · Tamanho Real 760 × 1200 px"
                 : activeTab === "login"
                   ? "Desktop 1440 × 1080 px (4:3) · Mobile 1080 × 540 px (2:1)"
-                  : "Desktop 1600 × 440 px · Mobile 900 × 520 px"}
+                  : activeTab === "downloader"
+                    ? "Desktop 1600 × 240 px · Mobile 900 × 260 px"
+                    : "Desktop 1600 × 440 px · Mobile 900 × 520 px"}
           </span>
         </div>
         <div>
@@ -1586,8 +1709,8 @@ export default function AdminBannersPage({
             </div>
           </div>
         </div>
-      ) : activeTab === "login" ? (
-        <div className="max-w-3xl">
+      ) : activeTab === "login" || activeTab === "downloader" ? (
+        <div className={activeTab === "downloader" ? "max-w-4xl" : "max-w-3xl"}>
           {visibleSlots.map((meta) => (
             <BannerSlotEditorCard
               key={meta.id}

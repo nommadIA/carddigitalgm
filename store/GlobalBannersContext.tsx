@@ -16,6 +16,7 @@ import {
   GlobalBannersPayload,
   EMPTY_GLOBAL_BANNERS,
   fetchGlobalBanners,
+  preloadGlobalBannerImages,
   readGlobalBannersCache,
   saveGlobalBanners,
   writeGlobalBannersCache,
@@ -87,11 +88,34 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  const applyBannersSafely = useCallback((next: GlobalBannersPayload) => {
+    preloadGlobalBannerImages(next);
+    setBanners((prev) => {
+      const prevSlotsCount = Object.keys(prev.slots || {}).length;
+      const nextSlotsCount = Object.keys(next.slots || {}).length;
+      if (prevSlotsCount > 0 && nextSlotsCount === 0) {
+        const prevTs = prev.updated_at ? Date.parse(prev.updated_at) : 0;
+        const nextTs = next.updated_at ? Date.parse(next.updated_at) : 0;
+        if (!Number.isFinite(nextTs) || nextTs <= prevTs) {
+          return prev;
+        }
+      }
+      if (JSON.stringify(prev.slots || {}) === JSON.stringify(next.slots || {})) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    preloadGlobalBannerImages(banners);
+  }, [banners]);
+
   const refreshGlobalBanners = useCallback(async () => {
     const latest = await fetchGlobalBanners();
-    setBanners(latest);
+    applyBannersSafely(latest);
     setLoading(false);
-  }, []);
+  }, [applyBannersSafely]);
 
   useEffect(() => {
     let active = true;
@@ -99,7 +123,7 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
     fetchGlobalBanners()
       .then((latest) => {
         if (!active) return;
-        setBanners(latest);
+        applyBannersSafely(latest);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -108,14 +132,14 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
     const handleLocalUpdate = (e: Event) => {
       const detail = (e as CustomEvent<GlobalBannersPayload>).detail;
       if (detail) {
-        setBanners(detail);
+        applyBannersSafely(detail);
         writeGlobalBannersCache(detail);
       }
     };
 
     const handleAppRefresh = () => {
       void fetchGlobalBanners().then((latest) => {
-        if (active) setBanners(latest);
+        if (active) applyBannersSafely(latest);
       });
     };
 
@@ -135,7 +159,7 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
         },
         () => {
           void fetchGlobalBanners().then((latest) => {
-            if (active) setBanners(latest);
+            if (active) applyBannersSafely(latest);
           });
         }
       )
@@ -149,7 +173,7 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
         },
         () => {
           void fetchGlobalBanners().then((latest) => {
-            if (active) setBanners(latest);
+            if (active) applyBannersSafely(latest);
           });
         }
       )
@@ -163,7 +187,7 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
         supabase.removeChannel(channel);
       } catch {}
     };
-  }, []);
+  }, [applyBannersSafely]);
 
   const requestEditPrompt = useCallback(
     (slotId: BannerSlotId, group: BannerGroup) => {

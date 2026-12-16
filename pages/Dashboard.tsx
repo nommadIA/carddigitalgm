@@ -144,6 +144,47 @@ interface PendingAlert {
   to: string;
 }
 
+const DashboardLiveClock = React.memo(function DashboardLiveClock() {
+  const [timeStr, setTimeStr] = useState<string>(() =>
+    new Date().toLocaleTimeString("pt-BR", { hour12: false })
+  );
+
+  useEffect(() => {
+    let timerId: number | null = null;
+
+    const updateClock = () => {
+      if (document.hidden) return;
+      const next = new Date().toLocaleTimeString("pt-BR", { hour12: false });
+      setTimeStr((prev) => (prev === next ? prev : next));
+    };
+
+    const start = () => {
+      if (timerId !== null) window.clearInterval(timerId);
+      timerId = window.setInterval(updateClock, 1000);
+    };
+
+    const onVisibility = () => {
+      if (!document.hidden) {
+        updateClock();
+      }
+    };
+
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      if (timerId !== null) window.clearInterval(timerId);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  return (
+    <span className="gm-hero-badge-glass inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold tabular-nums tracking-[0.02em] leading-snug">
+      {timeStr}
+    </span>
+  );
+});
+
 export default function Dashboard() {
   const { user, tenantId } = useAuth();
   const { banners: globalBanners, isMobileViewport } = useGlobalBanners();
@@ -161,11 +202,27 @@ export default function Dashboard() {
   // App Settings (logo e nome da empresa)
   const [appSettings, setAppSettings] = useState<AppSettings | null>(() => readSettingsLocal());
 
-  // Relógio em tempo real
-  const [now, setNow] = useState<Date>(new Date());
+  // Data/hora de referência (atualiza apenas quando muda hora/dia — evita re-render de toda a Dashboard a cada 1s)
+  const [now, setNow] = useState<Date>(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
+    const syncDateIfChanged = () => {
+      if (document.hidden) return;
+      const current = new Date();
+      setNow((prev) =>
+        prev.getHours() === current.getHours() &&
+        prev.getDate() === current.getDate() &&
+        prev.getMonth() === current.getMonth() &&
+        prev.getFullYear() === current.getFullYear()
+          ? prev
+          : current
+      );
+    };
+    const timer = window.setInterval(syncDateIfChanged, 30000);
+    document.addEventListener("visibilitychange", syncDateIfChanged);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", syncDateIfChanged);
+    };
   }, []);
 
   // Semana do calendário (offset em semanas)
@@ -191,6 +248,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (carouselPaused) return;
     const interval = window.setInterval(() => {
+      if (document.hidden) return;
       setSlideDir(1);
       setActiveSlide((prev) => (prev + 1) % 4);
     }, 3000);
@@ -284,7 +342,14 @@ export default function Dashboard() {
           writeBudgetsLocal(rawBudgets, tenantId);
         }
 
-        const allBudgets = (rawBudgets || []).filter((b: any) => !b.deleted_at);
+        const seenBudgetIds = new Set<string>();
+        const allBudgets = (rawBudgets || []).filter((b: any) => {
+          if (!b || b.deleted_at) return false;
+          const bid = String(b.id || "");
+          if (bid && seenBudgetIds.has(bid)) return false;
+          if (bid) seenBudgetIds.add(bid);
+          return true;
+        });
         const nowDate = new Date();
         const curMonth = nowDate.getMonth();
         const curYear = nowDate.getFullYear();
@@ -297,10 +362,13 @@ export default function Dashboard() {
 
         // Constrói o histórico diário real (Orçamentos, Clientes, Despesas e Notas)
         const dayMap: Record<string, DayActivityItem[]> = {};
+        const seenActivityIds = new Set<string>();
         const pushActivity = (iso: string | null | undefined, item: Omit<DayActivityItem, "timeText" | "timestamp">) => {
           if (!iso) return;
+          if (seenActivityIds.has(item.id)) return;
           const d = new Date(iso);
           if (Number.isNaN(d.getTime())) return;
+          seenActivityIds.add(item.id);
           const key = toDayKey(d);
           if (!dayMap[key]) dayMap[key] = [];
           dayMap[key].push({
@@ -970,9 +1038,7 @@ export default function Dashboard() {
                 <span className="gm-hero-badge-dark inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-extrabold tracking-[-0.01em] leading-snug">
                   {isSuperAdmin ? "Master" : subscription.planName || "Ativo"}
                 </span>
-                <span className="gm-hero-badge-glass inline-flex items-center px-3 sm:px-3.5 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold tabular-nums tracking-[0.02em] leading-snug">
-                  {now.toLocaleTimeString("pt-BR", { hour12: false })}
-                </span>
+                <DashboardLiveClock />
               </div>
             </div>
           </div>
@@ -981,8 +1047,8 @@ export default function Dashboard() {
             <span className="gm-hero-badge-white inline-flex items-center px-4 py-1.5 rounded-[12px] text-[12.5px] font-bold tabular-nums whitespace-nowrap">
               {formatShortDatePill(now)}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-white whitespace-nowrap">
-              <ShieldCheck size={14} className="text-white shrink-0" />
+            <span className="gm-hero-protected-badge inline-flex items-center gap-1.5 text-[12.5px] font-semibold whitespace-nowrap">
+              <ShieldCheck size={14} className="shrink-0" />
               <span>Conta protegida</span>
             </span>
           </div>

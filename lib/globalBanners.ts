@@ -30,13 +30,16 @@ export type PlanBannerSlotId =
 
 export type LoginBannerSlotId = "login_hero";
 
+export type DownloaderBannerSlotId = "motor_download";
+
 export type BannerSlotId =
   | TopBannerSlotId
   | CarouselBannerSlotId
   | PlanBannerSlotId
-  | LoginBannerSlotId;
+  | LoginBannerSlotId
+  | DownloaderBannerSlotId;
 
-export type BannerGroup = "top" | "carousel" | "plans" | "login";
+export type BannerGroup = "top" | "carousel" | "plans" | "login" | "downloader";
 
 export type FramingPreset = "center" | "top" | "bottom" | "left" | "right" | "free";
 
@@ -324,6 +327,19 @@ export const LOGIN_BANNER_SLOTS: BannerSlotMeta[] = [
   },
 ];
 
+export const DOWNLOADER_BANNER_SLOTS: BannerSlotMeta[] = [
+  {
+    id: "motor_download",
+    group: "downloader",
+    title: "Banner do Motor de Download",
+    subtitle: "Barra destaque do Motor de Download na página inicial (Vídeo · Áudio · Imagem)",
+    route: "/",
+    desktopRecommended: "1600 × 240 px",
+    mobileRecommended: "900 × 260 px",
+    aspectLabel: "Desktop 1600 × 240 px · Mobile 900 × 260 px",
+  },
+];
+
 export const PLAN_BANNER_SLOTS: BannerSlotMeta[] = [
   ...PLAN_MINI_BANNER_SLOTS,
   ...PLAN_FULL_BANNER_SLOTS,
@@ -334,6 +350,7 @@ export const ALL_BANNER_SLOTS: BannerSlotMeta[] = [
   ...CAROUSEL_BANNER_SLOTS,
   ...PLAN_BANNER_SLOTS,
   ...LOGIN_BANNER_SLOTS,
+  ...DOWNLOADER_BANNER_SLOTS,
 ];
 
 export function isBannerVideoUrl(url?: string | null): boolean {
@@ -468,23 +485,60 @@ export function resolveBannerVariantForViewport(
   return null;
 }
 
-export function readGlobalBannersCache(): GlobalBannersPayload {
+let memoryBannersCache: GlobalBannersPayload | null = null;
+const preloadedBannerImages = new Map<string, HTMLImageElement>();
+
+export function preloadBannerUrl(url?: string | null): void {
+  if (typeof window === "undefined" || !url || typeof url !== "string") return;
+  const clean = url.trim();
+  if (!clean || isBannerVideoUrl(clean)) return;
+  if (preloadedBannerImages.has(clean)) return;
   try {
-    if (typeof localStorage === "undefined") return EMPTY_GLOBAL_BANNERS;
+    const img = new Image();
+    img.decoding = "sync";
+    img.referrerPolicy = "no-referrer";
+    img.src = clean;
+    preloadedBannerImages.set(clean, img);
+    if (typeof img.decode === "function") {
+      img.decode().catch(() => {});
+    }
+  } catch {}
+}
+
+export function preloadGlobalBannerImages(payload?: GlobalBannersPayload | null): void {
+  if (!payload?.slots || typeof window === "undefined") return;
+  for (const cfg of Object.values(payload.slots)) {
+    if (!cfg) continue;
+    if (cfg.desktop?.url) preloadBannerUrl(cfg.desktop.url);
+    if (cfg.mobile?.url) preloadBannerUrl(cfg.mobile.url);
+  }
+}
+
+export function readGlobalBannersCache(): GlobalBannersPayload {
+  if (memoryBannersCache && Object.keys(memoryBannersCache.slots || {}).length > 0) {
+    return memoryBannersCache;
+  }
+  try {
+    if (typeof localStorage === "undefined") return memoryBannersCache || EMPTY_GLOBAL_BANNERS;
     const raw = localStorage.getItem(GLOBAL_BANNERS_STORAGE_KEY);
-    if (!raw) return EMPTY_GLOBAL_BANNERS;
-    return normalizeGlobalBanners(JSON.parse(raw));
+    if (!raw) return memoryBannersCache || EMPTY_GLOBAL_BANNERS;
+    const normalized = normalizeGlobalBanners(JSON.parse(raw));
+    memoryBannersCache = normalized;
+    return normalized;
   } catch {
-    return EMPTY_GLOBAL_BANNERS;
+    return memoryBannersCache || EMPTY_GLOBAL_BANNERS;
   }
 }
 
 export function writeGlobalBannersCache(payload: GlobalBannersPayload): void {
+  const normalized = normalizeGlobalBanners(payload);
+  memoryBannersCache = normalized;
+  preloadGlobalBannerImages(normalized);
   try {
     if (typeof localStorage === "undefined") return;
     localStorage.setItem(
       GLOBAL_BANNERS_STORAGE_KEY,
-      JSON.stringify(normalizeGlobalBanners(payload))
+      JSON.stringify(normalized)
     );
   } catch {}
 }
@@ -493,6 +547,11 @@ function getTimeMs(iso?: string | null): number {
   if (!iso) return 0;
   const parsed = Date.parse(iso);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function countConfiguredSlots(payload?: GlobalBannersPayload | null): number {
+  if (!payload?.slots) return 0;
+  return Object.keys(payload.slots).length;
 }
 
 async function fetchFromDedicatedTable(): Promise<GlobalBannersPayload | null> {
@@ -546,30 +605,70 @@ async function fetchFromPublicManifest(): Promise<GlobalBannersPayload | null> {
   }
 }
 
+let inFlightGlobalBannersPromise: Promise<GlobalBannersPayload> | null = null;
+
 export async function fetchGlobalBanners(): Promise<GlobalBannersPayload> {
-  try {
-    const [fromTable, fromSettings, fromManifest] = await Promise.all([
-      fetchFromDedicatedTable(),
-      fetchFromMasterAppSettings(),
-      fetchFromPublicManifest(),
-    ]);
-
-    const candidates = [fromTable, fromSettings, fromManifest].filter(
-      Boolean
-    ) as GlobalBannersPayload[];
-
-    if (candidates.length === 0) {
-      return readGlobalBannersCache();
-    }
-
-    // Escolhe a versão mais recente publicada pelo ADM
-    candidates.sort((a, b) => getTimeMs(b.updated_at) - getTimeMs(a.updated_at));
-    const latest = candidates[0];
-    writeGlobalBannersCache(latest);
-    return latest;
-  } catch {
-    return readGlobalBannersCache();
+  if (inFlightGlobalBannersPromise) {
+    return inFlightGlobalBannersPromise;
   }
+
+  inFlightGlobalBannersPromise = (async () => {
+    const cached = readGlobalBannersCache();
+    try {
+      const [fromTable, fromSettings, fromManifest] = await Promise.all([
+        fetchFromDedicatedTable(),
+        fetchFromMasterAppSettings(),
+        fetchFromPublicManifest(),
+      ]);
+
+      const candidates = [fromTable, fromSettings, fromManifest].filter(
+        Boolean
+      ) as GlobalBannersPayload[];
+
+      if (candidates.length === 0) {
+        preloadGlobalBannerImages(cached);
+        return cached;
+      }
+
+      // Ordena do mais recente para o mais antigo (desempate por maior número de slots válidos)
+      candidates.sort((a, b) => {
+        const diff = getTimeMs(b.updated_at) - getTimeMs(a.updated_at);
+        if (diff !== 0) return diff;
+        return countConfiguredSlots(b) - countConfiguredSlots(a);
+      });
+
+      const primary = candidates[0];
+      const nonEmptyCandidate = candidates.find((c) => countConfiguredSlots(c) > 0) || null;
+
+      // Protege contra sobrescrita acidental por payload vazio quando existe fonte válida ou cache ativo
+      let resolved = primary;
+      if (countConfiguredSlots(primary) === 0) {
+        if (nonEmptyCandidate) {
+          resolved = nonEmptyCandidate;
+        } else if (
+          countConfiguredSlots(cached) > 0 &&
+          getTimeMs(primary.updated_at) <= getTimeMs(cached.updated_at)
+        ) {
+          resolved = cached;
+        }
+      } else if (
+        countConfiguredSlots(cached) > 0 &&
+        getTimeMs(cached.updated_at) > getTimeMs(primary.updated_at)
+      ) {
+        resolved = cached;
+      }
+
+      writeGlobalBannersCache(resolved);
+      return resolved;
+    } catch {
+      preloadGlobalBannerImages(cached);
+      return cached;
+    } finally {
+      inFlightGlobalBannersPromise = null;
+    }
+  })();
+
+  return inFlightGlobalBannersPromise;
 }
 
 export async function saveGlobalBanners(
