@@ -20,12 +20,13 @@ import {
 import { useAuth } from "../../store/AuthContext";
 import { useOfficialBranding } from "../../store/OfficialBrandingContext";
 import {
+  OFFICIAL_BRANDING_SLOT_SPECS,
   OfficialAppBranding,
   OfficialBrandingSlot,
   isEpsFileUrl,
   isRenderableLogoUrl,
   saveOfficialBranding,
-  uploadOfficialBrandingAsset,
+  uploadOfficialBrandingAssetWithMeta,
 } from "../../lib/officialBranding";
 
 interface AdaptiveSlotGroup {
@@ -44,7 +45,7 @@ const BRANDING_SLOT_GROUPS: AdaptiveSlotGroup[] = [
     id: "menu",
     title: "Logo da Barra Superior",
     description: "Exibido no cabeçalho desktop e mobile com alternância automática entre temas.",
-    recommendation: "Horizontal em SVG, WEBP ou PNG com fundo transparente",
+    recommendation: "480 × 120 px · Horizontal em SVG, WEBP ou PNG transparente",
     previewHeightClass: "h-10 max-w-[200px]",
     icon: PanelLeft,
     darkKey: "menu_logo_url",
@@ -54,7 +55,7 @@ const BRANDING_SLOT_GROUPS: AdaptiveSlotGroup[] = [
     id: "footer",
     title: "Logo da Barra Inferior",
     description: "Exibido ao lado de \"Desenvolvido por\" na barra inferior do app.",
-    recommendation: "Horizontal compacto em SVG, WEBP ou PNG",
+    recommendation: "360 × 72 px · Horizontal compacto em SVG, WEBP ou PNG",
     previewHeightClass: "h-7 max-w-[165px]",
     icon: PanelBottom,
     darkKey: "footer_logo_url",
@@ -64,7 +65,7 @@ const BRANDING_SLOT_GROUPS: AdaptiveSlotGroup[] = [
     id: "intro",
     title: "Logo da Tela de Abertura",
     description: "Exibido na tela inicial de carregamento em Modo Claro e Escuro.",
-    recommendation: "Ícone quadrado ou assinatura horizontal em SVG, WEBP ou PNG",
+    recommendation: "720 × 240 px · Assinatura horizontal ou ícone central",
     previewHeightClass: "h-12 max-w-[200px]",
     icon: Layers,
     darkKey: "intro_logo_url",
@@ -74,7 +75,7 @@ const BRANDING_SLOT_GROUPS: AdaptiveSlotGroup[] = [
     id: "login",
     title: "Logo da Tela de Login",
     description: "Exibido no cabeçalho da tela de acesso em ambos os temas.",
-    recommendation: "Horizontal em SVG, WEBP ou PNG com fundo transparente",
+    recommendation: "660 × 132 px · Horizontal em SVG, WEBP ou PNG transparente",
     previewHeightClass: "h-10 max-w-[200px]",
     icon: LogIn,
     darkKey: "login_top_logo_url",
@@ -85,7 +86,7 @@ const BRANDING_SLOT_GROUPS: AdaptiveSlotGroup[] = [
     title: "Logo Five Icon",
     description:
       "Ícone oficial universal exibido na aba do navegador, atalhos do app e alertas do sistema.",
-    recommendation: "Formato quadrado 1:1 em SVG, EPS ou PNG",
+    recommendation: "512 × 512 px · Quadrado 1:1 em PNG, SVG ou EPS",
     previewHeightClass: "h-12 w-12",
     icon: Globe,
     darkKey: "favicon_url",
@@ -151,8 +152,8 @@ export const OfficialAppLogoSettings: React.FC = () => {
     setUploadingSlot(slot);
 
     try {
-      const publicUrl = await uploadOfficialBrandingAsset(slot, file);
-      const nextDraft = { ...draft, [slot]: publicUrl };
+      const uploadResult = await uploadOfficialBrandingAssetWithMeta(slot, file);
+      const nextDraft = { ...draft, [slot]: uploadResult.url };
       setDraft(nextDraft);
 
       try {
@@ -161,11 +162,20 @@ export const OfficialAppLogoSettings: React.FC = () => {
           user?.email || "gmedificacao@gmail.com"
         );
         setBrandingState(saved);
+        const resizeMessage =
+          uploadResult.resized &&
+          uploadResult.originalWidth &&
+          uploadResult.originalHeight &&
+          uploadResult.finalWidth &&
+          uploadResult.finalHeight
+            ? `Logo reajustado automaticamente de ${uploadResult.originalWidth} × ${uploadResult.originalHeight} px para ${uploadResult.finalWidth} × ${uploadResult.finalHeight} px (tamanho ideal da área) e aplicado com sucesso.`
+            : file.name.toLowerCase().endsWith(".eps")
+              ? "Arquivo EPS enviado e salvo no banco. Para visualização direta no navegador, recomenda-se também o formato SVG."
+              : "Logo enviado e aplicado automaticamente para o modo de cor correspondente.";
+
         setFeedback({
           type: "success",
-          message: file.name.toLowerCase().endsWith(".eps")
-            ? "Arquivo EPS enviado e salvo no banco. Para visualização direta no navegador, recomenda-se também o formato SVG."
-            : "Logo enviado e aplicado automaticamente para o modo de cor correspondente.",
+          message: resizeMessage,
         });
       } catch (dbErr: any) {
         const rawMsg = String(dbErr?.message || dbErr || "");
@@ -271,7 +281,7 @@ export const OfficialAppLogoSettings: React.FC = () => {
             <div className="flex flex-col items-center gap-2 text-xs">
               <Loader2 size={18} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
               <span className={variant === "light" ? "text-[#334155]" : "text-[#CBD5E1]"}>
-                Enviando...
+                Otimizando e enviando...
               </span>
             </div>
           ) : currentUrl && isRenderable ? (
@@ -318,7 +328,7 @@ export const OfficialAppLogoSettings: React.FC = () => {
               fileInputRefs.current[slotKey] = el;
             }}
             type="file"
-            accept=".svg,.webp,.png,.eps,image/svg+xml,image/webp,image/png,application/postscript,application/eps,image/x-eps"
+            accept=".svg,.webp,.png,.jpg,.jpeg,.eps,image/svg+xml,image/webp,image/png,image/jpeg,application/postscript,application/eps,image/x-eps"
             onChange={(e) => handleFileChange(slotKey, e)}
             className="hidden"
           />
@@ -365,7 +375,7 @@ export const OfficialAppLogoSettings: React.FC = () => {
             Logo Oficial do App
           </h3>
           <p className="text-xs sm:text-sm text-[#8B8B92] max-w-2xl leading-relaxed">
-            Envie a versão para Modo Escuro e a versão para Modo Claro. O aplicativo troca os logos automaticamente sempre que o usuário alternar o tema de cores.
+            Envie a versão para Modo Escuro e a versão para Modo Claro. Cada área indica o tamanho ideal em pixels — arquivos maiores são reajustados automaticamente sem distorção.
           </p>
         </div>
 
@@ -408,22 +418,39 @@ export const OfficialAppLogoSettings: React.FC = () => {
         {BRANDING_SLOT_GROUPS.map((group) => {
           const Icon = group.icon;
           const isDual = Boolean(group.lightKey);
+          const slotSpec = OFFICIAL_BRANDING_SLOT_SPECS[group.darkKey];
 
           return (
             <div
               key={group.id}
               className="bg-[#0D0E12] border border-[var(--color-border-default)] rounded-[16px] p-4 sm:p-5 flex flex-col justify-between gap-4"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Icon size={16} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-                  <h4 className="text-[14.5px] font-bold text-[#F2F2F3] truncate">
-                    {group.title}
-                  </h4>
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon size={16} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                    <h4 className="text-[14.5px] font-bold text-[#F2F2F3] truncate">
+                      {group.title}
+                    </h4>
+                  </div>
+
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[var(--gm-primary,#FE540B)]/10 border border-[var(--gm-primary,#FE540B)]/25 text-[11px] font-bold tabular-nums text-[var(--gm-primary,#FE540B)] shrink-0"
+                    title="Dimensão ideal recomendada em pixels (arquivos maiores são reajustados automaticamente)"
+                  >
+                    <span>Ideal: {slotSpec.idealLabel}</span>
+                  </span>
                 </div>
-                <p className="text-xs text-[#8B8B92] mt-1 leading-relaxed">
+
+                <p className="text-xs text-[#8B8B92] leading-relaxed">
                   {group.description}
                 </p>
+
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#94A3B8]">
+                  <span className="font-medium">{slotSpec.displayLabel}</span>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span>Reajuste automático para arquivos maiores</span>
+                </div>
               </div>
 
               {isDual && group.lightKey ? (
@@ -459,7 +486,7 @@ export const OfficialAppLogoSettings: React.FC = () => {
 
       {/* Nota informativa */}
       <div className="text-xs text-[#8B8B92] pt-2 border-t border-[var(--color-border-default)] flex flex-wrap items-center justify-between gap-2">
-        <span>Formatos aceitos: SVG (vetorial puro), WEBP/PNG (alta resolução preservando transparência) e EPS até 10 MB.</span>
+        <span>Formatos aceitos: SVG (vetorial puro), WEBP, PNG, JPG (reajustados automaticamente ao tamanho ideal) e EPS até 10 MB.</span>
         {branding.updated_at && (
           <span className="text-[11px] tabular-nums text-[#64748B]">
             Atualizado em {new Date(branding.updated_at).toLocaleString("pt-BR")}

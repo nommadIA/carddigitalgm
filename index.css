@@ -24410,87 +24410,147 @@ html.gm-light .gm-client-actions-row {
   }
 }
 
-/* 29.4 EFEITO CASCATA MOBILE — LISTA DE CLIENTES CADASTRADOS */
+/* 29.4 EFEITO CASCATA — LISTA DE CLIENTES CADASTRADOS (MOBILE + DESKTOP) */
+.gm-clients-list-shell {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  border-radius: 0 !important;
+}
+
+.gm-clients-cascade-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 11px !important;
+  padding-bottom: 24px !important;
+  position: relative !important;
+}
+
+html.gm-has-bg .gm-client-cascade-card,
+.gm-client-cascade-card {
+  position: sticky !important;
+  top: var(--client-stack-top, calc(68px + env(safe-area-inset-top, 0px))) !important;
+  z-index: var(--client-stack-z, 10) !important;
+  contain: style !important;
+  border-radius: 18px !important;
+  overflow: hidden !important;
+  will-change: transform;
+  transform: translateZ(0);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease !important;
+}
+
+html:not(.light):not([data-theme="light"]):not(.gm-light):not(.gm-has-bg) .gm-client-cascade-card {
+  background: linear-gradient(180deg, #171820 0%, #111217 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.095) !important;
+  box-shadow:
+    0 -10px 24px rgba(0, 0, 0, 0.74),
+    0 12px 26px -10px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11) !important;
+}
+
+html:not(.light):not([data-theme="light"]):not(.gm-light):not(.gm-has-bg) .gm-client-cascade-card:first-child {
+  box-shadow:
+    0 10px 24px -10px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11) !important;
+}
+
+html:not(.light):not([data-theme="light"]):not(.gm-light):not(.gm-has-bg) .gm-client-cascade-card:hover {
+  border-color: rgba(255, 255, 255, 0.17) !important;
+}
+
+html.gm-has-bg:not(.light):not([data-theme="light"]):not(.gm-light) .gm-client-cascade-card {
+  background: rgba(16, 17, 23, 0.82) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
+  backdrop-filter: blur(20px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    0 -10px 26px rgba(0, 0, 0, 0.78),
+    0 12px 26px -10px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+html.gm-has-bg:not(.light):not([data-theme="light"]):not(.gm-light) .gm-client-cascade-card:hover {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+html.light .gm-client-cascade-card,
+html[data-theme="light"] .gm-client-cascade-card,
+html.gm-light .gm-client-cascade-card {
+  background: #FFFFFF !important;
+  border: 1px solid #DCE4EF !important;
+  box-shadow:
+    0 -8px 20px rgba(15, 23, 42, 0.075),
+    0 10px 24px -10px rgba(15, 23, 42, 0.11),
+    inset 0 1px 0 #FFFFFF !important;
+}
+
+html.light .gm-client-cascade-card:first-child,
+html[data-theme="light"] .gm-client-cascade-card:first-child,
+html.gm-light .gm-client-cascade-card:first-child {
+  box-shadow:
+    0 8px 22px -10px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 #FFFFFF !important;
+}
+
+html.light .gm-client-cascade-card:hover,
+html[data-theme="light"] .gm-client-cascade-card:hover,
+html.gm-light .gm-client-cascade-card:hover {
+  border-color: #CBD5E1 !important;
+}
+
+html.light.gm-has-bg .gm-client-cascade-card,
+html[data-theme="light"].gm-has-bg .gm-client-cascade-card,
+html.gm-light.gm-has-bg .gm-client-cascade-card {
+  background: rgba(255, 255, 255, 0.88) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(155%) !important;
+  backdrop-filter: blur(18px) saturate(155%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+}
+
+html.light .gm-client-cascade-card .gm-client-name,
+html[data-theme="light"] .gm-client-cascade-card .gm-client-name,
+html.gm-light .gm-client-cascade-card .gm-client-name {
+  color: #0F172A !important;
+}
+
+html.light .gm-client-cascade-card .gm-client-meta,
+html[data-theme="light"] .gm-client-cascade-card .gm-client-meta,
+html.gm-light .gm-client-cascade-card .gm-client-meta {
+  color: #475569 !important;
+}
+
+html.light .gm-client-expanded-drawer,
+html[data-theme="light"] .gm-client-expanded-drawer,
+html.gm-light .gm-client-expanded-drawer {
+  background: #F8FAFC !important;
+  border-top-color: #E2E8F0 !important;
+}
+
+html.light .gm-client-expanded-tile,
+html[data-theme="light"] .gm-client-expanded-tile,
+html.gm-light .gm-client-expanded-tile {
+  background: #FFFFFF !important;
+  border-color: #E2E8F0 !important;
+}
+
+html.light .gm-client-expanded-label,
+html[data-theme="light"] .gm-client-expanded-label,
+html.gm-light .gm-client-expanded-label {
+  color: #64748B !important;
+}
+
+html.light .gm-client-expanded-val,
+html[data-theme="light"] .gm-client-expanded-val,
+html.gm-light .gm-client-expanded-val {
+  color: #0F172A !important;
+}
+
+.gm-client-cascade-card.is-expanded {
+  border-color: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.45) !important;
+}
+
 @media (max-width: 639px) {
-  .gm-clients-list-shell {
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    overflow: visible !important;
-    border-radius: 0 !important;
-  }
-
-  .gm-clients-cascade-stack {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 11px !important;
-    padding-bottom: 22px !important;
-    position: relative !important;
-  }
-
-  html.gm-has-bg .gm-client-cascade-card,
-  .gm-client-cascade-card {
-    position: sticky !important;
-    top: var(--client-stack-top, calc(68px + env(safe-area-inset-top, 0px))) !important;
-    z-index: var(--client-stack-z, 10) !important;
-    contain: style !important;
-    border-radius: 18px !important;
-    overflow: hidden !important;
-    will-change: transform;
-    transform: translateZ(0);
-    transition: border-color 180ms ease, box-shadow 180ms ease !important;
-  }
-
-  html:not(.light):not([data-theme="light"]):not(.gm-light):not(.gm-has-bg) .gm-client-cascade-card {
-    background: linear-gradient(180deg, #16171E 0%, #111217 100%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.095) !important;
-    box-shadow:
-      0 -10px 24px rgba(0, 0, 0, 0.76),
-      0 10px 24px -10px rgba(0, 0, 0, 0.56),
-      inset 0 1px 0 rgba(255, 255, 255, 0.11) !important;
-  }
-
-  html:not(.light):not([data-theme="light"]):not(.gm-light):not(.gm-has-bg) .gm-client-cascade-card:first-child {
-    box-shadow:
-      0 8px 22px -10px rgba(0, 0, 0, 0.52),
-      inset 0 1px 0 rgba(255, 255, 255, 0.11) !important;
-  }
-
-  html.gm-has-bg:not(.light):not([data-theme="light"]):not(.gm-light) .gm-client-cascade-card {
-    background: rgba(16, 17, 23, 0.80) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
-    backdrop-filter: blur(20px) saturate(165%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    box-shadow:
-      0 -10px 26px rgba(0, 0, 0, 0.78),
-      0 10px 24px -10px rgba(0, 0, 0, 0.58),
-      inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
-  }
-
-  html.light .gm-client-cascade-card,
-  html[data-theme="light"] .gm-client-cascade-card,
-  html.gm-light .gm-client-cascade-card {
-    background: #FFFFFF !important;
-    border: 1px solid #DCE4EF !important;
-    box-shadow:
-      0 -8px 20px rgba(15, 23, 42, 0.08),
-      0 10px 24px -10px rgba(15, 23, 42, 0.11),
-      inset 0 1px 0 #FFFFFF !important;
-  }
-
-  html.light.gm-has-bg .gm-client-cascade-card,
-  html[data-theme="light"].gm-has-bg .gm-client-cascade-card,
-  html.gm-light.gm-has-bg .gm-client-cascade-card {
-    background: rgba(255, 255, 255, 0.88) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(155%) !important;
-    backdrop-filter: blur(18px) saturate(155%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.85) !important;
-  }
-
-  .gm-client-cascade-card.is-expanded {
-    border-color: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.45) !important;
-  }
-
   /* Botões de ação na faixa inferior do card mobile com alvo tátil >= 38px */
   .gm-client-cascade-card .gm-client-action-btn {
     height: 38px !important;
@@ -24501,17 +24561,20 @@ html.gm-light .gm-client-actions-row {
 }
 
 @media (min-width: 640px) {
+  .gm-clients-cascade-stack {
+    gap: 12px !important;
+    padding-bottom: 36px !important;
+  }
+
   html.gm-has-bg .gm-client-cascade-card,
   .gm-client-cascade-card {
-    position: static !important;
-    top: auto !important;
-    z-index: auto !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    background: transparent !important;
-    border: 0 !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    top: var(--client-stack-top-desktop, 76px) !important;
+  }
+
+  html.light .gm-client-actions-row,
+  html[data-theme="light"] .gm-client-actions-row,
+  html.gm-light .gm-client-actions-row {
+    border-right-color: #E2E8F0 !important;
   }
 }
 

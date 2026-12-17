@@ -92,6 +92,14 @@ class RootErrorBoundary extends React.Component<
     console.error("[CardDigital GM] Root error:", error);
     try {
       window.__GM_APP_READY__?.();
+      const msg = String(error?.message || "");
+      if (
+        (msg.includes("dynamically imported module") || msg.includes("Importing a module script failed")) &&
+        !sessionStorage.getItem("gm_chunk_retry_once")
+      ) {
+        sessionStorage.setItem("gm_chunk_retry_once", "1");
+        setTimeout(() => window.location.reload(), 1200);
+      }
     } catch {}
   }
 

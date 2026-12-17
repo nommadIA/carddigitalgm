@@ -128,7 +128,7 @@ function VirtualizedClientList({
 }) {
   const listBtnClass = (tone: "neutral" | "green" | "red" | "orange" = "neutral") => {
     const base =
-      "gm-client-action-btn !w-9 !h-9 !min-w-[36px] sm:!max-w-[36px] !rounded-[10px] !p-0 flex items-center justify-center shrink-0 transition-all duration-150 group border shadow-none cursor-pointer active:scale-[0.94]";
+      "gm-client-action-btn !w-9 !h-9 !min-w-[36px] sm:!w-9 sm:!h-9 sm:!max-w-[36px] !rounded-[10px] !p-0 flex items-center justify-center shrink-0 transition-all duration-150 group border shadow-none cursor-pointer active:scale-[0.94]";
     if (tone === "orange")
       return `${base} gm-client-action--edit btn-action-edit bg-[var(--gm-primary,#FE540B)]/10 border-[var(--gm-primary,#FE540B)]/25 text-[var(--gm-primary,#FE540B)] hover:border-[var(--gm-primary,#FE540B)]/60 hover:bg-[var(--gm-primary,#FE540B)]/20`;
     if (tone === "green")
@@ -139,251 +139,204 @@ function VirtualizedClientList({
   };
 
   return (
-    <div className="gm-clients-list-shell sm:overflow-hidden sm:rounded-[18px] sm:bg-[#131315] sm:border sm:border-[#26262A]">
-      <div className="sm:overflow-x-auto">
-        <div className="text-sm min-w-full">
-          <div className="hidden sm:grid grid-cols-[auto_1fr_auto] gap-4 px-6 py-3.5 border-b border-[#26262A] font-bold text-xs text-[#8B8B92] uppercase tracking-wider bg-[#0B0B0C]">
-            <div className="pl-10">Cliente</div>
-            <div>Contato</div>
-            <div className="text-right">Ações</div>
-          </div>
+    <div className="gm-clients-list-shell">
+      <div className="gm-clients-cascade-stack w-full">
+        {items.map((c, idx) => {
+          const wppDigits = onlyDigits(c.whatsapp || c.phone || "");
+          const prettyWpp = fmtPhoneBR(c.whatsapp || c.phone || "");
+          const hasWpp = wppDigits.length >= 10;
+          const isExpanded = expandedRows.has(c.id);
+          const mobileCascadeDepth = Math.min(idx, 6);
+          const desktopCascadeDepth = Math.min(idx, 5);
+          const stackStyle = {
+            "--client-stack-top": `calc(68px + env(safe-area-inset-top, 0px) + ${mobileCascadeDepth * 12}px)`,
+            "--client-stack-top-desktop": `${76 + desktopCascadeDepth * 10}px`,
+            "--client-stack-z": String(10 + idx),
+          } as React.CSSProperties;
 
-          <div className="gm-clients-cascade-stack w-full sm:divide-y sm:divide-white/[0.08]">
-            {items.map((c, idx) => {
-              const wppDigits = onlyDigits(c.whatsapp || c.phone || "");
-              const prettyWpp = fmtPhoneBR(c.whatsapp || c.phone || "");
-              const hasWpp = wppDigits.length >= 10;
-              const isExpanded = expandedRows.has(c.id);
-              const cascadeDepth = Math.min(idx, 6);
-              const stackStyle = {
-                "--client-stack-top": `calc(68px + env(safe-area-inset-top, 0px) + ${cascadeDepth * 12}px)`,
-                "--client-stack-z": String(10 + idx),
-              } as React.CSSProperties;
-
-              return (
+          return (
+            <div
+              key={c.id}
+              style={stackStyle}
+              data-expanded={isExpanded ? "true" : "false"}
+              className={`gm-client-cascade-card gm-bg-glass-card transition-all duration-200 ${
+                isExpanded ? "is-expanded" : ""
+              }`}
+            >
+              <div className="gm-client-card-head flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-3 sm:gap-5 px-4 sm:px-5 py-3.5 sm:py-4">
+                {/* Identidade do Cliente (Monograma + Nome + Contatos) */}
                 <div
-                  key={c.id}
-                  style={stackStyle}
-                  data-expanded={isExpanded ? "true" : "false"}
-                  className={`gm-client-cascade-card gm-bg-glass-card sm:bg-transparent sm:border-0 sm:shadow-none sm:rounded-none hover:bg-white/[0.03] transition-colors ${
-                    isExpanded ? "is-expanded" : ""
-                  }`}
+                  role="button"
+                  tabIndex={0}
+                  data-no-scale="true"
+                  onClick={() => toggleRow(c.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleRow(c.id);
+                    }
+                  }}
+                  className="order-1 flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1 cursor-pointer group/identity"
                 >
-                  <div className="flex flex-col sm:grid sm:grid-cols-[auto_1fr_auto] gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 sm:py-4 sm:items-center">
-                    {/* Cabeçalho Mobile (Monograma + Nome + Contato + Seta Discreta à Direita) / Desktop Coluna 1 */}
-                    <div className="flex items-start sm:items-center justify-between gap-2.5 sm:contents">
-                      <div className="flex items-center gap-3 min-w-0 flex-1 sm:flex-none">
-                        {/* Desktop Chevron */}
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          data-selected={isExpanded}
-                          onClick={() => toggleRow(c.id)}
-                          className={`gm-client-chevron-btn hidden sm:flex !w-8 !h-8 min-w-[32px] min-h-[32px] !p-0 rounded-[9px] border items-center justify-center cursor-pointer transition-all duration-150 active:scale-95 shrink-0 ${
-                            isExpanded
-                              ? "bg-[var(--gm-primary,#FE540B)]/18 border-[var(--gm-primary,#FE540B)]/45 text-[var(--gm-primary,#FE540B)]"
-                              : "bg-white/[0.05] border-white/[0.10] text-white/65 hover:text-white hover:bg-white/[0.09]"
-                          }`}
-                          title={isExpanded ? "Recolher detalhes" : "Expandir detalhes"}
-                        >
-                          <ChevronDown
-                            size={15}
-                            strokeWidth={2.4}
-                            className={`transition-transform duration-200 ${
-                              isExpanded
-                                ? "rotate-180 text-[var(--gm-primary,#FE540B)]"
-                                : "text-white/65"
-                            }`}
-                          />
-                        </button>
+                  <div
+                    className={`gm-client-avatar w-9 h-9 sm:w-11 sm:h-11 rounded-[11px] sm:rounded-[13px] border flex items-center justify-center shrink-0 font-bold text-[13.5px] sm:text-[15px] tracking-tight select-none transition-colors ${
+                      isExpanded
+                        ? "bg-[var(--gm-primary,#FE540B)]/14 border-[var(--gm-primary,#FE540B)]/40 text-[var(--gm-primary,#FE540B)]"
+                        : "bg-white/[0.06] border-white/[0.10] text-white/90 group-hover/identity:border-white/[0.20]"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {initialFromName(c.name)}
+                  </div>
 
-                        {/* Monograma Limpo (sem ruído de laranja repetitivo) */}
-                        <div
-                          className="gm-client-avatar w-9 h-9 sm:w-10 sm:h-10 rounded-[11px] bg-white/[0.06] border border-white/[0.10] flex items-center justify-center shrink-0 font-bold text-[13.5px] sm:text-[14px] text-white/90 tracking-tight select-none"
-                          aria-hidden="true"
-                        >
-                          {initialFromName(c.name)}
-                        </div>
-
-                        {/* Nome + Metadados no Mobile */}
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          data-no-scale="true"
-                          onClick={() => toggleRow(c.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              toggleRow(c.id);
-                            }
-                          }}
-                          className="sm:hidden min-w-0 flex-1 cursor-pointer"
-                        >
-                          <div className="font-bold text-white text-[14.5px] leading-snug tracking-[-0.015em] truncate">
-                            {c.name}
-                          </div>
-                          {(prettyWpp || c.email) && (
-                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-white/55">
-                              {prettyWpp ? (
-                                <span className="inline-flex items-center gap-1.5 tabular-nums truncate">
-                                  <WhatsAppIcon size={12.5} className="text-emerald-400/80 shrink-0" />
-                                  <span>{prettyWpp}</span>
-                                </span>
-                              ) : null}
-                              {c.email ? (
-                                <span className="inline-flex items-center gap-1.5 truncate max-w-full">
-                                  <Mail size={12} className="text-white/40 shrink-0" />
-                                  <span className="truncate">{c.email}</span>
-                                </span>
-                              ) : null}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Seta Discreta de Expansão no Mobile (alinhada à direita — padrão iOS/Linear) */}
-                      <button
-                        type="button"
-                        aria-expanded={isExpanded}
-                        data-selected={isExpanded}
-                        onClick={() => toggleRow(c.id)}
-                        className={`gm-client-chevron-btn sm:hidden !w-8 !h-8 min-w-[32px] min-h-[32px] !p-0 rounded-[10px] border flex items-center justify-center cursor-pointer transition-all duration-150 active:scale-95 shrink-0 ${
-                          isExpanded
-                            ? "bg-[var(--gm-primary,#FE540B)]/18 border-[var(--gm-primary,#FE540B)]/45 text-[var(--gm-primary,#FE540B)]"
-                            : "bg-white/[0.05] border-white/[0.10] text-white/60"
-                        }`}
-                        title={isExpanded ? "Recolher detalhes" : "Expandir detalhes"}
-                      >
-                        <ChevronDown
-                          size={15}
-                          strokeWidth={2.4}
-                          className={`transition-transform duration-200 ${
-                            isExpanded
-                              ? "rotate-180 text-[var(--gm-primary,#FE540B)]"
-                              : "text-white/65"
-                          }`}
-                        />
-                      </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="gm-client-name font-bold text-white text-[14.5px] sm:text-[15.5px] leading-snug tracking-[-0.015em] truncate">
+                      {c.name}
                     </div>
-
-                    {/* Desktop: Nome + Contato */}
-                    <div className="font-medium truncate hidden sm:block">
-                      <div className="font-bold text-white text-[15px] tracking-[-0.015em] truncate">
-                        {c.name}
-                      </div>
-                      <div className="mt-1 text-[12px] text-slate-400 flex items-center gap-3.5">
+                    {(prettyWpp || c.email) ? (
+                      <div className="gm-client-meta mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[12px] sm:text-[12.5px] text-white/55">
                         {prettyWpp ? (
-                          <span className="flex items-center gap-1.5 tabular-nums">
-                            <WhatsAppIcon size={13.5} className="text-emerald-400/85 shrink-0" /> {prettyWpp}
+                          <span className="inline-flex items-center gap-1.5 tabular-nums truncate">
+                            <WhatsAppIcon size={13} className="text-emerald-400/85 shrink-0" />
+                            <span>{prettyWpp}</span>
                           </span>
                         ) : null}
                         {c.email ? (
-                          <span className="flex items-center gap-1.5 truncate">
-                            <Mail size={13} className="text-slate-400 shrink-0" /> {c.email}
+                          <span className="inline-flex items-center gap-1.5 truncate max-w-full">
+                            <Mail size={12.5} className="text-white/40 shrink-0" />
+                            <span className="truncate">{c.email}</span>
                           </span>
                         ) : null}
                       </div>
-                    </div>
-
-                    {/* Barra de Ações (no mobile: faixa limpa com separador sutil e distribuição equilibrada) */}
-                    <div className="gm-client-actions-row flex items-center justify-between sm:justify-end pt-2.5 sm:pt-0 border-t border-white/[0.06] sm:border-t-0">
-                      <div className="grid grid-cols-5 sm:flex items-center gap-2 w-full sm:w-auto">
-                        {tab === "LIXEIRA" ? (
-                          <>
-                            <button
-                              className={`${listBtnClass("green")} col-span-3 sm:col-span-1 !w-full sm:!w-9 gap-1.5`}
-                              title="Restaurar"
-                              type="button"
-                              onClick={() => restore(c.id)}
-                            >
-                              <RotateCcw size={16} className="shrink-0 text-emerald-400" />
-                              <span className="sm:hidden text-[12px] font-semibold text-emerald-300">Restaurar</span>
-                            </button>
-                            <button
-                              className={`${listBtnClass("red")} col-span-2 sm:col-span-1 !w-full sm:!w-9 gap-1.5`}
-                              title="Excluir definitivo"
-                              type="button"
-                              onClick={() => confirmHardDelete(c.id)}
-                            >
-                              <Trash2 size={16} className="shrink-0 text-rose-400" />
-                              <span className="sm:hidden text-[12px] font-semibold text-rose-300">Excluir</span>
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              className={`${listBtnClass("orange")} !w-full sm:!w-9`}
-                              title="Editar"
-                              aria-label={`Editar ${c.name}`}
-                              type="button"
-                              onClick={() => setEditPageId(c.id)}
-                            >
-                              <Pencil size={16} className="shrink-0 text-[var(--gm-primary,#FE540B)]" />
-                            </button>
-
-                            <button
-                              className={`${listBtnClass("green")} !w-full sm:!w-9 ${!hasWpp ? "opacity-40" : ""}`}
-                              title={hasWpp ? "WhatsApp" : "Sem WhatsApp"}
-                              aria-label={`WhatsApp de ${c.name}`}
-                              type="button"
-                              onClick={() => {
-                                if (!hasWpp) return setToast("Sem WhatsApp cadastrado");
-                                openWhatsApp(wppDigits);
-                              }}
-                            >
-                              <WhatsAppIcon size={16} className="shrink-0 text-emerald-400" />
-                            </button>
-
-                            <button
-                              className={`${listBtnClass("neutral")} !w-full sm:!w-9`}
-                              title="Copiar telefone"
-                              aria-label={`Copiar telefone de ${c.name}`}
-                              type="button"
-                              onClick={async () => {
-                                const txt = prettyWpp || "";
-                                if (!txt) return setToast("Sem telefone");
-                                const ok = await copyToClipboard(txt);
-                                setToast(ok ? "Telefone copiado" : "Falha ao copiar");
-                              }}
-                            >
-                              <Copy size={16} className="shrink-0 text-slate-300" />
-                            </button>
-
-                            <button
-                              className={`${listBtnClass("neutral")} !w-full sm:!w-9 ${!c.email ? "opacity-40" : ""}`}
-                              title="Copiar e-mail"
-                              aria-label={`Copiar e-mail de ${c.name}`}
-                              type="button"
-                              onClick={async () => {
-                                const txt = (c.email || "").trim();
-                                if (!txt) return setToast("Sem e-mail");
-                                const ok = await copyToClipboard(txt);
-                                setToast(ok ? "E-mail copiado" : "Falha ao copiar");
-                              }}
-                            >
-                              <Mail size={16} className="shrink-0 text-slate-300" />
-                            </button>
-
-                            <button
-                              className={`${listBtnClass("red")} !w-full sm:!w-9`}
-                              title="Mover para lixeira"
-                              aria-label={`Mover ${c.name} para lixeira`}
-                              type="button"
-                              onClick={() => softDelete(c.id)}
-                            >
-                              <Trash2 size={16} className="shrink-0 text-rose-400" />
-                            </button>
-                          </>
-                        )}
+                    ) : (
+                      <div className="gm-client-meta mt-0.5 text-[11.5px] text-white/35">
+                        Sem contato cadastrado
                       </div>
-                    </div>
+                    )}
                   </div>
-                  {expandedRows.has(c.id) && <ExpandedClientRow clientId={c.id} />}
                 </div>
-              );
-            })}
-          </div>
-        </div>
+
+                {/* Botão Único de Expansão (mobile: topo direito / desktop: extremidade direita após ações) */}
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  data-selected={isExpanded}
+                  onClick={() => toggleRow(c.id)}
+                  className={`gm-client-chevron-btn order-2 sm:order-3 !w-8 !h-8 sm:!w-9 sm:!h-9 min-w-[32px] min-h-[32px] sm:min-w-[36px] sm:min-h-[36px] !p-0 rounded-[10px] border flex items-center justify-center cursor-pointer transition-all duration-150 active:scale-95 shrink-0 ${
+                    isExpanded
+                      ? "bg-[var(--gm-primary,#FE540B)]/18 border-[var(--gm-primary,#FE540B)]/45 text-[var(--gm-primary,#FE540B)]"
+                      : "bg-white/[0.05] border-white/[0.10] text-white/65 hover:text-white hover:bg-white/[0.09]"
+                  }`}
+                  title={isExpanded ? "Recolher detalhes" : "Expandir detalhes"}
+                >
+                  <ChevronDown
+                    size={15}
+                    strokeWidth={2.4}
+                    className={`transition-transform duration-200 ${
+                      isExpanded
+                        ? "rotate-180 text-[var(--gm-primary,#FE540B)]"
+                        : "text-white/65"
+                    }`}
+                  />
+                </button>
+
+                {/* Barra de Ações (mobile: faixa inferior completa / desktop: inline à direita antes do chevron) */}
+                <div className="gm-client-actions-row order-3 sm:order-2 w-full sm:w-auto flex items-center justify-between sm:justify-end pt-2.5 sm:pt-0 sm:pr-3 border-t border-white/[0.06] sm:border-t-0 sm:border-r sm:border-white/[0.08] shrink-0">
+                  <div className="grid grid-cols-5 sm:flex items-center gap-2 w-full sm:w-auto">
+                    {tab === "LIXEIRA" ? (
+                      <>
+                        <button
+                          className={`${listBtnClass("green")} col-span-3 sm:col-span-1 !w-full sm:!w-9 gap-1.5`}
+                          title="Restaurar"
+                          type="button"
+                          onClick={() => restore(c.id)}
+                        >
+                          <RotateCcw size={16} className="shrink-0 text-emerald-400" />
+                          <span className="sm:hidden text-[12px] font-semibold text-emerald-300">Restaurar</span>
+                        </button>
+                        <button
+                          className={`${listBtnClass("red")} col-span-2 sm:col-span-1 !w-full sm:!w-9 gap-1.5`}
+                          title="Excluir definitivo"
+                          type="button"
+                          onClick={() => confirmHardDelete(c.id)}
+                        >
+                          <Trash2 size={16} className="shrink-0 text-rose-400" />
+                          <span className="sm:hidden text-[12px] font-semibold text-rose-300">Excluir</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className={`${listBtnClass("orange")} !w-full sm:!w-9`}
+                          title="Editar"
+                          aria-label={`Editar ${c.name}`}
+                          type="button"
+                          onClick={() => setEditPageId(c.id)}
+                        >
+                          <Pencil size={16} className="shrink-0 text-[var(--gm-primary,#FE540B)]" />
+                        </button>
+
+                        <button
+                          className={`${listBtnClass("green")} !w-full sm:!w-9 ${!hasWpp ? "opacity-40" : ""}`}
+                          title={hasWpp ? "WhatsApp" : "Sem WhatsApp"}
+                          aria-label={`WhatsApp de ${c.name}`}
+                          type="button"
+                          onClick={() => {
+                            if (!hasWpp) return setToast("Sem WhatsApp cadastrado");
+                            openWhatsApp(wppDigits);
+                          }}
+                        >
+                          <WhatsAppIcon size={16} className="shrink-0 text-emerald-400" />
+                        </button>
+
+                        <button
+                          className={`${listBtnClass("neutral")} !w-full sm:!w-9`}
+                          title="Copiar telefone"
+                          aria-label={`Copiar telefone de ${c.name}`}
+                          type="button"
+                          onClick={async () => {
+                            const txt = prettyWpp || "";
+                            if (!txt) return setToast("Sem telefone");
+                            const ok = await copyToClipboard(txt);
+                            setToast(ok ? "Telefone copiado" : "Falha ao copiar");
+                          }}
+                        >
+                          <Copy size={16} className="shrink-0 text-slate-300" />
+                        </button>
+
+                        <button
+                          className={`${listBtnClass("neutral")} !w-full sm:!w-9 ${!c.email ? "opacity-40" : ""}`}
+                          title="Copiar e-mail"
+                          aria-label={`Copiar e-mail de ${c.name}`}
+                          type="button"
+                          onClick={async () => {
+                            const txt = (c.email || "").trim();
+                            if (!txt) return setToast("Sem e-mail");
+                            const ok = await copyToClipboard(txt);
+                            setToast(ok ? "E-mail copiado" : "Falha ao copiar");
+                          }}
+                        >
+                          <Mail size={16} className="shrink-0 text-slate-300" />
+                        </button>
+
+                        <button
+                          className={`${listBtnClass("red")} !w-full sm:!w-9`}
+                          title="Mover para lixeira"
+                          aria-label={`Mover ${c.name} para lixeira`}
+                          type="button"
+                          onClick={() => softDelete(c.id)}
+                        >
+                          <Trash2 size={16} className="shrink-0 text-rose-400" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+              {expandedRows.has(c.id) && <ExpandedClientRow clientId={c.id} />}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

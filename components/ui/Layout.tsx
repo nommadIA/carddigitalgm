@@ -3,9 +3,8 @@
 import { WhatsAppIcon } from "./WhatsAppIcon";
 import { WhatsAppSelectorModal } from "./WhatsAppSelectorModal";
 import { openWhatsapp } from "../../services/whatsApp";
-import AppTutorial from "./AppTutorial";
 import PWAInstallButton from "./PWAInstallButton";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -113,16 +112,18 @@ import { DEFAULT_OFFICIAL_APP_LOGO, isRenderableLogoUrl } from "../../lib/offici
 import { initRealLiquidGlassEngine, createSymbiosisController, SymbiosisController } from "../../lib/liquidGlassEngine";
 import { fetchSettingsSupabase, applySettingsToDOM, applyBackgroundToDOM, readSettingsLocal, DEFAULT_SETTINGS, invalidateSettingsMemoryCache } from "../../lib/settings";
 import { initSyncHub, getSavedNotifications } from "../../lib/syncHub";
-import { preloadRoute } from "../../lib/routePreloader";
+import { preloadRoute, lazyWithRetry } from "../../lib/routePreloader";
 import AlarmToast from "./AlarmToast";
 import SmartphonePermissionModal from "./SmartphonePermissionModal";
 import OfficialFooterBar from "./OfficialFooterBar";
-import NotificationCheckinModal from "../notifications/NotificationCheckinModal";
 import { ToastHost } from "./Toast";
 import BottomNav from "./BottomNav";
-import SmartSearchModal from "./SmartSearchModal";
 import { usePlanAccess } from "../../hooks/usePlanAccess";
 import { FeatureKey } from "../../lib/subscriptionPlans";
+
+const AppTutorial = lazyWithRetry(() => import("./AppTutorial"));
+const SmartSearchModal = lazyWithRetry(() => import("./SmartSearchModal"));
+const NotificationCheckinModal = lazyWithRetry(() => import("../notifications/NotificationCheckinModal"));
 
 const DEFAULT_NOTIFICATIONS = [
   {
@@ -1355,7 +1356,11 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       <SmartphonePermissionModal />
 
       {/* Tutorial Onboarding do Aplicativo */}
-      {showTutorial && <AppTutorial onClose={() => setShowTutorial(false)} />}
+      {showTutorial && (
+        <Suspense fallback={null}>
+          <AppTutorial onClose={() => setShowTutorial(false)} />
+        </Suspense>
+      )}
 
       {/* MOBILE TOP HEADER — APPLE LIQUID GLASS (VIRA CÁPSULA FLUTUANTE COM LOGO AO ROLAR PARA BAIXO) */}
       {typeof document !== "undefined" && createPortal(
@@ -2108,10 +2113,14 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         onExpandRequest={() => setCompactSafe(false)}
         onOpenSearch={() => setShowSmartSearch(true)}
       />
-      <SmartSearchModal
-        isOpen={showSmartSearch}
-        onClose={() => setShowSmartSearch(false)}
-      />
+      {showSmartSearch && (
+        <Suspense fallback={null}>
+          <SmartSearchModal
+            isOpen={showSmartSearch}
+            onClose={() => setShowSmartSearch(false)}
+          />
+        </Suspense>
+      )}
       <ToastHost />
 
       {/* UPDATE DIALOG MODAL (NOTIFICAÇÕES CENTER EXPANDIDO) */}
@@ -2328,10 +2337,14 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         </div>
       )}
       <WhatsAppSelectorModal />
-      <NotificationCheckinModal
-        isOpen={showCheckinModal}
-        onClose={() => setShowCheckinModal(false)}
-      />
+      {showCheckinModal && (
+        <Suspense fallback={null}>
+          <NotificationCheckinModal
+            isOpen={showCheckinModal}
+            onClose={() => setShowCheckinModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

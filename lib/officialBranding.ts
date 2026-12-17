@@ -335,7 +335,96 @@ export async function saveOfficialBranding(
   return normalized;
 }
 
-const ALLOWED_EXTENSIONS = new Set(["svg", "eps", "png", "webp", "ico"]);
+const ALLOWED_EXTENSIONS = new Set(["svg", "eps", "png", "webp", "ico", "jpg", "jpeg"]);
+
+export interface OfficialBrandingSlotSpec {
+  maxWidth: number;
+  maxHeight: number;
+  idealLabel: string;
+  displayLabel: string;
+  aspectHint: string;
+  preferPng?: boolean;
+}
+
+export const OFFICIAL_BRANDING_SLOT_SPECS: Record<
+  OfficialBrandingSlot,
+  OfficialBrandingSlotSpec
+> = {
+  menu_logo_url: {
+    maxWidth: 480,
+    maxHeight: 120,
+    idealLabel: "480 × 120 px",
+    displayLabel: "Área exibida: até 168 × 28 px (3x Retina)",
+    aspectHint: "Horizontal",
+  },
+  menu_logo_light_url: {
+    maxWidth: 480,
+    maxHeight: 120,
+    idealLabel: "480 × 120 px",
+    displayLabel: "Área exibida: até 168 × 28 px (3x Retina)",
+    aspectHint: "Horizontal",
+  },
+  footer_logo_url: {
+    maxWidth: 360,
+    maxHeight: 72,
+    idealLabel: "360 × 72 px",
+    displayLabel: "Área exibida: até 120 × 24 px (3x Retina)",
+    aspectHint: "Horizontal compacto",
+  },
+  footer_logo_light_url: {
+    maxWidth: 360,
+    maxHeight: 72,
+    idealLabel: "360 × 72 px",
+    displayLabel: "Área exibida: até 120 × 24 px (3x Retina)",
+    aspectHint: "Horizontal compacto",
+  },
+  intro_logo_url: {
+    maxWidth: 720,
+    maxHeight: 240,
+    idealLabel: "720 × 240 px",
+    displayLabel: "Área exibida: até 240 × 56 px (3x Retina)",
+    aspectHint: "Horizontal ou ícone central",
+  },
+  intro_logo_light_url: {
+    maxWidth: 720,
+    maxHeight: 240,
+    idealLabel: "720 × 240 px",
+    displayLabel: "Área exibida: até 240 × 56 px (3x Retina)",
+    aspectHint: "Horizontal ou ícone central",
+  },
+  login_top_logo_url: {
+    maxWidth: 660,
+    maxHeight: 132,
+    idealLabel: "660 × 132 px",
+    displayLabel: "Área exibida: até 220 × 44 px (3x Retina)",
+    aspectHint: "Horizontal",
+  },
+  login_top_logo_light_url: {
+    maxWidth: 660,
+    maxHeight: 132,
+    idealLabel: "660 × 132 px",
+    displayLabel: "Área exibida: até 220 × 44 px (3x Retina)",
+    aspectHint: "Horizontal",
+  },
+  favicon_url: {
+    maxWidth: 512,
+    maxHeight: 512,
+    idealLabel: "512 × 512 px",
+    displayLabel: "Ícone 1:1 (aba do navegador, atalhos e alertas)",
+    aspectHint: "Quadrado 1:1",
+    preferPng: true,
+  },
+};
+
+export interface OfficialBrandingUploadResult {
+  url: string;
+  resized: boolean;
+  originalWidth?: number;
+  originalHeight?: number;
+  finalWidth?: number;
+  finalHeight?: number;
+  spec: OfficialBrandingSlotSpec;
+}
 
 function resolveLogoContentType(file: File, ext: string): string {
   if (ext === "svg") return "image/svg+xml";
@@ -343,113 +432,195 @@ function resolveLogoContentType(file: File, ext: string): string {
   if (ext === "png") return "image/png";
   if (ext === "webp") return "image/webp";
   if (ext === "ico") return "image/x-icon";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
   return file.type || "application/octet-stream";
 }
 
+function drawProgressiveDownscale(
+  img: HTMLImageElement,
+  srcW: number,
+  srcH: number,
+  targetW: number,
+  targetH: number
+): HTMLCanvasElement {
+  let curCanvas: HTMLCanvasElement | HTMLImageElement = img;
+  let curW = srcW;
+  let curH = srcH;
+
+  // Multi-step halving avoids jagged edges when shrinking large high-res logos
+  while (curW * 0.5 > targetW && curH * 0.5 > targetH) {
+    const nextW = Math.max(targetW, Math.round(curW * 0.5));
+    const nextH = Math.max(targetH, Math.round(curH * 0.5));
+    const stepCanvas = document.createElement("canvas");
+    stepCanvas.width = nextW;
+    stepCanvas.height = nextH;
+    const stepCtx = stepCanvas.getContext("2d");
+    if (!stepCtx) break;
+    stepCtx.imageSmoothingEnabled = true;
+    stepCtx.imageSmoothingQuality = "high";
+    stepCtx.clearRect(0, 0, nextW, nextH);
+    stepCtx.drawImage(curCanvas, 0, 0, nextW, nextH);
+    curCanvas = stepCanvas;
+    curW = nextW;
+    curH = nextH;
+  }
+
+  const finalCanvas = document.createElement("canvas");
+  finalCanvas.width = targetW;
+  finalCanvas.height = targetH;
+  const finalCtx = finalCanvas.getContext("2d");
+  if (finalCtx) {
+    finalCtx.imageSmoothingEnabled = true;
+    finalCtx.imageSmoothingQuality = "high";
+    finalCtx.clearRect(0, 0, targetW, targetH);
+    finalCtx.drawImage(curCanvas, 0, 0, targetW, targetH);
+  }
+  return finalCanvas;
+}
+
+function canvasToBlobAsync(
+  canvas: HTMLCanvasElement,
+  mimeType: string,
+  quality?: number
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob), mimeType, quality);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 /**
- * Optimizes raster logos (WEBP/PNG) while preserving maximum sharpness (up to 2048px)
- * and full alpha transparency, using high-quality WebP compression only when it shrinks file size.
- * SVG and EPS vector files are always kept 100% untouched.
+ * Automatically resizes raster logos (WEBP/PNG/JPG) that exceed the target slot's
+ * ideal dimensions while preserving aspect ratio, maximum crispness (progressive downscale),
+ * and full alpha transparency. SVG, EPS, and ICO files remain untouched.
  */
-async function optimizeRasterLogoHighRes(
+async function optimizeRasterLogoForSlot(
   file: File,
-  ext: string
-): Promise<{ file: File; ext: string }> {
-  if (ext !== "webp" && ext !== "png") {
-    return { file, ext };
+  ext: string,
+  slot: OfficialBrandingSlot
+): Promise<{
+  file: File;
+  ext: string;
+  resized: boolean;
+  originalWidth?: number;
+  originalHeight?: number;
+  finalWidth?: number;
+  finalHeight?: number;
+}> {
+  const isRaster = ext === "webp" || ext === "png" || ext === "jpg" || ext === "jpeg";
+  if (!isRaster || typeof document === "undefined" || typeof window === "undefined") {
+    return { file, ext, resized: false };
   }
-  if (typeof document === "undefined" || typeof window === "undefined") {
-    return { file, ext };
-  }
+
+  const spec = OFFICIAL_BRANDING_SLOT_SPECS[slot];
 
   return new Promise((resolve) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
 
-    img.onload = () => {
+    img.onload = async () => {
       try {
-        const MAX_DIM = 2048;
-        let width = img.naturalWidth || img.width;
-        let height = img.naturalHeight || img.height;
+        const naturalW = img.naturalWidth || img.width;
+        const naturalH = img.naturalHeight || img.height;
 
-        if (!width || !height) {
+        if (!naturalW || !naturalH) {
           URL.revokeObjectURL(objectUrl);
-          resolve({ file, ext });
+          resolve({ file, ext, resized: false });
           return;
         }
 
-        if (width > MAX_DIM || height > MAX_DIM) {
-          const ratio = width / height;
-          if (width >= height) {
-            width = MAX_DIM;
-            height = Math.max(1, Math.round(MAX_DIM / ratio));
-          } else {
-            height = MAX_DIM;
-            width = Math.max(1, Math.round(MAX_DIM * ratio));
-          }
+        const needsResize = naturalW > spec.maxWidth || naturalH > spec.maxHeight;
+        let targetW = naturalW;
+        let targetH = naturalH;
+
+        if (needsResize) {
+          const scale = Math.min(spec.maxWidth / naturalW, spec.maxHeight / naturalH);
+          targetW = Math.max(1, Math.round(naturalW * scale));
+          targetH = Math.max(1, Math.round(naturalH * scale));
         }
 
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          resolve({ file, ext });
-          return;
-        }
+        const canvas = drawProgressiveDownscale(img, naturalW, naturalH, targetW, targetH);
+        const baseName = file.name.replace(/\.[^/.]+$/, "") || "logo";
 
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.clearRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
+        // Five Icon prefers PNG for universal browser favicon, iOS apple-touch-icon, and OS push alerts
+        const preferredMime = spec.preferPng ? "image/png" : "image/webp";
+        const preferredExt = spec.preferPng ? "png" : "webp";
 
-        canvas.toBlob(
-          (blob) => {
-            URL.revokeObjectURL(objectUrl);
-            if (blob && blob.size > 0 && blob.size < file.size) {
-              const baseName = file.name.replace(/\.[^/.]+$/, "") || "logo";
-              const optimizedFile = new File([blob], `${baseName}.webp`, {
-                type: "image/webp",
-                lastModified: Date.now(),
-              });
-              resolve({ file: optimizedFile, ext: "webp" });
-            } else {
-              resolve({ file, ext });
-            }
-          },
-          "image/webp",
-          0.94
+        let blob = await canvasToBlobAsync(
+          canvas,
+          preferredMime,
+          preferredMime === "image/webp" ? 0.95 : undefined
         );
+        let outMime = preferredMime;
+        let outExt = preferredExt;
+
+        // Fallback to PNG if browser couldn't encode WebP
+        if ((!blob || blob.size === 0 || (preferredMime === "image/webp" && blob.type !== "image/webp")) && preferredMime === "image/webp") {
+          blob = await canvasToBlobAsync(canvas, "image/png");
+          outMime = "image/png";
+          outExt = "png";
+        }
+
+        URL.revokeObjectURL(objectUrl);
+
+        if (blob && blob.size > 0 && (needsResize || blob.size < file.size)) {
+          const optimizedFile = new File([blob], `${baseName}.${outExt}`, {
+            type: outMime,
+            lastModified: Date.now(),
+          });
+          resolve({
+            file: optimizedFile,
+            ext: outExt,
+            resized: needsResize,
+            originalWidth: naturalW,
+            originalHeight: naturalH,
+            finalWidth: targetW,
+            finalHeight: targetH,
+          });
+        } else {
+          resolve({
+            file,
+            ext,
+            resized: false,
+            originalWidth: naturalW,
+            originalHeight: naturalH,
+            finalWidth: naturalW,
+            finalHeight: naturalH,
+          });
+        }
       } catch {
         URL.revokeObjectURL(objectUrl);
-        resolve({ file, ext });
+        resolve({ file, ext, resized: false });
       }
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      resolve({ file, ext });
+      resolve({ file, ext, resized: false });
     };
 
     img.src = objectUrl;
   });
 }
 
-export async function uploadOfficialBrandingAsset(
+export async function uploadOfficialBrandingAssetWithMeta(
   slot: OfficialBrandingSlot,
   file: File
-): Promise<string> {
+): Promise<OfficialBrandingUploadResult> {
   const rawExt = (file.name.split(".").pop() || "").toLowerCase().trim();
   if (!ALLOWED_EXTENSIONS.has(rawExt)) {
-    throw new Error("Formato não suportado. Envie arquivos SVG, WEBP, PNG ou EPS.");
+    throw new Error("Formato não suportado. Envie arquivos SVG, WEBP, PNG, JPG ou EPS.");
   }
 
   if (file.size > 10 * 1024 * 1024) {
     throw new Error("O arquivo ultrapassa o limite máximo de 10 MB.");
   }
 
-  const optimized = await optimizeRasterLogoHighRes(file, rawExt);
+  const spec = OFFICIAL_BRANDING_SLOT_SPECS[slot];
+  const optimized = await optimizeRasterLogoForSlot(file, rawExt, slot);
   const uploadFile = optimized.file;
   const finalExt = optimized.ext;
 
@@ -468,7 +639,15 @@ export async function uploadOfficialBrandingAsset(
 
   if (!primaryUpload.error) {
     const { data } = supabase.storage.from("app-branding").getPublicUrl(primaryPath);
-    return `${data.publicUrl}?v=${stamp}`;
+    return {
+      url: `${data.publicUrl}?v=${stamp}`,
+      resized: optimized.resized,
+      originalWidth: optimized.originalWidth,
+      originalHeight: optimized.originalHeight,
+      finalWidth: optimized.finalWidth,
+      finalHeight: optimized.finalHeight,
+      spec,
+    };
   }
 
   // 2. Fallback para o bucket já existente 'tenant-assets' sob a pasta oficial do ADM Master
@@ -483,8 +662,24 @@ export async function uploadOfficialBrandingAsset(
 
   if (!fallbackUpload.error) {
     const { data } = supabase.storage.from("tenant-assets").getPublicUrl(fallbackPath);
-    return `${data.publicUrl}?v=${stamp}`;
+    return {
+      url: `${data.publicUrl}?v=${stamp}`,
+      resized: optimized.resized,
+      originalWidth: optimized.originalWidth,
+      originalHeight: optimized.originalHeight,
+      finalWidth: optimized.finalWidth,
+      finalHeight: optimized.finalHeight,
+      spec,
+    };
   }
 
   throw primaryUpload.error || fallbackUpload.error || new Error("Falha ao enviar arquivo para o Storage.");
+}
+
+export async function uploadOfficialBrandingAsset(
+  slot: OfficialBrandingSlot,
+  file: File
+): Promise<string> {
+  const result = await uploadOfficialBrandingAssetWithMeta(slot, file);
+  return result.url;
 }

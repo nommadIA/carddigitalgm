@@ -1,4 +1,4 @@
-import React, { useEffect, useState, Suspense, lazy } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './store/AuthContext';
 import { OfficialBrandingProvider, useOfficialBranding } from './store/OfficialBrandingContext';
@@ -14,14 +14,9 @@ import PwaLifecyclePrompt from './components/ui/PwaLifecyclePrompt';
 import CriticalAlarmModal from './components/notifications/CriticalAlarmModal';
 import RouteBoundary from './RouteBoundary';
 
-// Lazy-loaded shells keep initial boot ultra-light (prevents module bursts in dev & speeds up first paint)
-const Layout = lazy(() => import('./components/ui/Layout'));
-const Login = lazy(() => import('./pages/Login'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const DevicePinGate = lazy(() => import('./components/auth/DevicePinGate'));
-
-// Heavy secondary routes are code-split + preloaded on hover/touch/idle
+// Heavy secondary routes are code-split + preloaded on hover/touch/idle (with automatic retry)
 import {
+  lazyWithRetry,
   LazyBudgets,
   LazyClients,
   LazyExpenses,
@@ -41,6 +36,12 @@ import {
   LazyPublicBio,
   preloadCoreRoutesIdle,
 } from './lib/routePreloader';
+
+// Lazy-loaded shells keep initial boot ultra-light with automatic backoff retry
+const Layout = lazyWithRetry(() => import('./components/ui/Layout'));
+const Login = lazyWithRetry(() => import('./pages/Login'));
+const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
+const DevicePinGate = lazyWithRetry(() => import('./components/auth/DevicePinGate'));
 
 const PageLoader = () => (
   <div className="w-full min-h-[240px] flex items-center justify-center">
@@ -238,6 +239,8 @@ function BootReady() {
 
     const rafId = requestAnimationFrame(() => window.__GM_APP_READY__?.());
 
+    let notifTimer: ReturnType<typeof setTimeout> | null = null;
+
     if (userId && tenantId) {
       fetchSettingsSupabase(tenantId)
         .then((s) => {
@@ -251,17 +254,28 @@ function BootReady() {
       // Pre-warm primary routes in browser idle time for instant navigation
       preloadCoreRoutesIdle();
 
-      // Inicia motor unificado de notificações em 4 camadas (Worker 1º plano + SW 2º plano + Web Push VAPID real + Capacitor)
-      import('./lib/notificationEngine')
-        .then(({ startNotificationEngine }) =>
-          startNotificationEngine({ userId, tenantId, userEmail: user?.email || null })
-        )
-        .catch((err) => {
-          console.warn("[NotificationEngine] Setup skipped:", err?.message || err);
-        });
+      // Inicia motor unificado de notificações em 4 camadas (com pequeno atraso em DEV para não disputar banda com Layout/Dashboard)
+      const startEngine = () => {
+        import('./lib/notificationEngine')
+          .then(({ startNotificationEngine }) =>
+            startNotificationEngine({ userId, tenantId, userEmail: user?.email || null })
+          )
+          .catch((err) => {
+            console.warn("[NotificationEngine] Setup skipped:", err?.message || err);
+          });
+      };
+
+      if (import.meta.env.DEV) {
+        notifTimer = setTimeout(startEngine, 1400);
+      } else {
+        startEngine();
+      }
     }
 
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (notifTimer) clearTimeout(notifTimer);
+    };
   }, [checked, userId, tenantId, user?.email]);
 
   return (

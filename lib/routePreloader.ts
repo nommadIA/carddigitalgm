@@ -1,6 +1,35 @@
-import { lazy } from "react";
+import React, { lazy } from "react";
 
-type LoaderFn = () => Promise<{ default: React.ComponentType<any> }>;
+type LoaderFn<T extends React.ComponentType<any> = React.ComponentType<any>> = () => Promise<{
+  default: T;
+}>;
+
+/**
+ * Wraps React.lazy with automatic exponential-backoff retry so transient network drops
+ * or AI Studio preview proxy 429 rate-limit bursts never crash with
+ * "Failed to fetch dynamically imported module".
+ */
+export function lazyWithRetry<T extends React.ComponentType<any>>(
+  loader: LoaderFn<T>,
+  retries = 4
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    const delays = [500, 1200, 2400, 3800];
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await loader();
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries) {
+          const waitMs = delays[Math.min(attempt, delays.length - 1)];
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+        }
+      }
+    }
+    throw lastError;
+  });
+}
 
 const routeLoaders: Record<string, LoaderFn> = {
   "/budgets": () => import("../pages/Budgets"),
@@ -87,20 +116,20 @@ export function preloadCoreRoutesIdle(): void {
   window.setTimeout(scheduleNext, 1600);
 }
 
-export const LazyBudgets = lazy(routeLoaders["/budgets"]);
-export const LazyClients = lazy(routeLoaders["/clients"]);
-export const LazyExpenses = lazy(routeLoaders["/expenses"]);
-export const LazyMarket = lazy(routeLoaders["/market"]);
-export const LazyNotes = lazy(routeLoaders["/notes"]);
-export const LazyFinancial = lazy(routeLoaders["/financial"]);
-export const LazyBio = lazy(routeLoaders["/minha-bio"]);
-export const LazyPlans = lazy(routeLoaders["/planos"]);
-export const LazyConfiguracoes = lazy(routeLoaders["/configuracoes"]);
-export const LazyAdminUsersManager = lazy(routeLoaders["/admin/usuarios"]);
-export const LazyAdminBannersPage = lazy(routeLoaders["/admin/banners"]);
-export const LazyRegister = lazy(routeLoaders["/register"]);
-export const LazyAdminLogin = lazy(routeLoaders["/admin/login"]);
-export const LazyPixCopy = lazy(routeLoaders["/pix"]);
-export const LazyAuthCallback = lazy(routeLoaders["/auth/callback"]);
-export const LazyUpdatePassword = lazy(routeLoaders["/update-password"]);
-export const LazyPublicBio = lazy(routeLoaders["/public-bio"]);
+export const LazyBudgets = lazyWithRetry(routeLoaders["/budgets"]);
+export const LazyClients = lazyWithRetry(routeLoaders["/clients"]);
+export const LazyExpenses = lazyWithRetry(routeLoaders["/expenses"]);
+export const LazyMarket = lazyWithRetry(routeLoaders["/market"]);
+export const LazyNotes = lazyWithRetry(routeLoaders["/notes"]);
+export const LazyFinancial = lazyWithRetry(routeLoaders["/financial"]);
+export const LazyBio = lazyWithRetry(routeLoaders["/minha-bio"]);
+export const LazyPlans = lazyWithRetry(routeLoaders["/planos"]);
+export const LazyConfiguracoes = lazyWithRetry(routeLoaders["/configuracoes"]);
+export const LazyAdminUsersManager = lazyWithRetry(routeLoaders["/admin/usuarios"]);
+export const LazyAdminBannersPage = lazyWithRetry(routeLoaders["/admin/banners"]);
+export const LazyRegister = lazyWithRetry(routeLoaders["/register"]);
+export const LazyAdminLogin = lazyWithRetry(routeLoaders["/admin/login"]);
+export const LazyPixCopy = lazyWithRetry(routeLoaders["/pix"]);
+export const LazyAuthCallback = lazyWithRetry(routeLoaders["/auth/callback"]);
+export const LazyUpdatePassword = lazyWithRetry(routeLoaders["/update-password"]);
+export const LazyPublicBio = lazyWithRetry(routeLoaders["/public-bio"]);
