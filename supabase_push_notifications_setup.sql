@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS public.push_subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL,
   tenant_id uuid,
+  user_email text,
   endpoint text NOT NULL UNIQUE,
   p256dh text NOT NULL,
   auth text NOT NULL,
@@ -14,16 +15,30 @@ CREATE TABLE IF NOT EXISTS public.push_subscriptions (
   platform text NOT NULL DEFAULT 'web',
   user_agent text,
   vapid_public_key text,
+  reminders_json jsonb DEFAULT '[]'::jsonb,
+  fired_keys_json jsonb DEFAULT '{}'::jsonb,
+  muted boolean NOT NULL DEFAULT false,
+  last_cron_check_at timestamptz,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Migração idempotente para bases já criadas anteriormente
+ALTER TABLE public.push_subscriptions ADD COLUMN IF NOT EXISTS user_email text;
+ALTER TABLE public.push_subscriptions ADD COLUMN IF NOT EXISTS reminders_json jsonb DEFAULT '[]'::jsonb;
+ALTER TABLE public.push_subscriptions ADD COLUMN IF NOT EXISTS fired_keys_json jsonb DEFAULT '{}'::jsonb;
+ALTER TABLE public.push_subscriptions ADD COLUMN IF NOT EXISTS muted boolean NOT NULL DEFAULT false;
+ALTER TABLE public.push_subscriptions ADD COLUMN IF NOT EXISTS last_cron_check_at timestamptz;
 
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user_id
   ON public.push_subscriptions (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_tenant_id
   ON public.push_subscriptions (tenant_id);
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user_email
+  ON public.push_subscriptions (lower(user_email));
 
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_active
   ON public.push_subscriptions (active)

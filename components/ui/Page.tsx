@@ -16,7 +16,7 @@ import {
   TopBannerSlotId,
   resolveTopBannerSlotFromPath,
 } from "../../lib/globalBanners";
-import { TopBannerBackground } from "../banners/GlobalBannerOverlay";
+import { BannerSlotIcon, TopBannerBackground } from "../banners/GlobalBannerOverlay";
 
 interface PageProps {
   title?: React.ReactNode;
@@ -85,8 +85,13 @@ export function Page({
             <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5 w-full">
               <div className="gm-hero-brand-row w-full lg:w-auto min-w-0 flex-1 flex flex-row items-center gap-3 sm:gap-5 text-left pr-7 sm:pr-0">
                 {/* Ícone padronizado ao lado do título em todas as janelas */}
-                <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-                  <HeroIcon size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+                <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0 overflow-hidden">
+                  <BannerSlotIcon
+                    slotId={resolvedSlot}
+                    fallback={
+                      <HeroIcon size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+                    }
+                  />
                 </div>
 
                 <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">

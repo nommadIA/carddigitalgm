@@ -498,14 +498,66 @@ export async function syncRemindersToAllLayers(force = false): Promise<void> {
   if (!force && signature === lastSyncSignature) return;
   lastSyncSignature = signature;
 
+  const firedKeys = getFiredKeysMap();
+
   // Camada 2: Service Worker
   await postMessageToSW({
     type: "SYNC_REMINDERS",
     reminders,
     muted,
     soundId,
-    firedKeys: getFiredKeysMap(),
+    firedKeys,
   });
+
+  // Camada 3: Servidor Web Push & Cron de App 100% Fechado (/api/push/sync-reminders + Supabase)
+  let storedEndpoint = "";
+  try {
+    storedEndpoint = localStorage.getItem(PUSH_ENDPOINT_STORAGE) || "";
+  } catch {}
+
+  const nowSyncMs = Date.now();
+  const lastServerSyncMs = (globalThis as unknown as { __gmLastServerPushSyncMs?: number }).__gmLastServerPushSyncMs || 0;
+  const shouldSyncServer = force || nowSyncMs - lastServerSyncMs >= 3000;
+
+  if (shouldSyncServer && (storedEndpoint || currentContext.userId)) {
+    (globalThis as unknown as { __gmLastServerPushSyncMs?: number }).__gmLastServerPushSyncMs = nowSyncMs;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo";
+    void getAuthHeaders()
+      .then((headers) =>
+        fetch("/api/push/sync-reminders", {
+          method: "POST",
+          headers,
+          keepalive: true,
+          body: JSON.stringify({
+            endpoint: storedEndpoint || undefined,
+            userId: currentContext.userId || undefined,
+            tenantId: currentContext.tenantId || undefined,
+            userEmail: currentContext.userEmail || undefined,
+            timezone,
+            muted,
+            reminders: reminders.slice(0, 150),
+            firedKeys,
+          }),
+        })
+      )
+      .catch(() => {});
+
+    // Backup resiliente direto via Supabase (caso o dispositivo esteja conectado ao banco)
+    if (storedEndpoint && currentContext.userId) {
+      void Promise.resolve(
+        supabase
+          .from("push_subscriptions")
+          .update({
+            reminders_json: reminders.slice(0, 150),
+            fired_keys_json: firedKeys,
+            timezone,
+            muted,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("endpoint", storedEndpoint)
+      ).catch(() => {});
+    }
+  }
 
   // Camada 4: Nativo Android / iOS (Capacitor)
   if (isNativeCapacitor()) {
@@ -765,7 +817,15 @@ function startForegroundWorker() {
     eventListenersBound = true;
     const immediateCheck = () => rtAlarmTick(true);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) immediateCheck();
+      if (!document.hidden) {
+        immediateCheck();
+      } else {
+        // Ao minimizar/fechar o app no celular ou desktop, garante que o servidor tem os alarmes atualizados
+        void syncRemindersToAllLayers(false);
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      void syncRemindersToAllLayers(false);
     });
     window.addEventListener("focus", immediateCheck);
     window.addEventListener("pageshow", immediateCheck);
@@ -979,6 +1039,7 @@ export async function subscribeRealWebPush(
     const subJson = sub.toJSON();
     await persistPushSubscription(subJson, ctx, vapidPublicKey);
     await registerBackgroundSyncChannels();
+    void syncRemindersToAllLayers(true);
 
     return { ok: true, endpoint: sub.endpoint };
   } catch (err: any) {
@@ -1394,6 +1455,7 @@ export async function runTestAlarm5s(ctx: {
       const res = await fetch("/api/push/send-test", {
         method: "POST",
         headers,
+        keepalive: true,
         body: JSON.stringify({
           endpoint: subResult.endpoint,
           subscription: sub?.toJSON?.(),

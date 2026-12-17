@@ -37,13 +37,17 @@ export function initRealLiquidGlassEngine(): () => void {
 
   const ua = navigator.userAgent || "";
   const winAny = window as unknown as { chrome?: unknown };
-  const isChromium =
-    (!!winAny.chrome || /Chrome|Chromium|Edg|OPR|Android.*AppleWebKit/i.test(ua)) &&
-    !/CriOS|FxiOS|Firefox/i.test(ua);
+  const isTouchMobile =
+    window.innerWidth < 768 ||
+    Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  const isChromiumDesktop =
+    !isTouchMobile &&
+    (!!winAny.chrome || /Chrome|Chromium|Edg|OPR/i.test(ua)) &&
+    !/CriOS|FxiOS|Firefox|Android/i.test(ua);
 
-  document.documentElement.classList.toggle("lg-refract", isChromium);
+  document.documentElement.classList.toggle("lg-refract", isChromiumDesktop);
 
-  if (!isChromium) {
+  if (!isChromiumDesktop) {
     return () => {
       engineMountedCount = Math.max(0, engineMountedCount - 1);
     };

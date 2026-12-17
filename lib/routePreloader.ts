@@ -40,44 +40,51 @@ export function preloadRoute(path: string): void {
 let idlePreloadStarted = false;
 
 /**
- * Gently warms core workspace route chunks during browser idle time after initial paint.
+ * Gently warms the top workspace route chunks during true browser idle time after initial paint,
+ * avoiding CPU/bandwidth contention on mobile and respecting Save-Data / slow links.
  */
 export function preloadCoreRoutesIdle(): void {
   if (idlePreloadStarted || typeof window === "undefined") return;
+  // Em modo dev (Vite sem bundle), evita rajada de centenas de requisições de módulos no proxy de preview
+  if (import.meta.env.DEV) return;
   idlePreloadStarted = true;
 
-  const coreRoutes = [
-    "/budgets",
-    "/clients",
-    "/financial",
-    "/configuracoes",
-    "/expenses",
-    "/market",
-    "/notes",
-    "/planos",
-    "/minha-bio",
-    "/admin/usuarios",
-    "/admin/banners",
-  ];
+  const navConn = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  if (navConn?.saveData || navConn?.effectiveType === "2g" || navConn?.effectiveType === "slow-2g") {
+    return;
+  }
+
+  // Prioriza apenas as 4 abas principais em idle; as demais carregam em 0ms no hover/touchStart
+  const coreRoutes = ["/budgets", "/clients", "/financial", "/configuracoes"];
 
   let idx = 0;
   const scheduleNext = () => {
     if (idx >= coreRoutes.length) return;
+    if (document.hidden) {
+      window.setTimeout(scheduleNext, 1200);
+      return;
+    }
     const nextPath = coreRoutes[idx++];
     const run = () => {
       preloadRoute(nextPath);
-      window.setTimeout(scheduleNext, 60);
+      window.setTimeout(scheduleNext, 260);
     };
 
-    const idleCb = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    const idleCb = (
+      window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      }
+    ).requestIdleCallback;
     if (typeof idleCb === "function") {
-      idleCb(run, { timeout: 650 });
+      idleCb(run, { timeout: 1800 });
     } else {
-      globalThis.setTimeout(run, 80);
+      globalThis.setTimeout(run, 220);
     }
   };
 
-  window.setTimeout(scheduleNext, 180);
+  window.setTimeout(scheduleNext, 1600);
 }
 
 export const LazyBudgets = lazy(routeLoaders["/budgets"]);

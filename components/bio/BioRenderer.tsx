@@ -2175,23 +2175,35 @@ export default function BioRenderer({ data, asPreview = false, previewMode }: { 
   const [canScrollDown, setCanScrollDown] = useState(true);
   const [currentActiveSection, setCurrentActiveSection] = useState<DesktopNavKey>("inicio");
 
-  // Lenis Inertial Smooth Scrolling (details.so/vault/page-transition-03)
+  // Lenis Inertial Smooth Scrolling (Desktop wheel only — preserva rolagem nativa 120Hz no iOS/Android touch)
   useEffect(() => {
     const scrollContainer = mainScrollRef.current;
     if (!scrollContainer) return;
+
+    const isTouchDevice =
+      typeof window !== "undefined" &&
+      (window.innerWidth < 768 ||
+        Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches));
+
+    if (isTouchDevice) {
+      const onNativeScroll = () => handleScroll();
+      scrollContainer.addEventListener("scroll", onNativeScroll, { passive: true });
+      return () => {
+        scrollContainer.removeEventListener("scroll", onNativeScroll);
+      };
+    }
 
     let lenis: Lenis | null = null;
     let removeWheel: (() => void) | null = null;
     try {
       lenis = new Lenis({
         wrapper: scrollContainer,
-        lerp: 0.08, // Ultra-suave e inercial exatamente como orleansbrandao.com.br
-        duration: 1.35,
+        lerp: 0.08,
+        duration: 1.25,
         easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         smoothWheel: true,
-        touchMultiplier: 1.6,
         wheelMultiplier: 0.95,
-        syncTouch: true,
+        syncTouch: false,
         infinite: false,
       });
 

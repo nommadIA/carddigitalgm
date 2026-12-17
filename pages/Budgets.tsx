@@ -26,7 +26,7 @@ import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
 import { pushToast } from "../store/toast";
-import { TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
+import { BannerSlotIcon, TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
 import {
   Plus,
   Search,
@@ -1675,8 +1675,13 @@ export default function Budgets() {
         <TopBannerBackground slotId="hero_budgets" />
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-5 w-full">
           <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 min-w-0 pr-7 sm:pr-0">
-            <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-              <FileText size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+            <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0 overflow-hidden">
+              <BannerSlotIcon
+                slotId="hero_budgets"
+                fallback={
+                  <FileText size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+                }
+              />
             </div>
             <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
               <h1 className="truncate max-w-full">

@@ -73,18 +73,31 @@ function isSafeExternalUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (!host || !host.includes(".")) return false;
     if (
       host === "localhost" ||
       host === "0.0.0.0" ||
       host === "::1" ||
+      host === "::" ||
+      host === "metadata.google.internal" ||
+      host === "metadata" ||
       host.endsWith(".local") ||
       host.endsWith(".internal") ||
+      host.endsWith(".localhost") ||
+      /^0\./.test(host) ||
       /^127\./.test(host) ||
       /^10\./.test(host) ||
       /^192\.168\./.test(host) ||
       /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(host) ||
+      /^(fc|fd)[0-9a-f]{2}:/i.test(host) ||
+      /^fe[89ab][0-9a-f]:/i.test(host) ||
+      /^::ffff:/i.test(host) ||
+      /^\d+$/.test(host) ||
+      /^0x[0-9a-f]+$/i.test(host)
     ) {
       return false;
     }
@@ -235,14 +248,51 @@ function buildRefererForUrl(targetUrl: string): string | undefined {
   }
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 9000): Promise<Response> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 9000,
+  maxRedirects = 5
+): Promise<Response> {
+  let currentUrl = url;
+  const wantFollow = init.redirect !== "manual";
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    if (!isSafeExternalUrl(currentUrl)) {
+      throw new Error("Blocked unsafe target URL");
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let res: Response;
+    try {
+      res = await fetch(currentUrl, {
+        ...init,
+        redirect: "manual",
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (wantFollow && res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc) return res;
+      const nextUrl = new URL(loc, currentUrl).toString();
+      if (!isSafeExternalUrl(nextUrl)) {
+        throw new Error("Blocked unsafe redirect target");
+      }
+      currentUrl = nextUrl;
+      if (res.status === 301 || res.status === 302 || res.status === 303) {
+        if (init.method && init.method.toUpperCase() === "POST") {
+          init = { ...init, method: "GET", body: undefined };
+        }
+      }
+      continue;
+    }
+
+    return res;
   }
+  throw new Error("Too many redirects");
 }
 
 /* ==================== EXTRATORES ESPECÍFICOS ==================== */
@@ -288,27 +338,49 @@ async function extractYouTube(cleanUrl: string): Promise<ExtractedResponse | nul
       });
     }
 
-    // Also include highest video-only MP4 if higher than progressive (labeled clearly)
-    if (formats.length === 0) {
-      const anyVideo = allFormats
-        .filter((f) => f?.url && f.hasVideo)
-        .sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0))[0];
-      if (anyVideo) {
-        const h = Number(anyVideo.height) || 720;
-        formats.push({
-          id: `v_${h}`,
-          type: "video",
-          quality: `${h}p`,
-          resolution: `${h}p`,
-          extension: /webm/i.test(String(anyVideo.container || "")) ? "webm" : "mp4",
-          label: `MP4 · ${h}p`,
-          badge: h >= 1080 ? "FULL HD" : "HD",
-          filesizeApprox: formatSizeMb(anyVideo.contentLength),
-          directUrl: anyVideo.url,
-          isPopular: true,
-        });
+    // Also offer standard HD/Full HD muxed choices resolved via cnv.cx/cnvmp3 on download (never video-only silent adaptive streams!)
+    const ensureMuxedVideoOption = (h: number, badge: string) => {
+      if (seenHeights.has(h)) return;
+      seenHeights.add(h);
+      formats.push({
+        id: `v_${h}`,
+        type: "video",
+        quality: `${h}p`,
+        resolution: `${h}p HD`,
+        extension: "mp4",
+        label: `MP4 · ${h}p`,
+        badge,
+        directUrl: watchUrl,
+        isPopular: formats.length === 0,
+      });
+    };
+    ensureMuxedVideoOption(1080, "FULL HD");
+    ensureMuxedVideoOption(720, "HD 720P");
+    ensureMuxedVideoOption(480, "480P");
+
+    // Always include MP3 audio options resolved cleanly via cnv.cx / cnvmp3
+    formats.push(
+      {
+        id: "a_mp3_320",
+        type: "audio",
+        quality: "320k",
+        bitrate: "320 kbps",
+        extension: "mp3",
+        label: "MP3 · 320 kbps",
+        badge: "ÁUDIO HQ",
+        directUrl: watchUrl,
+      },
+      {
+        id: "a_mp3_192",
+        type: "audio",
+        quality: "192k",
+        bitrate: "192 kbps",
+        extension: "mp3",
+        label: "MP3 · 192 kbps",
+        badge: "PADRÃO",
+        directUrl: watchUrl,
       }
-    }
+    );
 
     // 2. Native audio streams (M4A / WebM — instant direct download, no FFmpeg transcoding!)
     const audioStreams = allFormats
@@ -756,6 +828,16 @@ async function extractInstagram(cleanUrl: string): Promise<ExtractedResponse | n
           directUrl: videoUrl,
           isPopular: true,
         });
+        formats.push({
+          id: "a_ig_audio",
+          type: "audio",
+          quality: "192k",
+          bitrate: "Original",
+          extension: "m4a",
+          label: "M4A · Áudio do Reel",
+          badge: "ÁUDIO",
+          directUrl: videoUrl,
+        });
       }
       if (coverImg) {
         formats.push({
@@ -805,6 +887,285 @@ async function extractInstagram(cleanUrl: string): Promise<ExtractedResponse | n
     }
   }
   return await extractViaCliptoServerless(cleanUrl, "instagram", pathKind.startsWith("reel") ? "Instagram Reels" : "Instagram");
+}
+
+async function extractFacebookServerless(cleanUrl: string, platformLabel: string): Promise<ExtractedResponse | null> {
+  const clipto = await extractViaCliptoServerless(cleanUrl, "facebook", platformLabel);
+  if (clipto && clipto.formats.length > 0) return clipto;
+
+  const candidateUrls = [cleanUrl];
+  if (/facebook\.com\/(watch|reel|share|.*\/videos)/i.test(cleanUrl) || /fb\.watch/i.test(cleanUrl)) {
+    candidateUrls.push(`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(cleanUrl)}&show_text=0`);
+  }
+
+  for (const target of candidateUrls) {
+    try {
+      const res = await fetchWithTimeout(
+        target,
+        {
+          headers: {
+            "User-Agent": USER_AGENT,
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+            "Sec-Fetch-Dest": "document",
+            "Sec-Fetch-Mode": "navigate",
+          },
+        },
+        8500
+      );
+      if (!res.ok) continue;
+      const html = await res.text();
+      const formats: ExtractedFormat[] = [];
+      const seen = new Set<string>();
+      const pushVid = (raw: string, quality: string, label: string, badge: string) => {
+        const u = decodeHtmlEntities(raw).replace(/\\u0025/g, "%");
+        if (!u || seen.has(u) || !isSafeExternalUrl(u)) return;
+        seen.add(u);
+        formats.push({
+          id: `v_fb_${formats.length + 1}`,
+          type: "video",
+          quality,
+          resolution: label,
+          extension: "mp4",
+          label: `MP4 · ${label}`,
+          badge,
+          directUrl: u,
+          isPopular: formats.length === 0,
+        });
+      };
+
+      const hdPatterns = [
+        /"browser_native_hd_url"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/gi,
+        /"playable_url_quality_hd"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/gi,
+        /"hd_src(?:_no_ratelimit)?"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/gi,
+      ];
+      for (const rx of hdPatterns) {
+        for (const m of html.matchAll(rx)) {
+          pushVid(m[1], "1080p", "HD Original", "HD ORIGINAL");
+        }
+      }
+
+      const sdPatterns = [
+        /"browser_native_sd_url"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/gi,
+        /"playable_url"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/gi,
+        /"sd_src(?:_no_ratelimit)?"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/gi,
+      ];
+      for (const rx of sdPatterns) {
+        for (const m of html.matchAll(rx)) {
+          pushVid(m[1], "720p", "Padrão", "SD");
+        }
+      }
+
+      const ogImg =
+        html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)?.[1] ||
+        "";
+      const cleanImg = ogImg ? decodeHtmlEntities(ogImg) : "";
+
+      if (formats.length > 0) {
+        formats.push({
+          id: "a_fb_audio",
+          type: "audio",
+          quality: "192k",
+          bitrate: "Original",
+          extension: "m4a",
+          label: "M4A · Áudio Original",
+          badge: "ÁUDIO",
+          directUrl: formats[0].directUrl,
+        });
+      }
+      if (cleanImg && isSafeExternalUrl(cleanImg)) {
+        formats.push({
+          id: "i_fb_orig",
+          type: "image",
+          quality: "original",
+          resolution: "Original HD",
+          extension: "jpg",
+          label: "JPG · Imagem Original",
+          badge: "IMAGEM HD",
+          directUrl: cleanImg,
+          isPopular: formats.length === 0,
+        });
+      }
+
+      if (formats.length > 0) {
+        const ogTitle =
+          html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+          html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] ||
+          "Vídeo do Facebook";
+        const hasVideo = formats.some((f) => f.type === "video");
+        return {
+          success: true,
+          url: cleanUrl,
+          title: decodeHtmlEntities(ogTitle).slice(0, 120),
+          author: "Facebook",
+          thumbnail: cleanImg,
+          platform: "facebook",
+          platformLabel: hasVideo ? platformLabel : "Facebook · Foto",
+          detectedMediaKind: hasVideo ? "video" : "image",
+          formats,
+        };
+      }
+    } catch {}
+  }
+  return null;
+}
+
+async function extractAdultSiteServerless(cleanUrl: string, platformLabel: string): Promise<ExtractedResponse | null> {
+  const lower = cleanUrl.toLowerCase();
+  const formats: ExtractedFormat[] = [];
+  const seen = new Set<string>();
+  const addMp4 = (rawUrl: string, qualityLabel: string, badge: string) => {
+    const u = decodeHtmlEntities(rawUrl).trim();
+    if (!u || seen.has(u) || !isSafeExternalUrl(u) || /\.m3u8(\?|$)/i.test(u)) return;
+    seen.add(u);
+    formats.push({
+      id: `v_ad_${formats.length + 1}`,
+      type: "video",
+      quality: qualityLabel.toLowerCase(),
+      resolution: qualityLabel,
+      extension: "mp4",
+      label: `MP4 · ${qualityLabel}`,
+      badge,
+      directUrl: u,
+      isPopular: formats.length === 0,
+    });
+  };
+
+  try {
+    const res = await fetchWithTimeout(
+      cleanUrl,
+      {
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9,pt-BR;q=0.8",
+          Cookie: "age_verified=1; accessAgeDisclaimerPH=1; platform=pc",
+        },
+      },
+      9000
+    );
+    if (res.ok) {
+      const html = await res.text();
+      const titleTag =
+        html.match(/html5player\.setVideoTitle\(['"]([^'"]+)['"]\)/i)?.[1] ||
+        html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+        html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] ||
+        platformLabel;
+      const thumb =
+        html.match(/html5player\.setThumbUrl169\(['"]([^'"]+)['"]\)/i)?.[1] ||
+        html.match(/html5player\.setThumbUrl\(['"]([^'"]+)['"]\)/i)?.[1] ||
+        html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+        "";
+
+      // 1. XVideos / XNXX direct MP4 extractor
+      if (lower.includes("xvideos") || lower.includes("xnxx")) {
+        const hi = html.match(/html5player\.setVideoUrlHigh\(['"](https?:[^'"]+)['"]\)/i)?.[1];
+        const lo = html.match(/html5player\.setVideoUrlLow\(['"](https?:[^'"]+)['"]\)/i)?.[1];
+        if (hi) addMp4(hi, "HD Original", "HD");
+        if (lo) addMp4(lo, "SD Padrão", "SD");
+      }
+
+      // 2. Pornhub / RedTube / YouPorn mediaDefinitions extractor
+      if (lower.includes("pornhub") || lower.includes("redtube") || lower.includes("youporn")) {
+        const medMatch = html.match(/"mediaDefinitions"\s*:\s*(\[[\s\S]*?\])\s*,\s*"/);
+        if (medMatch?.[1]) {
+          try {
+            const defs: any[] = JSON.parse(medMatch[1]);
+            for (const def of defs) {
+              const vUrl = typeof def?.videoUrl === "string" ? decodeHtmlEntities(def.videoUrl) : "";
+              if (!vUrl || !isSafeExternalUrl(vUrl)) continue;
+              if (String(def?.format || "").toLowerCase() === "mp4") {
+                if (/\.mp4(\?|$)/i.test(vUrl)) {
+                  const q = Array.isArray(def.quality) ? String(def.quality[0] || "720") : String(def.quality || "720");
+                  addMp4(vUrl, `${q}p`, Number(q) >= 1080 ? "FULL HD" : "HD");
+                } else {
+                  // Pornhub returns a JSON endpoint listing MP4 resolutions
+                  try {
+                    const mRes = await fetchWithTimeout(
+                      vUrl,
+                      { headers: { "User-Agent": USER_AGENT, Referer: cleanUrl, Accept: "application/json" } },
+                      6000
+                    );
+                    if (mRes.ok) {
+                      const list: any = await mRes.json().catch(() => null);
+                      if (Array.isArray(list)) {
+                        list
+                          .filter((x) => typeof x?.videoUrl === "string" && isSafeExternalUrl(x.videoUrl))
+                          .sort((a, b) => (Number(b.quality) || 0) - (Number(a.quality) || 0))
+                          .forEach((x) => {
+                            const q = String(x.quality || "720");
+                            addMp4(x.videoUrl, `${q}p`, Number(q) >= 1080 ? "FULL HD" : "HD");
+                          });
+                      }
+                    }
+                  } catch {}
+                }
+              }
+            }
+          } catch {}
+        }
+      }
+
+      // 3. xHamster MP4 sources extractor
+      if (lower.includes("xhamster")) {
+        const mp4Block = html.match(/"mp4"\s*:\s*(\{[^}]+\})/i)?.[1];
+        if (mp4Block) {
+          for (const m of mp4Block.matchAll(/"(\d+p|max)"\s*:\s*"(https?:[^"]+)"/gi)) {
+            addMp4(m[2], m[1].toUpperCase(), m[1].includes("1080") ? "FULL HD" : "HD");
+          }
+        }
+      }
+
+      // 4. SpankBang stream_data extractor
+      if (lower.includes("spankbang")) {
+        const sdMatch = html.match(/var\s+stream_data\s*=\s*(\{[\s\S]*?\});/i)?.[1];
+        if (sdMatch) {
+          for (const qKey of ["4k", "1080p", "720p", "480p", "320p"]) {
+            const qm = sdMatch.match(new RegExp(`['"]${qKey}['"]\\s*:\\s*\\[\\s*['"](https?:[^'"]+)['"]`, "i"));
+            if (qm?.[1]) addMp4(qm[1], qKey.toUpperCase(), qKey === "4k" ? "4K" : qKey === "1080p" ? "FULL HD" : "HD");
+          }
+        }
+      }
+
+      // 5. Generic direct MP4 regex fallback inside adult page HTML
+      if (formats.length === 0) {
+        for (const m of html.matchAll(/(https?:\\?\/\\?\/[^"'\s<>]+\.mp4(?:\?[^"'\s<>]*)?)/gi)) {
+          if (formats.length >= 4) break;
+          addMp4(m[1], formats.length === 0 ? "HD Original" : "Padrão", formats.length === 0 ? "HD" : "MP4");
+        }
+      }
+
+      if (formats.length > 0) {
+        const cleanThumb = thumb ? decodeHtmlEntities(thumb) : "";
+        if (cleanThumb && isSafeExternalUrl(cleanThumb)) {
+          formats.push({
+            id: "i_ad_thumb",
+            type: "image",
+            quality: "original",
+            resolution: "Capa HD",
+            extension: "jpg",
+            label: "JPG · Capa Original",
+            badge: "IMAGEM",
+            directUrl: cleanThumb,
+          });
+        }
+        return {
+          success: true,
+          url: cleanUrl,
+          title: decodeHtmlEntities(titleTag).trim().slice(0, 120),
+          author: platformLabel,
+          thumbnail: cleanThumb,
+          platform: "adult",
+          platformLabel,
+          detectedMediaKind: "video",
+          formats,
+        };
+      }
+    }
+  } catch {}
+
+  return await extractViaCliptoServerless(cleanUrl, "adult", platformLabel);
 }
 
 async function extractVimeo(cleanUrl: string): Promise<ExtractedResponse | null> {
@@ -1362,8 +1723,10 @@ async function runExtract(rawUrl: string): Promise<ExtractedResponse> {
     result = await extractTwitter(cleanUrl);
   } else if (platform === "instagram") {
     result = await extractInstagram(cleanUrl);
-  } else if (platform === "facebook" || platform === "adult") {
-    result = await extractViaCliptoServerless(cleanUrl, platform, platformLabel);
+  } else if (platform === "facebook") {
+    result = await extractFacebookServerless(cleanUrl, platformLabel);
+  } else if (platform === "adult") {
+    result = await extractAdultSiteServerless(cleanUrl, platformLabel);
   } else if (platform === "vimeo") {
     result = await extractVimeo(cleanUrl);
   }
@@ -1720,7 +2083,17 @@ export default async function handler(req: Request): Promise<Response> {
       if (req.method !== "POST") {
         return jsonResponse({ success: false, error: "Method Not Allowed" }, 405);
       }
-      const body: any = await req.json().catch(() => ({}));
+      const rawBody = await req.text().catch(() => "");
+      if (rawBody.length > 65536) {
+        return jsonResponse({ success: false, error: "Payload muito grande." }, 413);
+      }
+      const body: any = (() => {
+        try {
+          return JSON.parse(rawBody || "{}");
+        } catch {
+          return {};
+        }
+      })();
       const result = await runExtract(body?.url || "");
       return jsonResponse(result, result.success ? 200 : 422);
     }
@@ -1764,7 +2137,17 @@ export default async function handler(req: Request): Promise<Response> {
       if (req.method !== "POST") {
         return jsonResponse({ success: false, error: "Method Not Allowed" }, 405);
       }
-      const body: any = await req.json().catch(() => ({}));
+      const rawBody = await req.text().catch(() => "");
+      if (rawBody.length > 65536) {
+        return jsonResponse({ success: false, error: "Payload muito grande." }, 413);
+      }
+      const body: any = (() => {
+        try {
+          return JSON.parse(rawBody || "{}");
+        } catch {
+          return {};
+        }
+      })();
       const targetUrl = String(body?.url || body?.pageUrl || "").trim();
       const pageUrl = String(body?.pageUrl || targetUrl).trim();
       const type = String(body?.type || "video");
@@ -1821,20 +2204,28 @@ export default async function handler(req: Request): Promise<Response> {
       const rangeHeader = req.headers.get("range");
       if (rangeHeader) headers.Range = rangeHeader;
 
-      let upstream = await fetch(streamUrl, {
-        method: req.method === "HEAD" ? "HEAD" : "GET",
-        headers,
-        redirect: "follow",
-      });
+      let upstream = await fetchWithTimeout(
+        streamUrl,
+        {
+          method: req.method === "HEAD" ? "HEAD" : "GET",
+          headers,
+          redirect: "follow",
+        },
+        24000
+      );
 
       if ((upstream.status === 403 || upstream.status === 401) && headers.Referer) {
         const noRef = { ...headers };
         delete noRef.Referer;
-        upstream = await fetch(streamUrl, {
-          method: req.method === "HEAD" ? "HEAD" : "GET",
-          headers: noRef,
-          redirect: "follow",
-        });
+        upstream = await fetchWithTimeout(
+          streamUrl,
+          {
+            method: req.method === "HEAD" ? "HEAD" : "GET",
+            headers: noRef,
+            redirect: "follow",
+          },
+          24000
+        );
       }
 
       if (!upstream.ok && upstream.status !== 206) {

@@ -80,10 +80,25 @@ export default function ThemeSync({ prefs }: { prefs?: ThemePrefs }) {
       }
     }
     if (background) {
-      targets.forEach((target) => {
-        target.style.setProperty("--gm-bg", background);
-        target.style.setProperty("--brand-bg", background);
-      });
+      const rootEl = document.documentElement;
+      const isLightMode =
+        rootEl.classList.contains("light") ||
+        rootEl.classList.contains("gm-light") ||
+        rootEl.getAttribute("data-theme") === "light";
+
+      const br = parseInt(background.slice(1, 3), 16);
+      const bgVal = parseInt(background.slice(3, 5), 16);
+      const bb = parseInt(background.slice(5, 7), 16);
+      const bgLum = (br * 299 + bgVal * 587 + bb * 114) / 1000;
+
+      if (!isLightMode) {
+        const safeDarkBg = !isNaN(bgLum) && bgLum < 70 ? background : "#09090B";
+        targets.forEach((target) => {
+          target.style.setProperty("--gm-bg", safeDarkBg);
+          target.style.setProperty("--brand-bg", safeDarkBg);
+          target.style.backgroundColor = safeDarkBg;
+        });
+      }
     }
 
   }, [prefs?.brand_primary, prefs?.brand_accent, prefs?.brand_bg]);

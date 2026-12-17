@@ -18,7 +18,7 @@ import { openWhatsapp } from "../services/whatsApp";
 import { isUserAdminEmail } from "../constants";
 import { sendRemoteUserNotification } from "../lib/syncHub";
 import { WhatsAppIcon } from "../components/ui/WhatsAppIcon";
-import { TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
+import { BannerSlotIcon, TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
 
 function formatPhoneBR(value: string) {
   const digits = (value || "").replace(/\D/g, "").slice(0, 11);
@@ -66,6 +66,7 @@ export default function AdminUsersManager() {
   const [notifyMessage, setNotifyMessage] = useState<string>("");
   const [notifyUrl, setNotifyUrl] = useState<string>("/planos");
   const [notifyType, setNotifyType] = useState<"system" | "direct" | "update">("direct");
+  const [activeNotifyPreset, setActiveNotifyPreset] = useState<"vencimento" | "pagamento" | "mudanca_plano" | "aviso_geral" | null>(null);
   const [isSendingNotify, setIsSendingNotify] = useState<boolean>(false);
 
   const loadUsers = async () => {
@@ -350,6 +351,7 @@ export default function AdminUsersManager() {
     preset: "vencimento" | "pagamento" | "mudanca_plano" | "aviso_geral",
     target: RegisteredUserRecord
   ) => {
+    setActiveNotifyPreset(preset);
     if (preset === "vencimento") {
       setNotifyTitle("Aviso de Vencimento de Plano ⏳");
       setNotifyMessage(
@@ -455,8 +457,10 @@ export default function AdminUsersManager() {
     openWhatsapp(userRecord.phone || "5598984242784", text);
   };
 
+  const hasActiveFilter = selectedFilter !== "todos" || searchQuery.trim().length > 0;
+
   return (
-    <div className="gm-adm-page w-full min-h-screen pb-8 text-[#F4F7FA] select-none space-y-5 sm:space-y-6">
+    <div className="gm-adm-page w-full min-h-screen pb-8 text-[#F4F7FA] select-none space-y-4 sm:space-y-5">
       {/* 1. TOP HERO HEADER */}
       <section
         aria-label="Cabeçalho Administrativo"
@@ -467,10 +471,13 @@ export default function AdminUsersManager() {
           <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 w-full lg:w-auto min-w-0 pr-7 sm:pr-0">
             <Link
               to="/"
-              className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0"
+              className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0 overflow-hidden"
               title="Voltar ao Dashboard"
             >
-              <ArrowLeft size={20} strokeWidth={2.3} />
+              <BannerSlotIcon
+                slotId="hero_admin"
+                fallback={<ArrowLeft size={20} strokeWidth={2.3} />}
+              />
             </Link>
             <div className="flex flex-col items-start justify-center min-w-0 flex-1 text-left">
               <h1 className="flex items-center gap-2 truncate max-w-full md:whitespace-normal [text-wrap:balance]">
@@ -498,7 +505,7 @@ export default function AdminUsersManager() {
               type="button"
               onClick={loadUsers}
               disabled={loading}
-              className="forge-btn forge-btn--secondary !h-11 !px-4 !rounded-[14px] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="forge-btn forge-btn--secondary !h-11 !px-4 !rounded-[14px] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               title="Atualizar lista de usuários"
             >
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
@@ -507,7 +514,7 @@ export default function AdminUsersManager() {
 
             <Link
               to="/planos"
-              className="forge-btn forge-btn--primary !h-11 !px-4 !rounded-[14px] text-[13px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="forge-btn forge-btn--primary !h-11 !px-4 !rounded-[14px] text-[13px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               title="Gerenciar valores e chaves Pix"
             >
               <Crown size={15} className="stroke-[2.2]" />
@@ -526,7 +533,7 @@ export default function AdminUsersManager() {
           className="gm-adm-mobile-top-btn gm-adm-surface"
           title="Atualizar lista de usuários"
         >
-          <RefreshCw size={14} className={`text-[var(--gm-primary,#FE540B)] shrink-0 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw size={15} className={`gm-adm-refresh-ico shrink-0 ${loading ? "animate-spin" : ""}`} />
           <span className="gm-adm-title truncate">Atualizar</span>
         </button>
 
@@ -535,13 +542,13 @@ export default function AdminUsersManager() {
           className="gm-adm-mobile-top-btn gm-adm-mobile-top-btn--primary"
           title="Gerenciar valores e chaves Pix"
         >
-          <Crown size={14} className="stroke-[2.2] shrink-0" />
+          <Crown size={15} className="stroke-[2.2] shrink-0" />
           <span className="truncate">Preços & Pix</span>
         </Link>
       </div>
 
-      {/* 2. RESUMO EXECUTIVO (KPIs INTERATIVOS — DESKTOP 5 COLUNAS / MOBILE 2 COLUNAS) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5">
+      {/* 2. RESUMO EXECUTIVO (KPIs INTERATIVOS — MOBILE COMPACTO SEM TRUNCAMENTO / DESKTOP 5 COLUNAS) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
         {[
           {
             id: "todos" as const,
@@ -551,47 +558,47 @@ export default function AdminUsersManager() {
             icon: Users,
             tone: "primary" as const,
             urgent: false,
-            spanFullMobile: true,
+            heroMobile: true,
           },
           {
             id: "solicitou_liberacao" as const,
             label: "Solicitações",
             value: stats.pendingApproval,
-            sub: stats.pendingApproval > 0 ? "Aguardando liberação" : "Sem pendências",
-            icon: AlertCircle,
+            sub: stats.pendingApproval > 0 ? "Aguardando aval" : "Sem pendências",
+            icon: Bell,
             tone: stats.pendingApproval > 0 ? ("amber" as const) : ("neutral" as const),
             urgent: stats.pendingApproval > 0,
-            spanFullMobile: false,
+            heroMobile: false,
           },
           {
             id: "teste" as const,
-            label: "Em teste (7d)",
+            label: "Em teste",
             value: stats.inTrial,
-            sub: "Degustação ativa",
+            sub: "Degustação 7d",
             icon: Clock,
             tone: "sky" as const,
             urgent: false,
-            spanFullMobile: false,
+            heroMobile: false,
           },
           {
             id: "ativo" as const,
-            label: "Ativos / Pagos",
+            label: "Ativos",
             value: stats.active,
-            sub: "Assinaturas vigentes",
+            sub: "Planos vigentes",
             icon: CheckCircle2,
             tone: "emerald" as const,
             urgent: false,
-            spanFullMobile: false,
+            heroMobile: false,
           },
           {
             id: "expirado" as const,
             label: "Expirados",
             value: stats.expired,
-            sub: "Planos finalizados",
+            sub: "Planos vencidos",
             icon: AlertTriangle,
             tone: "rose" as const,
             urgent: false,
-            spanFullMobile: false,
+            heroMobile: false,
           },
         ].map((kpi) => {
           const Icon = kpi.icon;
@@ -601,28 +608,60 @@ export default function AdminUsersManager() {
               key={kpi.id}
               type="button"
               onClick={() => setSelectedFilter(kpi.id)}
-              className={`gm-adm-kpi ${kpi.spanFullMobile ? "col-span-2 sm:col-span-1" : ""} ${
-                isSelected ? "is-selected" : kpi.urgent ? "is-urgent" : ""
-              }`}
+              className={`gm-adm-kpi ${
+                kpi.heroMobile ? "col-span-2 sm:col-span-1 gm-adm-kpi--hero-mobile" : ""
+              } ${isSelected ? "is-selected" : kpi.urgent ? "is-urgent" : ""}`}
             >
-              <div className="gm-adm-kpi-top">
-                <span className="gm-adm-kpi-label">{kpi.label}</span>
-                <span className={`gm-adm-kpi-icon gm-adm-tone--${kpi.tone}`}>
-                  <Icon size={16} strokeWidth={2.2} />
-                </span>
-              </div>
+              {kpi.heroMobile ? (
+                <>
+                  {/* Versão mobile horizontal enxuta (< sm) */}
+                  <div className="flex sm:hidden items-center justify-between gap-3 w-full">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className={`gm-adm-kpi-icon gm-adm-tone--${kpi.tone}`}>
+                        <Icon size={17} strokeWidth={2.2} />
+                      </span>
+                      <div className="flex flex-col items-start min-w-0">
+                        <span className="gm-adm-kpi-label">{kpi.label}</span>
+                        <span className="gm-adm-kpi-sub">{kpi.sub}</span>
+                      </div>
+                    </div>
+                    <span className="gm-adm-kpi-value gm-adm-kpi-value--hero shrink-0">{kpi.value}</span>
+                  </div>
 
-              <div className="gm-adm-kpi-mid">
-                <span className="gm-adm-kpi-value">{kpi.value}</span>
-                {kpi.urgent && (
-                  <span className="gm-adm-urgent-pill">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                    <span>Atenção</span>
+                  {/* Versão tablet/desktop padrão (sm+) */}
+                  <div className="hidden sm:flex flex-col justify-between gap-3 w-full h-full">
+                    <div className="gm-adm-kpi-top">
+                      <span className="gm-adm-kpi-label">{kpi.label}</span>
+                      <span className={`gm-adm-kpi-icon gm-adm-tone--${kpi.tone}`}>
+                        <Icon size={16} strokeWidth={2.2} />
+                      </span>
+                    </div>
+                    <div className="gm-adm-kpi-mid">
+                      <span className="gm-adm-kpi-value">{kpi.value}</span>
+                    </div>
+                    <span className="gm-adm-kpi-sub">{kpi.sub}</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="gm-adm-kpi-top">
+                    <span className="gm-adm-kpi-label">{kpi.label}</span>
+                    <span className={`gm-adm-kpi-icon gm-adm-tone--${kpi.tone}`}>
+                      <Icon size={16} strokeWidth={2.2} />
+                    </span>
+                  </div>
+
+                  <div className="gm-adm-kpi-mid">
+                    <span className={`gm-adm-kpi-value ${kpi.urgent ? "is-urgent-val" : ""}`}>
+                      {kpi.value}
+                    </span>
+                  </div>
+
+                  <span className={`gm-adm-kpi-sub ${kpi.urgent ? "is-urgent-sub" : ""}`}>
+                    {kpi.sub}
                   </span>
-                )}
-              </div>
-
-              <span className="gm-adm-kpi-sub">{kpi.sub}</span>
+                </>
+              )}
             </button>
           );
         })}
@@ -668,7 +707,7 @@ export default function AdminUsersManager() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar por nome ou e-mail..."
+            placeholder="Buscar por nome, e-mail ou plano..."
             className="gm-adm-input"
           />
           {searchQuery && (
@@ -684,7 +723,7 @@ export default function AdminUsersManager() {
         </div>
       </div>
 
-      {/* 4. DIRETÓRIO DE USUÁRIOS — DESKTOP ALINHADO POR COLUNA FIXA + MOBILE CARDS PREMIUM */}
+      {/* 4. DIRETÓRIO DE USUÁRIOS — DESKTOP ALINHADO POR COLUNA FIXA + MOBILE CASCATA PREMIUM */}
       <div className="gm-adm-surface gm-adm-directory">
         {/* Cabeçalho limpo da lista */}
         <div className="gm-adm-dir-header">
@@ -694,20 +733,46 @@ export default function AdminUsersManager() {
               Usuários & Assinaturas
             </h2>
           </div>
-          <span className="gm-adm-count-chip">
-            {filteredUsers.length} {filteredUsers.length === 1 ? "conta" : "contas"}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedFilter("todos");
+                  setSearchQuery("");
+                }}
+                className="gm-adm-reset-btn"
+              >
+                Limpar
+              </button>
+            )}
+            <span className="gm-adm-count-chip">
+              {filteredUsers.length} {filteredUsers.length === 1 ? "conta" : "contas"}
+            </span>
+          </div>
         </div>
 
         {filteredUsers.length === 0 ? (
-          <div className="py-16 px-6 text-center space-y-2.5">
+          <div className="py-14 px-6 text-center space-y-2.5">
             <div className="gm-adm-empty-icon">
               <Users size={22} />
             </div>
             <p className="gm-adm-title text-[14.5px] font-bold">Nenhum usuário encontrado</p>
-            <p className="gm-adm-muted text-[12.5px]">
-              Ajuste o filtro ou a busca para visualizar outras contas.
+            <p className="gm-adm-muted text-[12.5px] max-w-xs mx-auto">
+              Ajuste o filtro ou limpe a busca para visualizar todas as contas cadastradas.
             </p>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedFilter("todos");
+                  setSearchQuery("");
+                }}
+                className="gm-adm-btn gm-adm-btn--soft mx-auto mt-2"
+              >
+                Mostrar todos os usuários
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -793,14 +858,14 @@ export default function AdminUsersManager() {
                               ? "Aguardando aval"
                               : isTrial
                               ? "Teste 7 dias"
-                              : "Mensal"}
+                              : "Assinatura mensal"}
                           </span>
                           <span aria-hidden="true" className="opacity-45">·</span>
                           <span>{formattedDate}</span>
                         </div>
                       </div>
 
-                      {/* Col 3: Status Moderno (Dot Indicator) */}
+                      {/* Col 3: Status Moderno (Sem dot pulsante) */}
                       <div className="min-w-0 flex items-center">
                         {isMaster && (
                           <span className="gm-adm-status gm-adm-status--master">
@@ -812,11 +877,11 @@ export default function AdminUsersManager() {
                         {isPending && (
                           <div className="inline-flex flex-col items-start gap-1">
                             <span className="gm-adm-status gm-adm-status--pending">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
                               <span>Solicitou liberação</span>
                             </span>
                             {u.requestedAt && (
-                              <span className="text-[11px] font-semibold text-amber-400/90 pl-2 leading-none">
+                              <span className="gm-adm-pix-note pl-2 leading-none">
                                 Pix anexado
                               </span>
                             )}
@@ -845,7 +910,7 @@ export default function AdminUsersManager() {
                         )}
                       </div>
 
-                      {/* Col 4: Ações Compactas & 100% Alinhadas (Largura fixa 296px) */}
+                      {/* Col 4: Ações Compactas & 100% Alinhadas */}
                       <div className="flex items-center justify-end gap-1.5">
                         {!isMaster ? (
                           <>
@@ -867,7 +932,7 @@ export default function AdminUsersManager() {
                               className="gm-adm-btn gm-adm-btn--soft group"
                               title="Estender período de teste"
                             >
-                              <Plus size={13} className="text-[var(--gm-primary,#FE540B)] group-hover:rotate-90 transition-transform duration-200 shrink-0" />
+                              <Plus size={13} className="gm-adm-plus-ico group-hover:rotate-90 transition-transform duration-200 shrink-0" />
                               <span>Teste</span>
                             </button>
 
@@ -915,7 +980,7 @@ export default function AdminUsersManager() {
                           </>
                         ) : (
                           <span className="gm-adm-protected-tag">
-                            <ShieldCheck size={13} className="opacity-75 shrink-0" />
+                            <ShieldCheck size={13} className="shrink-0" />
                             <span>Conta protegida</span>
                           </span>
                         )}
@@ -926,8 +991,8 @@ export default function AdminUsersManager() {
               </div>
             </div>
 
-            {/* MOBILE VIEW (< lg): Cards Nativos Touch-Friendly & Organizados */}
-            <div className="lg:hidden p-3 sm:p-4 space-y-3">
+            {/* MOBILE VIEW (< lg): Cards em Cascata Touch-Friendly com Distribuição Premium */}
+            <div className="lg:hidden gm-adm-mobile-cascade">
               {filteredUsers.map((u, idx) => {
                 const isMaster = u.status === "adm" || isUserAdminEmail(u.email);
                 const isPending = u.status === "solicitou_liberacao";
@@ -947,9 +1012,17 @@ export default function AdminUsersManager() {
                   }
                 } catch {}
 
+                const stackOffset = Math.min(idx, 5) * 12;
+
                 return (
-                  <div
+                  <article
                     key={`m-${u.id || "usr"}-${(u.email || "").toLowerCase()}-${idx}`}
+                    style={
+                      {
+                        "--adm-stack-top": `calc(68px + env(safe-area-inset-top, 0px) + ${stackOffset}px)`,
+                        "--adm-stack-z": `${10 + idx}`,
+                      } as React.CSSProperties
+                    }
                     className={`gm-adm-mobile-card ${isPending ? "is-pending" : ""}`}
                   >
                     {/* Topo do Card: Avatar + Nome/Email + Status */}
@@ -963,10 +1036,10 @@ export default function AdminUsersManager() {
                           {u.name ? u.name.slice(0, 2).toUpperCase() : u.email.slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="gm-adm-title text-[14px] font-bold truncate leading-tight">
+                          <div className="gm-adm-title text-[14.5px] font-bold truncate leading-tight">
                             {u.name}
                           </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                          <div className="flex items-center gap-1 mt-0.5 min-w-0">
                             <span className="gm-adm-muted text-[11.5px] truncate">{u.email}</span>
                             <button
                               type="button"
@@ -980,7 +1053,7 @@ export default function AdminUsersManager() {
                         </div>
                       </div>
 
-                      <div className="shrink-0">
+                      <div className="shrink-0 pt-0.5">
                         {isMaster && (
                           <span className="gm-adm-status gm-adm-status--master gm-adm-status--sm">
                             <ShieldCheck size={11.5} />
@@ -989,7 +1062,7 @@ export default function AdminUsersManager() {
                         )}
                         {isPending && (
                           <span className="gm-adm-status gm-adm-status--pending gm-adm-status--sm">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                             <span>Pendente</span>
                           </span>
                         )}
@@ -1014,25 +1087,34 @@ export default function AdminUsersManager() {
                       </div>
                     </div>
 
-                    {/* Metadados Plano + Data */}
-                    <div className="gm-adm-meta-strip">
-                      <div className="min-w-0 truncate">
-                        <span className="gm-adm-title text-[12.5px] font-semibold">
-                          {isPending && u.requestedPlanId
-                            ? `Solicitou: ${PLANS_DATA[u.requestedPlanId]?.name || "Criador"}`
-                            : u.planName}
+                    {/* Metadados estruturados em 2 colunas: Plano vs Cadastro */}
+                    <div className="gm-adm-mobile-info-grid">
+                      <div className="min-w-0">
+                        <span className="gm-adm-meta-kicker">
+                          {isPending ? "Solicitação" : "Plano"}
                         </span>
-                        {isPending && u.requestedAt && (
-                          <span className="text-amber-400 text-[11px] font-semibold ml-1.5">· Pix anexado</span>
-                        )}
+                        <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
+                          <span className="gm-adm-title text-[12.5px] font-semibold truncate">
+                            {isPending && u.requestedPlanId
+                              ? PLANS_DATA[u.requestedPlanId]?.name || "Criador"
+                              : u.planName}
+                          </span>
+                          {isPending && u.requestedAt && (
+                            <span className="gm-adm-pix-pill shrink-0">Pix</span>
+                          )}
+                        </div>
                       </div>
-                      <span className="gm-adm-muted text-[11.5px] flex items-center gap-1 shrink-0 tabular-nums">
-                        <Calendar size={11.5} className="opacity-70" />
-                        <span>{formattedDate}</span>
-                      </span>
+
+                      <div className="min-w-0 text-right">
+                        <span className="gm-adm-meta-kicker">Cadastro</span>
+                        <div className="gm-adm-muted text-[12px] font-medium flex items-center justify-end gap-1 mt-0.5 tabular-nums">
+                          <Calendar size={11} className="gm-adm-cal-ico shrink-0" />
+                          <span>{formattedDate}</span>
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Ações Touch-Friendly */}
+                    {/* Ações Touch-Friendly com Hierarquia Clara */}
                     {!isMaster ? (
                       <div className="space-y-2 pt-0.5">
                         <div className="grid grid-cols-2 gap-2">
@@ -1052,12 +1134,12 @@ export default function AdminUsersManager() {
                             onClick={() => handleOpenExtendModal(u)}
                             className="gm-adm-mobile-btn gm-adm-btn--soft"
                           >
-                            <Plus size={14} className="text-[var(--gm-primary,#FE540B)]" />
-                            <span>+ Teste</span>
+                            <Plus size={14} className="gm-adm-plus-ico" />
+                            <span>Estender teste</span>
                           </button>
                         </div>
 
-                        <div className={`grid gap-2 ${isActive ? "grid-cols-4" : "grid-cols-3"}`}>
+                        <div className={`gm-adm-mobile-utils grid gap-1.5 ${isActive ? "grid-cols-4" : "grid-cols-3"}`}>
                           <button
                             type="button"
                             onClick={() => handleContactWhatsApp(u)}
@@ -1065,7 +1147,7 @@ export default function AdminUsersManager() {
                             title="WhatsApp"
                           >
                             <WhatsAppIcon size={14} className="text-[#25D366] shrink-0" />
-                            {!isActive && <span>WhatsApp</span>}
+                            <span className={isActive ? "text-[10.5px]" : ""}>WhatsApp</span>
                           </button>
 
                           <button
@@ -1074,8 +1156,8 @@ export default function AdminUsersManager() {
                             className="gm-adm-mobile-sub-btn gm-adm-icon-btn--notify"
                             title="Notificar"
                           >
-                            <Bell size={14} className="shrink-0" />
-                            {!isActive && <span>Notificar</span>}
+                            <Bell size={13.5} className="shrink-0" />
+                            <span className={isActive ? "text-[10.5px]" : ""}>Notificar</span>
                           </button>
 
                           {isActive && (
@@ -1085,7 +1167,8 @@ export default function AdminUsersManager() {
                               className="gm-adm-mobile-sub-btn gm-adm-icon-btn--pause"
                               title="Pausar / Expirar"
                             >
-                              <AlertTriangle size={14} className="shrink-0" />
+                              <AlertTriangle size={13.5} className="shrink-0" />
+                              <span className="text-[10.5px]">Pausar</span>
                             </button>
                           )}
 
@@ -1095,18 +1178,18 @@ export default function AdminUsersManager() {
                             className="gm-adm-mobile-sub-btn gm-adm-icon-btn--delete"
                             title="Excluir"
                           >
-                            <Trash2 size={14} className="shrink-0" />
-                            {!isActive && <span>Excluir</span>}
+                            <Trash2 size={13.5} className="shrink-0" />
+                            <span className={isActive ? "text-[10.5px]" : ""}>Excluir</span>
                           </button>
                         </div>
                       </div>
                     ) : (
                       <div className="gm-adm-protected-mobile">
-                        <ShieldCheck size={13.5} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                        <ShieldCheck size={14} className="shrink-0" />
                         <span>Conta administrativa protegida</span>
                       </div>
                     )}
-                  </div>
+                  </article>
                 );
               })}
             </div>
@@ -1115,13 +1198,13 @@ export default function AdminUsersManager() {
       </div>
 
       {/* =========================================================================
-          MODAIS ADMINISTRATIVOS (FORGE SPEC SYSTEM)
+          MODAIS ADMINISTRATIVOS (DARK + LIGHT MODE PARITY & FIELD DISTRIBUTION)
          ========================================================================= */}
 
       {/* MODAL 1: LIBERAR ACESSO / APROVAR PLANO */}
       {approvalModalUser && (
         <div
-          className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 z-[100000] flex items-center justify-center p-3.5 sm:p-4 bg-black/72 backdrop-blur-md animate-fade-in"
           onClick={() => setApprovalModalUser(null)}
         >
           <motion.div
@@ -1131,51 +1214,47 @@ export default function AdminUsersManager() {
             role="dialog"
             aria-modal="true"
             style={{ maxWidth: "560px", width: "100%" }}
-            className="bg-[#12141A] border border-white/10 rounded-[22px] shadow-[0_28px_70px_rgba(0,0,0,0.75)] overflow-hidden text-[#F2F2F3]"
+            className="gm-adm-modal overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-white/[0.02] border-b border-white/[0.08] px-5 py-4 flex items-center justify-between gap-3">
+            <div className="gm-adm-modal-header">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                <div className="gm-adm-modal-icon gm-adm-modal-icon--emerald">
                   <ShieldCheck size={18} />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#F2F2F3] tracking-tight truncate">
-                    Liberar Acesso
-                  </h3>
-                  <p className="text-[12px] text-[#8B8B92] truncate">
-                    Defina o plano e a validade da assinatura
+                  <h3 className="gm-adm-modal-title">Liberar Acesso</h3>
+                  <p className="gm-adm-modal-subtitle">
+                    Escolha o plano e a validade da assinatura
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setApprovalModalUser(null)}
-                className="w-9 h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-[#9CA3AF] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="gm-adm-modal-close"
                 aria-label="Fechar"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[82dvh] overflow-y-auto">
               {/* Resumo do Usuário */}
-              <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--gm-primary,#FE540B)] text-[var(--gm-primary-foreground,#0b0b0c)] font-bold text-sm flex items-center justify-center shrink-0">
+              <div className="gm-adm-modal-user-card">
+                <div className="w-10 h-10 rounded-xl bg-[var(--gm-primary,#FE540B)] text-white font-bold text-sm flex items-center justify-center shrink-0">
                   {approvalModalUser.name.slice(0, 2).toUpperCase()}
                 </div>
-                <div className="flex flex-col min-w-0">
-                  <span className="font-bold text-sm text-[#f2f2f3] truncate">{approvalModalUser.name}</span>
-                  <span className="text-xs text-[#8b8b92] truncate">{approvalModalUser.email}</span>
+                <div className="flex flex-col min-w-0 flex-1">
+                  <span className="gm-adm-title font-bold text-[13.5px] truncate">{approvalModalUser.name}</span>
+                  <span className="gm-adm-muted text-[12px] truncate">{approvalModalUser.email}</span>
                 </div>
               </div>
 
               {/* Escolha do Plano */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Plano a liberar
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <label className="gm-adm-field-label">Plano a liberar</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {(["basico", "intermediario", "avancado"] as PlanId[]).map((pid) => {
                     const p = PLANS_DATA[pid];
                     const isSel = selectedPlanForApproval === pid;
@@ -1184,43 +1263,45 @@ export default function AdminUsersManager() {
                         key={pid}
                         type="button"
                         onClick={() => setSelectedPlanForApproval(pid)}
-                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                          isSel
-                            ? "bg-[var(--gm-primary,#FE540B)]/14 border-[var(--gm-primary,#FE540B)] text-white shadow-sm"
-                            : "bg-white/[0.03] border-white/[0.08] text-[#9CA3AF] hover:border-white/20 hover:text-[#f2f2f3]"
-                        }`}
+                        className={`gm-adm-modal-plan-card ${isSel ? "is-selected" : ""}`}
                       >
-                        <div className="text-xs font-bold truncate">{p.name}</div>
-                        <div className="text-sm font-bold text-[#f2f2f3] mt-1 tabular-nums">R$ {p.price.toFixed(2)}</div>
-                        <div className="text-[11px] text-[#8b8b92]">por mês</div>
+                        <div className="flex sm:flex-col items-center sm:items-start justify-between gap-2 w-full">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className={`gm-adm-plan-dot ${isSel ? "is-selected" : ""}`} />
+                            <span className="gm-adm-title text-[12.5px] font-bold truncate">{p.name}</span>
+                          </div>
+                          <div className="flex sm:flex-col items-baseline sm:items-start gap-1 sm:gap-0 shrink-0 sm:mt-1.5">
+                            <span className="gm-adm-title text-[14px] font-extrabold tabular-nums">
+                              R$ {p.price.toFixed(2)}
+                            </span>
+                            <span className="gm-adm-muted text-[11px]">/mês</span>
+                          </div>
+                        </div>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Período de Validade */}
+              {/* Período de Validade (Sempre 3 colunas equilibradas) */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Validade
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="gm-adm-field-label">Validade</label>
+                <div className="grid grid-cols-3 gap-2">
                   {[
-                    { days: 30, label: "30 dias (1 mês)" },
-                    { days: 90, label: "90 dias (3 meses)" },
-                    { days: 365, label: "365 dias (1 ano)" },
+                    { days: 30, title: "30 dias", sub: "1 mês" },
+                    { days: 90, title: "90 dias", sub: "3 meses" },
+                    { days: 365, title: "365 dias", sub: "1 ano" },
                   ].map((item) => (
                     <button
                       key={item.days}
                       type="button"
                       onClick={() => setApprovalDurationDays(item.days)}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer text-center ${
-                        approvalDurationDays === item.days
-                          ? "bg-emerald-500/18 border-emerald-500/70 text-emerald-300"
-                          : "bg-white/[0.03] border-white/[0.08] text-[#9CA3AF] hover:text-[#f2f2f3] hover:border-white/20"
+                      className={`gm-adm-modal-choice gm-adm-modal-choice--emerald ${
+                        approvalDurationDays === item.days ? "is-selected" : ""
                       }`}
                     >
-                      {item.label}
+                      <span className="text-[13px] font-bold tabular-nums leading-tight">{item.title}</span>
+                      <span className="text-[11px] opacity-75 leading-tight">{item.sub}</span>
                     </button>
                   ))}
                 </div>
@@ -1228,21 +1309,19 @@ export default function AdminUsersManager() {
 
               {/* Observações */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Observações (opcional)
-                </label>
+                <label className="gm-adm-field-label">Observações (opcional)</label>
                 <input
                   type="text"
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
                   placeholder="Ex: Pagamento confirmado via Pix"
-                  className="w-full h-11 px-3.5 !rounded-xl bg-white/[0.04] border border-white/10 focus:border-emerald-500 text-xs sm:text-[13px] text-[#f2f2f3] outline-none"
+                  className="gm-adm-modal-input"
                 />
               </div>
 
               {/* CANAIS DE NOTIFICAÇÃO (WHATSAPP + SISTEMA) */}
-              <div className="p-4 rounded-2xl bg-white/[0.025] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-bold text-[var(--gm-primary,#FE540B)] flex items-center gap-1.5">
+              <div className="gm-adm-modal-box space-y-3">
+                <div className="text-[12px] font-bold text-[var(--gm-primary,#FE540B)] flex items-center gap-1.5">
                   <Bell size={14} />
                   <span>Notificações ao usuário</span>
                 </div>
@@ -1254,10 +1333,10 @@ export default function AdminUsersManager() {
                       type="checkbox"
                       checked={approvalSendWhatsApp}
                       onChange={(e) => setApprovalSendWhatsApp(e.target.checked)}
-                      className="w-4 h-4 rounded bg-[#131315] border-white/15 text-[var(--gm-primary,#FE540B)] focus:ring-0 cursor-pointer accent-[var(--gm-primary,#FE540B)]"
+                      className="w-4 h-4 rounded accent-[var(--gm-primary,#FE540B)] cursor-pointer shrink-0"
                     />
-                    <span className="text-xs font-medium text-[#E5E7EB] flex items-center gap-1.5">
-                      <WhatsAppIcon size={14} className="text-[#25D366]" />
+                    <span className="gm-adm-modal-check-text flex items-center gap-1.5">
+                      <WhatsAppIcon size={14} className="text-[#25D366] shrink-0" />
                       <span>Avisar no WhatsApp sobre a liberação</span>
                     </span>
                   </label>
@@ -1269,7 +1348,7 @@ export default function AdminUsersManager() {
                         value={approvalPhone}
                         onChange={(e) => setApprovalPhone(formatPhoneBR(e.target.value))}
                         placeholder="WhatsApp (ex: (98) 98424-2784)"
-                        className="w-full h-10 px-3.5 !rounded-xl bg-white/[0.04] border border-white/10 focus:border-[#25D366] text-xs text-[#f2f2f3] outline-none"
+                        className="gm-adm-modal-input gm-adm-modal-input--sm"
                       />
                     </div>
                   )}
@@ -1281,21 +1360,21 @@ export default function AdminUsersManager() {
                     type="checkbox"
                     checked={approvalSendSystem}
                     onChange={(e) => setApprovalSendSystem(e.target.checked)}
-                    className="w-4 h-4 rounded bg-[#131315] border-white/15 text-[var(--gm-primary,#FE540B)] focus:ring-0 cursor-pointer accent-[var(--gm-primary,#FE540B)]"
+                    className="w-4 h-4 rounded accent-[var(--gm-primary,#FE540B)] cursor-pointer shrink-0"
                   />
-                  <span className="text-xs font-medium text-[#E5E7EB] flex items-center gap-1.5">
-                    <CheckCircle2 size={14} className="text-emerald-400" />
+                  <span className="gm-adm-modal-check-text flex items-center gap-1.5">
+                    <CheckCircle2 size={14} className="gm-adm-check-emerald shrink-0" />
                     <span>Enviar alerta no app (sino e push)</span>
                   </span>
                 </label>
               </div>
 
-              {/* Botões do Rodapé */}
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-white/[0.08]">
+              {/* Botões do Rodapé (2 colunas simétricas no mobile) */}
+              <div className="gm-adm-modal-footer">
                 <button
                   type="button"
                   onClick={() => setApprovalModalUser(null)}
-                  className="h-11 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  className="gm-adm-modal-btn-cancel"
                 >
                   Cancelar
                 </button>
@@ -1304,9 +1383,9 @@ export default function AdminUsersManager() {
                   type="button"
                   disabled={isProcessingAction}
                   onClick={handleConfirmApproval}
-                  className="h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#05120B] font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-[0_4px_16px_rgba(16,185,129,0.28)] active:scale-[0.98] disabled:opacity-50"
+                  className="gm-adm-modal-btn-confirm gm-adm-modal-btn-confirm--emerald"
                 >
-                  <Check size={15} className="stroke-[2.8]" />
+                  <Check size={15} className="stroke-[2.8] shrink-0" />
                   <span>Confirmar liberação</span>
                 </button>
               </div>
@@ -1318,7 +1397,7 @@ export default function AdminUsersManager() {
       {/* MODAL 2: ESTENDER PERÍODO DE TESTE */}
       {extendModalUser && (
         <div
-          className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 z-[100000] flex items-center justify-center p-3.5 sm:p-4 bg-black/72 backdrop-blur-md animate-fade-in"
           onClick={() => setExtendModalUser(null)}
         >
           <motion.div
@@ -1328,19 +1407,17 @@ export default function AdminUsersManager() {
             role="dialog"
             aria-modal="true"
             style={{ maxWidth: "520px", width: "100%" }}
-            className="bg-[#12141A] border border-white/10 rounded-[22px] shadow-[0_28px_70px_rgba(0,0,0,0.75)] overflow-hidden text-[#F2F2F3]"
+            className="gm-adm-modal overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-white/[0.02] border-b border-white/[0.08] px-5 py-4 flex items-center justify-between gap-3">
+            <div className="gm-adm-modal-header">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400 flex items-center justify-center shrink-0">
+                <div className="gm-adm-modal-icon gm-adm-modal-icon--sky">
                   <Clock size={18} />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#F2F2F3] tracking-tight truncate">
-                    Estender Teste
-                  </h3>
-                  <p className="text-[12px] text-[#8B8B92] truncate">
+                  <h3 className="gm-adm-modal-title">Estender Teste</h3>
+                  <p className="gm-adm-modal-subtitle">
                     Adicione dias extras de acesso gratuito
                   </p>
                 </div>
@@ -1348,50 +1425,46 @@ export default function AdminUsersManager() {
               <button
                 type="button"
                 onClick={() => setExtendModalUser(null)}
-                className="w-9 h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-[#9CA3AF] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="gm-adm-modal-close"
                 aria-label="Fechar"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-5 max-h-[82dvh] overflow-y-auto">
-              <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400 flex items-center justify-center shrink-0">
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[82dvh] overflow-y-auto">
+              <div className="gm-adm-modal-user-card">
+                <div className="gm-adm-modal-icon gm-adm-modal-icon--sky">
                   <Clock size={16} />
                 </div>
-                <div className="flex flex-col min-w-0">
-                  <span className="font-bold text-sm text-[#f2f2f3] truncate">{extendModalUser.name}</span>
-                  <span className="text-xs text-[#8b8b92] truncate">{extendModalUser.email}</span>
+                <div className="flex flex-col min-w-0 flex-1">
+                  <span className="gm-adm-title font-bold text-[13.5px] truncate">{extendModalUser.name}</span>
+                  <span className="gm-adm-muted text-[12px] truncate">{extendModalUser.email}</span>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Dias adicionais
-                </label>
-                <div className="grid grid-cols-3 gap-2.5">
+                <label className="gm-adm-field-label">Dias adicionais</label>
+                <div className="grid grid-cols-3 gap-2">
                   {[7, 15, 30].map((days) => (
                     <button
                       key={days}
                       type="button"
                       onClick={() => setExtraTrialDays(days)}
-                      className={`p-3.5 rounded-2xl border text-center transition-all cursor-pointer ${
-                        extraTrialDays === days
-                          ? "bg-sky-500/18 border-sky-500/70 text-sky-300 font-bold"
-                          : "bg-white/[0.03] border-white/[0.08] text-[#9CA3AF] hover:text-[#f2f2f3] hover:border-white/20"
+                      className={`gm-adm-modal-choice gm-adm-modal-choice--sky ${
+                        extraTrialDays === days ? "is-selected" : ""
                       }`}
                     >
-                      <div className="text-base font-bold tabular-nums">+{days} dias</div>
-                      <div className="text-[11px] text-[#8b8b92]">Gratuito</div>
+                      <span className="text-[15px] font-extrabold tabular-nums leading-tight">+{days}d</span>
+                      <span className="text-[11px] opacity-75 leading-tight">Gratuito</span>
                     </button>
                   ))}
                 </div>
               </div>
 
               {/* CANAIS DE NOTIFICAÇÃO (WHATSAPP + SISTEMA) */}
-              <div className="p-4 rounded-2xl bg-white/[0.025] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-bold text-[var(--gm-primary,#FE540B)] flex items-center gap-1.5">
+              <div className="gm-adm-modal-box space-y-3">
+                <div className="text-[12px] font-bold text-[var(--gm-primary,#FE540B)] flex items-center gap-1.5">
                   <Bell size={14} />
                   <span>Notificações ao usuário</span>
                 </div>
@@ -1402,10 +1475,10 @@ export default function AdminUsersManager() {
                       type="checkbox"
                       checked={extendSendWhatsApp}
                       onChange={(e) => setExtendSendWhatsApp(e.target.checked)}
-                      className="w-4 h-4 rounded bg-[#131315] border-white/15 text-[var(--gm-primary,#FE540B)] focus:ring-0 cursor-pointer accent-[var(--gm-primary,#FE540B)]"
+                      className="w-4 h-4 rounded accent-[var(--gm-primary,#FE540B)] cursor-pointer shrink-0"
                     />
-                    <span className="text-xs font-medium text-[#E5E7EB] flex items-center gap-1.5">
-                      <WhatsAppIcon size={14} className="text-[#25D366]" />
+                    <span className="gm-adm-modal-check-text flex items-center gap-1.5">
+                      <WhatsAppIcon size={14} className="text-[#25D366] shrink-0" />
                       <span>Avisar no WhatsApp sobre o prazo estendido</span>
                     </span>
                   </label>
@@ -1417,7 +1490,7 @@ export default function AdminUsersManager() {
                         value={extendPhone}
                         onChange={(e) => setExtendPhone(formatPhoneBR(e.target.value))}
                         placeholder="WhatsApp (ex: (98) 98424-2784)"
-                        className="w-full h-10 px-3.5 !rounded-xl bg-white/[0.04] border border-white/10 focus:border-[#25D366] text-xs text-[#f2f2f3] outline-none"
+                        className="gm-adm-modal-input gm-adm-modal-input--sm"
                       />
                     </div>
                   )}
@@ -1428,20 +1501,20 @@ export default function AdminUsersManager() {
                     type="checkbox"
                     checked={extendSendSystem}
                     onChange={(e) => setExtendSendSystem(e.target.checked)}
-                    className="w-4 h-4 rounded bg-[#131315] border-white/15 text-[var(--gm-primary,#FE540B)] focus:ring-0 cursor-pointer accent-[var(--gm-primary,#FE540B)]"
+                    className="w-4 h-4 rounded accent-[var(--gm-primary,#FE540B)] cursor-pointer shrink-0"
                   />
-                  <span className="text-xs font-medium text-[#E5E7EB] flex items-center gap-1.5">
-                    <CheckCircle2 size={14} className="text-sky-400" />
+                  <span className="gm-adm-modal-check-text flex items-center gap-1.5">
+                    <CheckCircle2 size={14} className="gm-adm-check-sky shrink-0" />
                     <span>Enviar alerta no app (sino e push)</span>
                   </span>
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-white/[0.08]">
+              <div className="gm-adm-modal-footer">
                 <button
                   type="button"
                   onClick={() => setExtendModalUser(null)}
-                  className="h-11 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  className="gm-adm-modal-btn-cancel"
                 >
                   Cancelar
                 </button>
@@ -1450,9 +1523,9 @@ export default function AdminUsersManager() {
                   type="button"
                   disabled={isProcessingAction}
                   onClick={handleConfirmExtendTrial}
-                  className="h-11 px-5 rounded-xl bg-sky-500 hover:bg-sky-400 text-[#04111A] font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-[0_4px_16px_rgba(14,165,233,0.28)] active:scale-[0.98] disabled:opacity-50"
+                  className="gm-adm-modal-btn-confirm gm-adm-modal-btn-confirm--sky"
                 >
-                  <Check size={15} className="stroke-[2.8]" />
+                  <Check size={15} className="stroke-[2.8] shrink-0" />
                   <span>Aplicar +{extraTrialDays} dias</span>
                 </button>
               </div>
@@ -1464,7 +1537,7 @@ export default function AdminUsersManager() {
       {/* MODAL 3: EXCLUIR USUÁRIO */}
       {deleteModalUser && (
         <div
-          className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 z-[100000] flex items-center justify-center p-3.5 sm:p-4 bg-black/72 backdrop-blur-md animate-fade-in"
           onClick={() => setDeleteModalUser(null)}
         >
           <motion.div
@@ -1474,53 +1547,51 @@ export default function AdminUsersManager() {
             role="dialog"
             aria-modal="true"
             style={{ maxWidth: "460px", width: "100%" }}
-            className="bg-[#12141A] border border-rose-500/30 rounded-[22px] shadow-[0_28px_70px_rgba(0,0,0,0.75)] overflow-hidden text-[#F2F2F3]"
+            className="gm-adm-modal gm-adm-modal--danger overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-rose-500/[0.05] border-b border-white/[0.08] px-5 py-4 flex items-center justify-between gap-3">
+            <div className="gm-adm-modal-header gm-adm-modal-header--danger">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                <div className="gm-adm-modal-icon gm-adm-modal-icon--rose">
                   <Trash2 size={17} />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#F2F2F3] tracking-tight truncate">
-                    Excluir Registro
-                  </h3>
-                  <p className="text-[12px] text-[#9CA3AF] truncate">
-                    Esta ação remove o cadastro da gestão
+                  <h3 className="gm-adm-modal-title">Excluir Registro</h3>
+                  <p className="gm-adm-modal-subtitle">
+                    Remove o cadastro da lista administrativa
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setDeleteModalUser(null)}
-                className="w-9 h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-[#9CA3AF] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="gm-adm-modal-close"
                 aria-label="Fechar"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-5">
-              <p className="text-sm text-[#9CA3AF] leading-relaxed">
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+              <p className="gm-adm-muted text-[13.5px] leading-relaxed">
                 Confirma a remoção do usuário abaixo do painel administrativo?
               </p>
 
-              <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+              <div className="gm-adm-modal-user-card">
+                <div className="gm-adm-modal-icon gm-adm-modal-icon--rose">
                   <Trash2 size={16} />
                 </div>
-                <div className="flex flex-col min-w-0">
-                  <span className="font-bold text-sm text-[#f2f2f3] truncate">{deleteModalUser.name}</span>
-                  <span className="text-xs text-[#8b8b92] truncate">{deleteModalUser.email}</span>
+                <div className="flex flex-col min-w-0 flex-1">
+                  <span className="gm-adm-title font-bold text-[13.5px] truncate">{deleteModalUser.name}</span>
+                  <span className="gm-adm-muted text-[12px] truncate">{deleteModalUser.email}</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-white/[0.08]">
+              <div className="gm-adm-modal-footer">
                 <button
                   type="button"
                   onClick={() => setDeleteModalUser(null)}
-                  className="h-11 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  className="gm-adm-modal-btn-cancel"
                 >
                   Cancelar
                 </button>
@@ -1529,9 +1600,10 @@ export default function AdminUsersManager() {
                   type="button"
                   disabled={isProcessingAction}
                   onClick={handleConfirmDeleteUser}
-                  className="h-11 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs active:scale-[0.98] disabled:opacity-50 cursor-pointer shadow-[0_4px_16px_rgba(225,29,72,0.28)] transition-all"
+                  className="gm-adm-modal-btn-confirm gm-adm-modal-btn-confirm--rose"
                 >
-                  Excluir registro
+                  <Trash2 size={14} className="shrink-0" />
+                  <span>Excluir registro</span>
                 </button>
               </div>
             </div>
@@ -1542,7 +1614,7 @@ export default function AdminUsersManager() {
       {/* MODAL 4: DISPARAR NOTIFICAÇÃO DIRETA NO APP DO USUÁRIO */}
       {notifyModalUser && (
         <div
-          className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 z-[100000] flex items-center justify-center p-3.5 sm:p-4 bg-black/72 backdrop-blur-md animate-fade-in"
           onClick={() => setNotifyModalUser(null)}
         >
           <motion.div
@@ -1552,19 +1624,17 @@ export default function AdminUsersManager() {
             role="dialog"
             aria-modal="true"
             style={{ maxWidth: "560px", width: "100%" }}
-            className="bg-[#12141A] border border-white/10 rounded-[22px] shadow-[0_28px_70px_rgba(0,0,0,0.75)] overflow-hidden text-[#F2F2F3]"
+            className="gm-adm-modal overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-white/[0.02] border-b border-white/[0.08] px-5 py-4 flex items-center justify-between gap-3">
+            <div className="gm-adm-modal-header">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                <div className="gm-adm-modal-icon gm-adm-modal-icon--primary">
                   <Bell size={17} />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#F2F2F3] tracking-tight truncate">
-                    Enviar Notificação
-                  </h3>
-                  <p className="text-[12px] text-[#8B8B92] truncate">
+                  <h3 className="gm-adm-modal-title">Enviar Notificação</h3>
+                  <p className="gm-adm-modal-subtitle">
                     Alerta direto para o aplicativo do usuário
                   </p>
                 </div>
@@ -1572,35 +1642,33 @@ export default function AdminUsersManager() {
               <button
                 type="button"
                 onClick={() => setNotifyModalUser(null)}
-                className="w-9 h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-[#9CA3AF] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="gm-adm-modal-close"
                 aria-label="Fechar"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-4 max-h-[82dvh] overflow-y-auto">
               {/* Resumo do Usuário Destinatário */}
-              <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex items-center justify-between gap-3">
+              <div className="gm-adm-modal-user-card justify-between">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[var(--gm-primary,#FE540B)] text-[var(--gm-primary-foreground,#0b0b0c)] font-bold text-sm flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[var(--gm-primary,#FE540B)] text-white font-bold text-sm flex items-center justify-center shrink-0">
                     {notifyModalUser.name.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="font-bold text-sm text-[#f2f2f3] truncate">{notifyModalUser.name}</span>
-                    <span className="text-xs text-[#8b8b92] truncate">{notifyModalUser.email}</span>
+                    <span className="gm-adm-title font-bold text-[13.5px] truncate">{notifyModalUser.name}</span>
+                    <span className="gm-adm-muted text-[12px] truncate">{notifyModalUser.email}</span>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] shrink-0">
+                <span className="gm-adm-master-chip shrink-0">
                   {notifyModalUser.planName}
                 </span>
               </div>
 
               {/* Modelos Rápidos de Aviso */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Modelos rápidos
-                </label>
+                <label className="gm-adm-field-label">Modelos rápidos</label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
                     { id: "vencimento" as const, label: "Vencimento" },
@@ -1612,7 +1680,9 @@ export default function AdminUsersManager() {
                       key={preset.id}
                       type="button"
                       onClick={() => applyNotifyPreset(preset.id, notifyModalUser)}
-                      className="py-2 px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] hover:border-[var(--gm-primary,#FE540B)]/45 text-[11.5px] font-semibold text-[#D1D5DB] hover:text-white transition-all cursor-pointer text-center"
+                      className={`gm-adm-modal-pill ${
+                        activeNotifyPreset === preset.id ? "is-selected" : ""
+                      }`}
                     >
                       {preset.label}
                     </button>
@@ -1622,37 +1692,37 @@ export default function AdminUsersManager() {
 
               {/* Título */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Título
-                </label>
+                <label className="gm-adm-field-label">Título</label>
                 <input
                   type="text"
                   value={notifyTitle}
-                  onChange={(e) => setNotifyTitle(e.target.value)}
+                  onChange={(e) => {
+                    setNotifyTitle(e.target.value);
+                    setActiveNotifyPreset(null);
+                  }}
                   placeholder="Ex: Atualização da assinatura"
-                  className="w-full h-11 px-3.5 !rounded-xl bg-white/[0.04] border border-white/10 focus:border-[var(--gm-primary,#FE540B)] text-xs sm:text-[13px] text-[#f2f2f3] outline-none"
+                  className="gm-adm-modal-input"
                 />
               </div>
 
               {/* Mensagem */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Mensagem
-                </label>
+                <label className="gm-adm-field-label">Mensagem</label>
                 <textarea
                   rows={4}
                   value={notifyMessage}
-                  onChange={(e) => setNotifyMessage(e.target.value)}
+                  onChange={(e) => {
+                    setNotifyMessage(e.target.value);
+                    setActiveNotifyPreset(null);
+                  }}
                   placeholder="Digite o aviso que aparecerá no sino e push do usuário..."
-                  className="w-full p-3.5 !rounded-xl bg-white/[0.04] border border-white/10 focus:border-[var(--gm-primary,#FE540B)] text-xs sm:text-[13px] text-[#f2f2f3] outline-none resize-none leading-relaxed"
+                  className="gm-adm-modal-textarea"
                 />
               </div>
 
               {/* Tela de Destino ao Tocar */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#A1A1AA] block">
-                  Abrir tela ao tocar
-                </label>
+                <label className="gm-adm-field-label">Abrir tela ao tocar</label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { path: "/planos", label: "Planos" },
@@ -1663,10 +1733,8 @@ export default function AdminUsersManager() {
                       key={dest.path}
                       type="button"
                       onClick={() => setNotifyUrl(dest.path)}
-                      className={`py-2.5 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer text-center ${
-                        notifyUrl === dest.path
-                          ? "bg-[var(--gm-primary,#FE540B)]/15 border-[var(--gm-primary,#FE540B)] text-white"
-                          : "bg-white/[0.03] border-white/[0.08] text-[#9CA3AF] hover:text-white"
+                      className={`gm-adm-modal-pill ${
+                        notifyUrl === dest.path ? "is-selected" : ""
                       }`}
                     >
                       {dest.label}
@@ -1676,19 +1744,19 @@ export default function AdminUsersManager() {
               </div>
 
               {/* Info de Entrega */}
-              <div className="p-3 rounded-xl bg-white/[0.025] border border-white/[0.08] flex items-start gap-2.5 text-xs text-[#9CA3AF]">
+              <div className="gm-adm-modal-box flex items-start gap-2.5 text-[12px]">
                 <Bell size={14} className="text-[var(--gm-primary,#FE540B)] shrink-0 mt-0.5" />
-                <span>
+                <span className="gm-adm-muted leading-snug">
                   Envia no sino, toast e push em tempo real — ou fica na fila se o app estiver fechado.
                 </span>
               </div>
 
               {/* Rodapé */}
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-white/[0.08]">
+              <div className="gm-adm-modal-footer">
                 <button
                   type="button"
                   onClick={() => setNotifyModalUser(null)}
-                  className="h-11 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  className="gm-adm-modal-btn-cancel"
                 >
                   Cancelar
                 </button>
@@ -1697,9 +1765,9 @@ export default function AdminUsersManager() {
                   type="button"
                   disabled={isSendingNotify}
                   onClick={handleConfirmDirectNotify}
-                  className="h-11 px-5 rounded-xl bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[#0b0b0c] font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-[0_4px_16px_rgba(var(--gm-primary-rgb,246,90,26),0.28)] active:scale-[0.98] disabled:opacity-50"
+                  className="gm-adm-modal-btn-confirm gm-adm-modal-btn-confirm--primary"
                 >
-                  <Send size={14} className="stroke-[2.4]" />
+                  <Send size={14} className="stroke-[2.4] shrink-0" />
                   <span>{isSendingNotify ? "Enviando..." : "Enviar notificação"}</span>
                 </button>
               </div>

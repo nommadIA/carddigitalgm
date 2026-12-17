@@ -173,9 +173,11 @@ export default function PwaLifecyclePrompt() {
     window.addEventListener("appinstalled", onAppInstalled);
     window.addEventListener("gm:check-pwa-update", onManualCheck);
 
-    // Registro e escuta de atualizações do Service Worker
+    // Registro e escuta de atualizações do Service Worker (desabilitado no proxy temporário ais-dev-*)
     let swCleanup: (() => void) | undefined;
-    if ("serviceWorker" in navigator) {
+    const isAiStudioDevPreview =
+      typeof window !== "undefined" && window.location.hostname.startsWith("ais-dev-");
+    if ("serviceWorker" in navigator && !isAiStudioDevPreview) {
       const handleControllerChange = () => {
         if (reloadingRef.current) return;
         if (waitingWorkerRef.current || applyingUpdateRef.current) {
@@ -210,7 +212,10 @@ export default function PwaLifecyclePrompt() {
 
       navigator.serviceWorker
         .getRegistration("/")
-        .then((existing) => existing || navigator.serviceWorker.register("/sw.js", { scope: "/" }))
+        .then(
+          (existing) =>
+            existing || navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+        )
         .then((reg) => {
           if (reg) attachRegistration(reg);
         })

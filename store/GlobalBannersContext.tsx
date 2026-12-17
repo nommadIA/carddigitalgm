@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { supabase } from "../lib/supabase";
 import {
+  BannerGalleryIcon,
   BannerGroup,
   BannerSlotConfig,
   BannerSlotId,
@@ -46,7 +47,8 @@ interface GlobalBannersContextValue {
   openBannerEditor: (group: BannerGroup, focusSlotId?: BannerSlotId | null) => void;
   closeBannerEditor: () => void;
   saveSlots: (
-    nextSlots: Partial<Record<BannerSlotId, BannerSlotConfig>>
+    nextSlots: Partial<Record<BannerSlotId, BannerSlotConfig>>,
+    nextIconGallery?: BannerGalleryIcon[]
   ) => Promise<GlobalBannersPayload>;
   refreshGlobalBanners: () => Promise<void>;
 }
@@ -91,16 +93,21 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
   const applyBannersSafely = useCallback((next: GlobalBannersPayload) => {
     preloadGlobalBannerImages(next);
     setBanners((prev) => {
-      const prevSlotsCount = Object.keys(prev.slots || {}).length;
-      const nextSlotsCount = Object.keys(next.slots || {}).length;
-      if (prevSlotsCount > 0 && nextSlotsCount === 0) {
+      const prevCount =
+        Object.keys(prev.slots || {}).length + (prev.iconGallery?.length || 0);
+      const nextCount =
+        Object.keys(next.slots || {}).length + (next.iconGallery?.length || 0);
+      if (prevCount > 0 && nextCount === 0) {
         const prevTs = prev.updated_at ? Date.parse(prev.updated_at) : 0;
         const nextTs = next.updated_at ? Date.parse(next.updated_at) : 0;
         if (!Number.isFinite(nextTs) || nextTs <= prevTs) {
           return prev;
         }
       }
-      if (JSON.stringify(prev.slots || {}) === JSON.stringify(next.slots || {})) {
+      if (
+        JSON.stringify(prev.slots || {}) === JSON.stringify(next.slots || {}) &&
+        JSON.stringify(prev.iconGallery || []) === JSON.stringify(next.iconGallery || [])
+      ) {
         return prev;
       }
       return next;
@@ -219,13 +226,17 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
   }, []);
 
   const saveSlots = useCallback(
-    async (nextSlots: Partial<Record<BannerSlotId, BannerSlotConfig>>) => {
+    async (
+      nextSlots: Partial<Record<BannerSlotId, BannerSlotConfig>>,
+      nextIconGallery?: BannerGalleryIcon[]
+    ) => {
       if (!canEditBanners) {
         throw new Error("Apenas a conta ADM pode atualizar os banners globais.");
       }
       const saved = await saveGlobalBanners(
         nextSlots,
-        user?.email || "gmedificacao@gmail.com"
+        user?.email || "gmedificacao@gmail.com",
+        nextIconGallery
       );
       setBanners(saved);
       return saved;

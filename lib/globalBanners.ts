@@ -51,14 +51,30 @@ export interface BannerImageVariant {
   preset: FramingPreset;
 }
 
+export type BannerIconFit = "contain" | "cover";
+
+export interface BannerIconConfig {
+  url: string | null;
+  fit: BannerIconFit;
+}
+
+export interface BannerGalleryIcon {
+  id: string;
+  url: string;
+  name?: string;
+  createdAt?: string;
+}
+
 export interface BannerSlotConfig {
   desktop: BannerImageVariant;
   mobile: BannerImageVariant;
+  icon?: BannerIconConfig;
 }
 
 export interface GlobalBannersPayload {
   version: number;
   slots: Partial<Record<BannerSlotId, BannerSlotConfig>>;
+  iconGallery?: BannerGalleryIcon[];
   updated_by?: string | null;
   updated_at?: string | null;
 }
@@ -407,16 +423,23 @@ export const DEFAULT_VARIANT: BannerImageVariant = {
   preset: "center",
 };
 
+export const DEFAULT_ICON_CONFIG: BannerIconConfig = {
+  url: null,
+  fit: "contain",
+};
+
 export function createEmptySlotConfig(): BannerSlotConfig {
   return {
     desktop: { ...DEFAULT_VARIANT },
     mobile: { ...DEFAULT_VARIANT },
+    icon: { ...DEFAULT_ICON_CONFIG },
   };
 }
 
 export const EMPTY_GLOBAL_BANNERS: GlobalBannersPayload = {
   version: 1,
   slots: {},
+  iconGallery: [],
   updated_by: null,
   updated_at: null,
 };
@@ -442,11 +465,52 @@ function normalizeVariant(raw: Partial<BannerImageVariant> | null | undefined): 
   };
 }
 
+export function normalizeIconConfig(
+  raw: Partial<BannerIconConfig> | null | undefined
+): BannerIconConfig {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_ICON_CONFIG };
+  const url = sanitizeBrandingUrl(raw.url);
+  const fit: BannerIconFit = raw.fit === "cover" ? "cover" : "contain";
+  return { url, fit };
+}
+
+export function normalizeIconGallery(
+  raw: unknown
+): BannerGalleryIcon[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: BannerGalleryIcon[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const url = sanitizeBrandingUrl((item as any).url);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    out.push({
+      id:
+        typeof (item as any).id === "string" && (item as any).id.trim()
+          ? (item as any).id.trim()
+          : `icon_${i}_${url.slice(-12)}`,
+      url,
+      name:
+        typeof (item as any).name === "string"
+          ? (item as any).name.trim().slice(0, 60)
+          : undefined,
+      createdAt:
+        typeof (item as any).createdAt === "string"
+          ? (item as any).createdAt
+          : undefined,
+    });
+  }
+  return out;
+}
+
 export function normalizeSlotConfig(raw: Partial<BannerSlotConfig> | null | undefined): BannerSlotConfig {
   if (!raw || typeof raw !== "object") return createEmptySlotConfig();
   return {
     desktop: normalizeVariant(raw.desktop),
     mobile: normalizeVariant(raw.mobile),
+    icon: normalizeIconConfig(raw.icon),
   };
 }
 
@@ -457,14 +521,16 @@ export function normalizeGlobalBanners(
   if (raw?.slots && typeof raw.slots === "object") {
     for (const meta of ALL_BANNER_SLOTS) {
       const entry = (raw.slots as any)[meta.id];
-      if (entry && (entry.desktop?.url || entry.mobile?.url)) {
+      if (entry && (entry.desktop?.url || entry.mobile?.url || entry.icon?.url)) {
         slots[meta.id] = normalizeSlotConfig(entry);
       }
     }
   }
+  const iconGallery = normalizeIconGallery(raw?.iconGallery);
   return {
     version: 1,
     slots,
+    iconGallery,
     updated_by: raw?.updated_by || null,
     updated_at: raw?.updated_at || null,
   };
@@ -506,16 +572,28 @@ export function preloadBannerUrl(url?: string | null): void {
 }
 
 export function preloadGlobalBannerImages(payload?: GlobalBannersPayload | null): void {
-  if (!payload?.slots || typeof window === "undefined") return;
-  for (const cfg of Object.values(payload.slots)) {
-    if (!cfg) continue;
-    if (cfg.desktop?.url) preloadBannerUrl(cfg.desktop.url);
-    if (cfg.mobile?.url) preloadBannerUrl(cfg.mobile.url);
+  if (!payload || typeof window === "undefined") return;
+  if (payload.slots) {
+    for (const cfg of Object.values(payload.slots)) {
+      if (!cfg) continue;
+      if (cfg.desktop?.url) preloadBannerUrl(cfg.desktop.url);
+      if (cfg.mobile?.url) preloadBannerUrl(cfg.mobile.url);
+      if (cfg.icon?.url) preloadBannerUrl(cfg.icon.url);
+    }
+  }
+  if (Array.isArray(payload.iconGallery)) {
+    for (const item of payload.iconGallery) {
+      if (item?.url) preloadBannerUrl(item.url);
+    }
   }
 }
 
 export function readGlobalBannersCache(): GlobalBannersPayload {
-  if (memoryBannersCache && Object.keys(memoryBannersCache.slots || {}).length > 0) {
+  if (
+    memoryBannersCache &&
+    (Object.keys(memoryBannersCache.slots || {}).length > 0 ||
+      (memoryBannersCache.iconGallery?.length || 0) > 0)
+  ) {
     return memoryBannersCache;
   }
   try {
@@ -550,8 +628,10 @@ function getTimeMs(iso?: string | null): number {
 }
 
 function countConfiguredSlots(payload?: GlobalBannersPayload | null): number {
-  if (!payload?.slots) return 0;
-  return Object.keys(payload.slots).length;
+  if (!payload) return 0;
+  const slotsCount = payload.slots ? Object.keys(payload.slots).length : 0;
+  const galleryCount = Array.isArray(payload.iconGallery) ? payload.iconGallery.length : 0;
+  return slotsCount + galleryCount;
 }
 
 async function fetchFromDedicatedTable(): Promise<GlobalBannersPayload | null> {
@@ -673,12 +753,15 @@ export async function fetchGlobalBanners(): Promise<GlobalBannersPayload> {
 
 export async function saveGlobalBanners(
   nextSlots: Partial<Record<BannerSlotId, BannerSlotConfig>>,
-  updatedByEmail: string
+  updatedByEmail: string,
+  nextIconGallery?: BannerGalleryIcon[]
 ): Promise<GlobalBannersPayload> {
   const nowIso = new Date().toISOString();
+  const cachedGallery = readGlobalBannersCache().iconGallery || [];
   const payload = normalizeGlobalBanners({
     version: 1,
     slots: nextSlots,
+    iconGallery: nextIconGallery !== undefined ? nextIconGallery : cachedGallery,
     updated_by: updatedByEmail,
     updated_at: nowIso,
   });
@@ -948,4 +1031,74 @@ export async function uploadGlobalBannerImage(
   }
 
   throw primary.error || fallback.error || new Error("Não foi possível enviar o arquivo.");
+}
+
+const ALLOWED_BANNER_ICON_EXTS = new Set(["png", "webp", "jpg", "jpeg", "gif", "svg"]);
+
+export async function uploadGlobalBannerIcon(
+  file: File,
+  tag = "gallery"
+): Promise<string> {
+  const rawExt = (file.name.split(".").pop() || "").toLowerCase().trim();
+  const isSvg = rawExt === "svg" || file.type === "image/svg+xml";
+
+  if (!ALLOWED_BANNER_ICON_EXTS.has(rawExt) && !isSvg) {
+    throw new Error("Formato não suportado para ícone. Envie PNG, WEBP, SVG, JPG ou GIF.");
+  }
+
+  const maxBytes = 4 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error("O ícone excede o limite de 4 MB.");
+  }
+
+  let uploadFile: File = file;
+  let finalExt = rawExt || "png";
+  let contentType = file.type || "image/png";
+
+  if (isSvg) {
+    finalExt = "svg";
+    contentType = "image/svg+xml";
+  } else if (rawExt === "gif" || file.type === "image/gif") {
+    finalExt = "gif";
+    contentType = "image/gif";
+  } else {
+    const optimized = await optimizeBannerImage(file, rawExt || "png", 512);
+    uploadFile = optimized.file;
+    finalExt = optimized.ext;
+    contentType = optimized.contentType;
+  }
+
+  const safeTag = tag.replace(/[^a-z0-9_-]/gi, "").slice(0, 32) || "gallery";
+  const stamp = Date.now();
+  const rand = Math.random().toString(36).slice(2, 7);
+  const filePath = `${MASTER_TENANT_ID}/global-banners/icons/${safeTag}_${stamp}_${rand}.${finalExt}`;
+
+  const primary = await supabase.storage
+    .from("tenant-assets")
+    .upload(filePath, uploadFile, {
+      upsert: true,
+      contentType,
+      cacheControl: "31536000",
+    });
+
+  if (!primary.error) {
+    const { data } = supabase.storage.from("tenant-assets").getPublicUrl(filePath);
+    return `${data.publicUrl}?v=${stamp}`;
+  }
+
+  const fallbackPath = `official/banners/icons/${safeTag}_${stamp}_${rand}.${finalExt}`;
+  const fallback = await supabase.storage
+    .from("app-branding")
+    .upload(fallbackPath, uploadFile, {
+      upsert: true,
+      contentType,
+      cacheControl: "31536000",
+    });
+
+  if (!fallback.error) {
+    const { data } = supabase.storage.from("app-branding").getPublicUrl(fallbackPath);
+    return `${data.publicUrl}?v=${stamp}`;
+  }
+
+  throw primary.error || fallback.error || new Error("Não foi possível enviar o ícone.");
 }

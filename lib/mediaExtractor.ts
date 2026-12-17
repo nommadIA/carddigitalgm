@@ -130,8 +130,46 @@ const MEDIA_API_BASE = (() => {
   }
 })();
 
+let resolvedNetlifyFnPrefix = '';
+
 function mediaApiUrl(path: string): string {
-  return MEDIA_API_BASE ? `${MEDIA_API_BASE}${path}` : path;
+  if (MEDIA_API_BASE) return `${MEDIA_API_BASE}${path}`;
+  if (resolvedNetlifyFnPrefix && path.startsWith('/api/')) {
+    return `${resolvedNetlifyFnPrefix}${path}`;
+  }
+  return path;
+}
+
+async function fetchMediaApi(path: string, init?: RequestInit): Promise<Response> {
+  const primaryUrl = mediaApiUrl(path);
+  let res = await fetch(primaryUrl, init);
+
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  const gotSpaHtmlOrMissing =
+    !MEDIA_API_BASE &&
+    path.startsWith('/api/') &&
+    !primaryUrl.startsWith('/.netlify/functions/') &&
+    (res.status === 404 || res.status === 405 || ct.includes('text/html'));
+
+  if (gotSpaHtmlOrMissing) {
+    const fallbackUrl = `/.netlify/functions/media-api${path}`;
+    try {
+      const fbRes = await fetch(fallbackUrl, init);
+      const fbCt = (fbRes.headers.get('content-type') || '').toLowerCase();
+      if (!fbCt.includes('text/html') && fbRes.status !== 404) {
+        resolvedNetlifyFnPrefix = '/.netlify/functions/media-api';
+        return fbRes;
+      }
+      if (fbRes.ok || fbRes.status === 422 || fbRes.status === 400 || fbRes.status === 502) {
+        resolvedNetlifyFnPrefix = '/.netlify/functions/media-api';
+        return fbRes;
+      }
+    } catch {
+      // Keep original response if fallback also unreachable
+    }
+  }
+
+  return res;
 }
 
 export function getProxiedThumbnailUrl(url?: string): string {
@@ -169,7 +207,7 @@ export async function fetchMediaMetadata(inputUrl: string): Promise<MediaMetadat
 
   let res: Response;
   try {
-    res = await fetch(mediaApiUrl('/api/media-extract'), {
+    res = await fetchMediaApi('/api/media-extract', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -440,7 +478,7 @@ function buildSegmentsFromProgress(
 
 export async function pauseServerJob(jobId: string): Promise<void> {
   try {
-    await fetch(mediaApiUrl('/api/media-job-pause'), {
+    await fetchMediaApi('/api/media-job-pause', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: jobId }),
@@ -501,7 +539,7 @@ export async function downloadMediaItem(
     }
 
     // 1. Cria ou retoma job assíncrono no servidor (MDM Engine)
-    const createRes = await fetch(mediaApiUrl('/api/media-job'), {
+    const createRes = await fetchMediaApi('/api/media-job', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -523,8 +561,7 @@ export async function downloadMediaItem(
 
     // Modo Serverless Streaming (Netlify Functions): faz streaming direto com progresso em tempo real
     if (createData.mode === 'direct-stream' && createData.downloadUrl) {
-      const streamEndpoint = mediaApiUrl(String(createData.downloadUrl));
-      const streamRes = await fetch(streamEndpoint, { signal: abortSignal });
+      const streamRes = await fetchMediaApi(String(createData.downloadUrl), { signal: abortSignal });
       if (!streamRes.ok) {
         const errBody = await streamRes.json().catch(() => null);
         throw new Error(errBody?.error || `Falha ao transferir mídia (${streamRes.status})`);

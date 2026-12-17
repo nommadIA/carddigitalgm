@@ -1,10 +1,9 @@
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useState, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './store/AuthContext';
 import { OfficialBrandingProvider, useOfficialBranding } from './store/OfficialBrandingContext';
 import { GlobalBannersProvider } from './store/GlobalBannersContext';
 import { isRenderableLogoUrl } from './lib/officialBranding';
-import Layout from './components/ui/Layout';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { fetchSettingsSupabase, applySettingsToDOM, AppSettings } from "./lib/settings";
@@ -15,10 +14,11 @@ import PwaLifecyclePrompt from './components/ui/PwaLifecyclePrompt';
 import CriticalAlarmModal from './components/notifications/CriticalAlarmModal';
 import RouteBoundary from './RouteBoundary';
 
-// Landing routes remain eager for instant first paint
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import DevicePinGate from './components/auth/DevicePinGate';
+// Lazy-loaded shells keep initial boot ultra-light (prevents module bursts in dev & speeds up first paint)
+const Layout = lazy(() => import('./components/ui/Layout'));
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const DevicePinGate = lazy(() => import('./components/auth/DevicePinGate'));
 
 // Heavy secondary routes are code-split + preloaded on hover/touch/idle
 import {
@@ -96,7 +96,11 @@ const ProtectedRoute = ({ children }: { children?: React.ReactNode }) => {
   }
 
   if (!user) return <Navigate to="/login" replace />;
-  return <DevicePinGate>{children}</DevicePinGate>;
+  return (
+    <Suspense fallback={<BrandedLoader />}>
+      <DevicePinGate>{children}</DevicePinGate>
+    </Suspense>
+  );
 };
 
 const PrivateRoutes = () => {
@@ -104,28 +108,30 @@ const PrivateRoutes = () => {
 
   return (
     <ProtectedRoute>
-      <Layout>
-        <div className="grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border">
-          <Suspense fallback={<PageLoader />}>
-            <Routes location={location}>
-              <Route path="/" element={<RouteBoundary title="Dashboard"><Dashboard /></RouteBoundary>} />
-              <Route path="/budgets" element={<RouteBoundary title="Orçamentos"><LazyBudgets /></RouteBoundary>} />
-              <Route path="/clients" element={<RouteBoundary title="Clientes"><LazyClients /></RouteBoundary>} />
-              <Route path="/expenses" element={<RouteBoundary title="Despesas"><LazyExpenses /></RouteBoundary>} />
-              <Route path="/market" element={<RouteBoundary title="Mercado"><LazyMarket /></RouteBoundary>} />
-              <Route path="/notes" element={<RouteBoundary title="Anotações"><LazyNotes /></RouteBoundary>} />
-              <Route path="/financial" element={<RouteBoundary title="Financeiro"><LazyFinancial /></RouteBoundary>} />
-              <Route path="/minha-bio" element={<RouteBoundary title="Minha Bio"><LazyBio /></RouteBoundary>} />
-              <Route path="/planos" element={<RouteBoundary title="Planos"><LazyPlans /></RouteBoundary>} />
-              <Route path="/admin/usuarios" element={<RouteBoundary title="Gestão de Usuários"><LazyAdminUsersManager /></RouteBoundary>} />
-              <Route path="/admin/banners" element={<RouteBoundary title="Editor de Banners"><LazyAdminBannersPage /></RouteBoundary>} />
-              <Route path="/admin/users" element={<Navigate to="/admin/usuarios" replace />} />
-              <Route path="/configuracoes" element={<RouteBoundary title="Configurações"><LazyConfiguracoes /></RouteBoundary>} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
-        </div>
-      </Layout>
+      <Suspense fallback={<BrandedLoader />}>
+        <Layout>
+          <div className="grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border">
+            <Suspense fallback={<PageLoader />}>
+              <Routes location={location}>
+                <Route path="/" element={<RouteBoundary title="Dashboard"><Dashboard /></RouteBoundary>} />
+                <Route path="/budgets" element={<RouteBoundary title="Orçamentos"><LazyBudgets /></RouteBoundary>} />
+                <Route path="/clients" element={<RouteBoundary title="Clientes"><LazyClients /></RouteBoundary>} />
+                <Route path="/expenses" element={<RouteBoundary title="Despesas"><LazyExpenses /></RouteBoundary>} />
+                <Route path="/market" element={<RouteBoundary title="Mercado"><LazyMarket /></RouteBoundary>} />
+                <Route path="/notes" element={<RouteBoundary title="Anotações"><LazyNotes /></RouteBoundary>} />
+                <Route path="/financial" element={<RouteBoundary title="Financeiro"><LazyFinancial /></RouteBoundary>} />
+                <Route path="/minha-bio" element={<RouteBoundary title="Minha Bio"><LazyBio /></RouteBoundary>} />
+                <Route path="/planos" element={<RouteBoundary title="Planos"><LazyPlans /></RouteBoundary>} />
+                <Route path="/admin/usuarios" element={<RouteBoundary title="Gestão de Usuários"><LazyAdminUsersManager /></RouteBoundary>} />
+                <Route path="/admin/banners" element={<RouteBoundary title="Editor de Banners"><LazyAdminBannersPage /></RouteBoundary>} />
+                <Route path="/admin/users" element={<Navigate to="/admin/usuarios" replace />} />
+                <Route path="/configuracoes" element={<RouteBoundary title="Configurações"><LazyConfiguracoes /></RouteBoundary>} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </div>
+        </Layout>
+      </Suspense>
     </ProtectedRoute>
   );
 };
@@ -269,7 +275,11 @@ function BootReady() {
 export default function App() {
   useEffect(() => {
     const cleanup = initGlobalUiSoundListener();
-    return () => cleanup();
+    const rafId = requestAnimationFrame(() => window.__GM_APP_READY__?.());
+    return () => {
+      cancelAnimationFrame(rafId);
+      cleanup();
+    };
   }, []);
 
   return (

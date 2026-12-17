@@ -48,6 +48,7 @@ import {
 import { useGlobalBanners } from "../store/GlobalBannersContext";
 import {
   BannerEditPencilButton,
+  BannerSlotIcon,
   TopBannerBackground,
 } from "../components/banners/GlobalBannerOverlay";
 import DashboardPlansCarousel from "../components/plans/DashboardPlansCarousel";
@@ -1010,17 +1011,23 @@ export default function Dashboard() {
               className="relative shrink-0 group focus:outline-none"
             >
               <div className="w-[54px] h-[54px] sm:w-[76px] sm:h-[76px] rounded-full overflow-hidden border-2 border-white bg-white flex items-center justify-center">
-                {appSettings?.company_logo_url ? (
-                  <img
-                    src={appSettings.company_logo_url}
-                    alt={displayName}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-xl sm:text-2xl font-extrabold text-[var(--gm-primary,#FE540B)] tracking-[-0.02em]">
-                    {displayName.substring(0, 2).toUpperCase()}
-                  </span>
-                )}
+                <BannerSlotIcon
+                  slotId="hero_dashboard"
+                  alt={displayName}
+                  fallback={
+                    appSettings?.company_logo_url ? (
+                      <img
+                        src={appSettings.company_logo_url}
+                        alt={displayName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-xl sm:text-2xl font-extrabold text-[var(--gm-primary,#FE540B)] tracking-[-0.02em]">
+                        {displayName.substring(0, 2).toUpperCase()}
+                      </span>
+                    )
+                  }
+                />
               </div>
               <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#111216] border-2 border-white text-white flex items-center justify-center group-hover:scale-105 transition-transform">
                 <Camera size={12} strokeWidth={2.2} />
@@ -1426,7 +1433,7 @@ export default function Dashboard() {
         onFocus={() => setCarouselPaused(true)}
         onBlur={() => setCarouselPaused(false)}
       >
-        <div className="gm-dashboard-carousel-shell relative overflow-hidden rounded-[22px] sm:rounded-[24px] border border-[var(--gm-primary,#FE540B)]/35 bg-[#111216] min-h-[150px] sm:min-h-[214px] select-none touch-pan-y">
+        <div className="gm-dashboard-carousel-shell relative overflow-hidden rounded-[22px] sm:rounded-[24px] border border-[var(--gm-primary,#FE540B)]/35 bg-[#111216] min-h-[156px] sm:min-h-[214px] select-none touch-pan-y">
           <AnimatePresence mode="popLayout" initial={false} custom={slideDir}>
             <motion.div
               key={currentSlide.label}
@@ -1462,6 +1469,7 @@ export default function Dashboard() {
               }}
               role="button"
               tabIndex={0}
+              data-no-scale="true"
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
@@ -1472,7 +1480,7 @@ export default function Dashboard() {
                   goToSlide(activeSlide - 1, -1);
                 }
               }}
-              className={`gm-dashboard-carousel-slide w-full min-h-[150px] sm:min-h-[214px] ${currentSlide.leftBg} grid grid-cols-2 cursor-grab active:cursor-grabbing select-none touch-pan-y group`}
+              className={`gm-dashboard-carousel-slide w-full min-h-[156px] sm:min-h-[214px] ${currentSlide.leftBg} grid grid-cols-2 items-stretch cursor-grab active:cursor-grabbing select-none touch-pan-y group`}
               title="Arraste para o lado para alternar ou clique para ver detalhes"
             >
               {/* Metade Esquerda: Métrica Principal */}
@@ -1484,15 +1492,15 @@ export default function Dashboard() {
                     "--qa-rgb": currentSlide.rgb,
                   } as React.CSSProperties
                 }
-                className="p-3.5 sm:p-8 flex flex-col justify-center gap-0.5 sm:gap-1.5 relative z-10 pointer-events-none min-w-0"
+                className="p-4 sm:p-8 flex flex-col justify-center gap-1 sm:gap-1.5 relative z-10 pointer-events-none min-w-0"
               >
-                <span className="gm-semantic-label text-[11.5px] sm:text-[13.5px] font-extrabold tracking-[-0.01em] truncate">
+                <span className="gm-semantic-label text-[11.5px] sm:text-[13.5px] font-bold tracking-[-0.01em] truncate">
                   {currentSlide.label}
                 </span>
-                <div className="text-[clamp(1.25rem,5.4vw,2.75rem)] font-extrabold text-white tracking-[-0.03em] tabular-nums leading-tight truncate">
+                <div className="text-[clamp(1.42rem,5.8vw,2.75rem)] font-extrabold text-white tracking-[-0.032em] tabular-nums leading-[1.08] truncate">
                   {currentSlide.value}
                 </div>
-                <span className="text-[11px] sm:text-[13px] font-medium text-white/70 mt-0.5 truncate">
+                <span className="text-[11px] sm:text-[13px] font-medium text-white/60 mt-0.5 leading-snug line-clamp-2 sm:truncate">
                   {currentSlide.sub}
                 </span>
               </div>
@@ -1506,18 +1514,33 @@ export default function Dashboard() {
                     "--qa-rgb": currentSlide.rgb,
                   } as React.CSSProperties
                 }
-                className={`gm-dashboard-carousel-right ${currentSlideBanner?.url ? "has-custom-bg" : ""} relative overflow-hidden min-h-[150px] sm:min-h-[214px] flex items-center justify-center ${currentSlide.rightBg} border-l border-white/[0.08] pointer-events-none`}
+                className={`gm-dashboard-carousel-right ${currentSlideBanner?.url ? "has-custom-bg" : ""} relative self-stretch h-full overflow-hidden min-h-[156px] sm:min-h-[214px] flex items-center justify-center ${currentSlide.rightBg} border-l border-white/[0.08] pointer-events-none`}
               >
                 {currentSlideBanner?.url ? (
                   <>
+                    {/* Camada instantânea em CSS garantindo preenchimento 100% edge-to-edge sem frestas */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-cover bg-no-repeat will-change-transform"
+                      style={{
+                        backgroundImage: `url("${currentSlideBanner.url}")`,
+                        backgroundPosition: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                        transform: `scale(${Math.max(1, currentSlideBanner.zoom || 1)})`,
+                        transformOrigin: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                      }}
+                    />
                     <img
                       src={currentSlideBanner.url}
                       alt={currentSlide.label}
+                      draggable={false}
                       referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover will-change-transform transition-transform duration-500"
+                      className="gm-banner-fill-img absolute inset-0 w-full h-full object-cover will-change-transform transition-transform duration-500"
                       style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
                         objectPosition: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
-                        transform: `scale(${currentSlideBanner.zoom})`,
+                        transform: `scale(${Math.max(1, currentSlideBanner.zoom || 1)})`,
                         transformOrigin: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
                       }}
                     />
@@ -1525,7 +1548,7 @@ export default function Dashboard() {
                       className="absolute inset-0"
                       style={{
                         background:
-                          "linear-gradient(180deg, rgba(10,12,18,0.08) 0%, rgba(10,12,18,0.52) 100%)",
+                          "linear-gradient(180deg, rgba(10,12,18,0.06) 0%, rgba(10,12,18,0.44) 100%)",
                       }}
                     />
                     <span className="gm-carousel-img-cta hidden sm:inline-flex absolute bottom-3.5 left-3.5 z-10 px-3.5 py-1.5 rounded-full bg-[#0B0C10]/78 border border-white/18 text-[12px] font-semibold text-white items-center gap-1.5">
@@ -1553,7 +1576,7 @@ export default function Dashboard() {
         </div>
 
         {/* Paginação em pontos centralizada com barra de progresso 3s + botão Exportar Relatório */}
-        <div className="relative flex items-center justify-between sm:justify-center gap-2.5 min-h-[34px] px-0.5">
+        <div className="relative flex items-center justify-between sm:justify-center gap-2.5 min-h-[34px] px-0.5 pr-[52px] sm:pr-0">
           <div className="flex items-center justify-center gap-1.5 sm:gap-2" role="tablist" aria-label="Alternar indicador">
             {financialSlides.map((slide, idx) => {
               const active = idx === activeSlide;
@@ -1588,7 +1611,7 @@ export default function Dashboard() {
             type="button"
             onClick={handleExport}
             disabled={exporting}
-            className="gm-export-report-btn sm:absolute sm:right-0 h-8 sm:h-9 px-3.5 sm:px-4 rounded-full bg-[#16171E] hover:bg-[#1F212B] border border-[var(--color-border-default)] text-[11.5px] sm:text-[12.5px] font-semibold text-white inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+            className="gm-export-report-btn sm:absolute sm:right-0 h-8 sm:h-9 px-3 sm:px-4 rounded-full bg-[#16171E] hover:bg-[#1F212B] border border-[var(--color-border-default)] text-[11.5px] sm:text-[12.5px] font-semibold text-white inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
             title={
               consolidatedAccess.allowed
                 ? "Exportar Relatório Consolidado em PDF"

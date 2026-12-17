@@ -7,8 +7,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import "./index.css"; // Ensure CSS is imported
-import { supabase } from "./lib/supabase";
-import { fetchSettingsSupabase, applySettingsToDOM, readSettingsLocal, DEFAULT_SETTINGS } from "./lib/settings";
+import { applySettingsToDOM, readSettingsLocal, DEFAULT_SETTINGS } from "./lib/settings";
 
 declare global {
   interface Window {
@@ -36,35 +35,87 @@ function bootReal() {
 // Inicia o boot instantâneo antes da montagem do React
 bootReal();
 
-// Registro unificado do Service Worker v11 para PWA/Push Notifications (sem interferir em módulos Vite)
-if ("serviceWorker" in navigator) {
+// Registro canônico único do Service Worker (/sw.js) — ativo em produção (Netlify/PWA) e localhost;
+// ignorado no proxy temporário ais-dev-* do AI Studio para evitar conflitos de cache em dev
+const isAiStudioDevPreview =
+  typeof window !== "undefined" && window.location.hostname.startsWith("ais-dev-");
+
+if ("serviceWorker" in navigator && !isAiStudioDevPreview) {
   window.addEventListener("load", () => {
     try {
-      navigator.serviceWorker.register("/sw.js?v=11").then((reg) => {
-        if (reg && reg.waiting) {
-          reg.waiting.postMessage({ type: "SKIP_WAITING" });
-        }
-        reg.update().catch(() => {});
-        if (reg && reg.active) {
-          reg.active.postMessage({ type: 'START_BACKGROUND_SYNC' });
-        }
-      }).catch((err) => {
-        console.warn("ServiceWorker registration skipped:", err?.message || err);
-      });
+      navigator.serviceWorker
+        .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .then((reg) => {
+          if (!import.meta.env.DEV) {
+            reg.update().catch(() => {});
+            if (reg.active) {
+              reg.active.postMessage({ type: "START_BACKGROUND_SYNC" });
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn("ServiceWorker registration skipped:", err?.message || err);
+        });
     } catch (err) {
       console.warn("ServiceWorker init error:", err);
     }
-    
-    // Listen for navigation messages from the service worker (for pushes)
-    navigator.serviceWorker.addEventListener('message', (event) => {
-      if (event.data && event.data.type === 'NAVIGATE' && event.data.url) {
-        const parts = event.data.url.split('/#');
-        if (parts.length > 1) {
-          window.location.hash = parts[1];
+
+    // Navegação limpa via History API quando o usuário toca em uma notificação
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const data = event.data;
+      if (data && data.type === "NAVIGATE" && typeof data.url === "string" && data.url.trim()) {
+        const clean = data.url.replace(/^\/#/, "");
+        const target = clean.startsWith("/") ? clean : `/${clean}`;
+        if (window.location.pathname !== target) {
+          window.history.pushState({}, "", target);
+          window.dispatchEvent(new PopStateEvent("popstate"));
         }
       }
     });
   });
+}
+
+class RootErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || "Erro inesperado ao carregar o app." };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[CardDigital GM] Root error:", error);
+    try {
+      window.__GM_APP_READY__?.();
+    } catch {}
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#09090B] text-white px-6 text-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#FE540B] flex items-center justify-center font-black text-white text-xl">
+            GM
+          </div>
+          <h1 className="text-lg font-bold">Não foi possível exibir esta tela</h1>
+          <p className="text-sm text-zinc-400 max-w-md">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-5 py-2.5 rounded-full bg-[#FE540B] text-white text-sm font-semibold cursor-pointer hover:opacity-90 transition"
+          >
+            Recarregar aplicativo
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 const rootElement = document.getElementById('root');
@@ -75,6 +126,8 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <App />
+    <RootErrorBoundary>
+      <App />
+    </RootErrorBoundary>
   </React.StrictMode>
 );

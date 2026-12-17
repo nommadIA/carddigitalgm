@@ -4,29 +4,44 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  Crown,
   ExternalLink,
+  FileText,
   Film,
   HardDriveDownload,
   Image as ImageIcon,
+  LayoutGrid,
   Loader2,
   Minus,
   Monitor,
   Move,
   Plus,
+  Receipt,
   RotateCcw,
   Save,
+  Settings,
   ShieldCheck,
+  ShoppingCart,
   Smartphone,
+  Sparkles,
+  StickyNote,
+  Trash2,
   Upload,
+  Users,
+  Wallet,
   X,
 } from "lucide-react";
 import {
+  BannerGalleryIcon,
   BannerGroup,
+  BannerIconConfig,
+  BannerIconFit,
   BannerImageVariant,
   BannerSlotConfig,
   BannerSlotId,
   BannerSlotMeta,
   CAROUSEL_BANNER_SLOTS,
+  DEFAULT_ICON_CONFIG,
   DEFAULT_VARIANT,
   DOWNLOADER_BANNER_SLOTS,
   FramingPreset,
@@ -38,7 +53,9 @@ import {
   createEmptySlotConfig,
   isBannerGifUrl,
   isBannerVideoUrl,
+  normalizeIconConfig,
   normalizeSlotConfig,
+  uploadGlobalBannerIcon,
   uploadGlobalBannerImage,
 } from "../lib/globalBanners";
 import { useGlobalBanners } from "../store/GlobalBannersContext";
@@ -66,10 +83,41 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+function getDefaultSlotIcon(slotId: BannerSlotId) {
+  switch (slotId) {
+    case "hero_budgets":
+      return FileText;
+    case "hero_clients":
+      return Users;
+    case "hero_financial":
+      return Wallet;
+    case "hero_expenses":
+      return Receipt;
+    case "hero_market":
+      return ShoppingCart;
+    case "hero_notes":
+      return StickyNote;
+    case "hero_bio":
+      return Smartphone;
+    case "hero_plans":
+      return Crown;
+    case "hero_configuracoes":
+      return Settings;
+    case "hero_admin":
+      return ShieldCheck;
+    case "motor_download":
+      return HardDriveDownload;
+    default:
+      return LayoutGrid;
+  }
+}
+
 interface SlotCardProps {
   meta: BannerSlotMeta;
   config: BannerSlotConfig;
   highlighted: boolean;
+  iconGallery: BannerGalleryIcon[];
+  onAddGalleryIcons: (icons: BannerGalleryIcon[]) => void;
   onChange: (slotId: BannerSlotId, next: BannerSlotConfig) => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -78,14 +126,19 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
   meta,
   config,
   highlighted,
+  iconGallery,
+  onAddGalleryIcons,
   onChange,
   onNotify,
 }) => {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [uploading, setUploading] = useState(false);
+  const [uploadingIcon, setUploadingIcon] = useState(false);
+  const [showIconPicker, setShowIconPicker] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const iconInputRef = useRef<HTMLInputElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const dragOriginRef = useRef<{
     clientX: number;
@@ -97,6 +150,9 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
   const pinchStartZoomRef = useRef<number>(1);
 
   const variant: BannerImageVariant = config[device] || DEFAULT_VARIANT;
+  const iconConfig: BannerIconConfig = normalizeIconConfig(config.icon);
+  const supportsCustomIcon = meta.group === "top" || meta.group === "downloader";
+  const DefaultSlotIcon = getDefaultSlotIcon(meta.id);
 
   useEffect(() => {
     setUrlInput(variant.url || "");
@@ -110,6 +166,44 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
         ...patch,
       },
     });
+  };
+
+  const patchIcon = (patch: Partial<BannerIconConfig>) => {
+    onChange(meta.id, {
+      ...config,
+      icon: {
+        ...iconConfig,
+        ...patch,
+      },
+    });
+  };
+
+  const handleIconFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadingIcon(true);
+    try {
+      const publicUrl = await uploadGlobalBannerIcon(file, meta.id);
+      const cleanName = file.name.replace(/\.[^/.]+$/, "").slice(0, 40) || meta.title;
+      onAddGalleryIcons([
+        {
+          id: `icon_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          url: publicUrl,
+          name: cleanName,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      patchIcon({ url: publicUrl });
+      onNotify(
+        `Ícone enviado para ${meta.title} e adicionado à galeria. Clique em "Salvar no banco de dados" para publicar.`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || "Erro ao enviar ícone.", true);
+    } finally {
+      setUploadingIcon(false);
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -580,20 +674,28 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
           </div>
         ) : isCarousel ? (
           <div
-            className={`w-full rounded-[18px] overflow-hidden border border-white/10 grid transition-all ${
+            className={`w-full rounded-[20px] overflow-hidden border border-white/10 grid grid-cols-2 items-stretch transition-all ${
               device === "mobile"
-                ? "max-w-[340px] grid-cols-1"
-                : "grid-cols-1 sm:grid-cols-2"
+                ? "max-w-[360px] min-h-[156px]"
+                : "min-h-[214px]"
             }`}
           >
-            <div className="gm-banner-preview-metric p-5 flex flex-col justify-center gap-1 bg-[#131419] min-h-[120px] sm:min-h-[158px]">
-              <span className="text-[12px] font-bold text-[var(--gm-primary,#FE540B)]">
+            <div
+              className={`gm-banner-preview-metric flex flex-col justify-center gap-1 bg-[#131419] min-w-0 ${
+                device === "mobile" ? "p-4 min-h-[156px]" : "p-6 sm:p-7 min-h-[214px]"
+              }`}
+            >
+              <span className="text-[11.5px] sm:text-[12.5px] font-bold text-[var(--gm-primary,#FE540B)] truncate">
                 {meta.title}
               </span>
-              <span className="text-[24px] font-extrabold text-white tracking-[-0.03em] tabular-nums leading-tight">
+              <span
+                className={`font-extrabold text-white tracking-[-0.03em] tabular-nums leading-tight truncate ${
+                  device === "mobile" ? "text-[19px]" : "text-[26px]"
+                }`}
+              >
                 {meta.sampleValue}
               </span>
-              <span className="text-[11.5px] font-medium text-white/65">
+              <span className="text-[11px] sm:text-[12px] font-medium text-white/60 line-clamp-2">
                 {meta.sampleSub}
               </span>
             </div>
@@ -607,7 +709,9 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
               onWheel={handlePreviewWheel}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
-              className={`relative overflow-hidden min-h-[158px] bg-[#181920] flex items-center justify-center select-none touch-none ${
+              className={`relative self-stretch h-full overflow-hidden bg-[#181920] border-l border-white/[0.08] flex items-center justify-center select-none touch-none ${
+                device === "mobile" ? "min-h-[156px]" : "min-h-[214px]"
+              } ${
                 variant.url
                   ? dragging
                     ? "cursor-grabbing"
@@ -617,32 +721,45 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
             >
               {variant.url ? (
                 <>
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-cover bg-no-repeat pointer-events-none select-none"
+                    style={{
+                      backgroundImage: `url("${variant.url}")`,
+                      backgroundPosition: `${variant.posX}% ${variant.posY}%`,
+                      transform: `scale(${Math.max(1, variant.zoom || 1)})`,
+                      transformOrigin: `${variant.posX}% ${variant.posY}%`,
+                    }}
+                  />
                   <img
                     src={variant.url}
                     alt={meta.title}
                     draggable={false}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover absolute inset-0 pointer-events-none select-none"
+                    className="gm-banner-fill-img w-full h-full object-cover absolute inset-0 pointer-events-none select-none"
                     style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
                       objectPosition: `${variant.posX}% ${variant.posY}%`,
-                      transform: `scale(${variant.zoom})`,
+                      transform: `scale(${Math.max(1, variant.zoom || 1)})`,
                       transformOrigin: `${variant.posX}% ${variant.posY}%`,
                     }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent pointer-events-none" />
-                  <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full bg-[#0B0C10]/82 border border-white/15 text-[11px] font-bold text-white tabular-nums inline-flex items-center gap-1.5 pointer-events-none whitespace-nowrap">
-                    <Move size={11} className="text-[var(--gm-primary,#FE540B)]" />
+                  <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full bg-[#0B0C10]/82 border border-white/15 text-[10.5px] font-bold text-white tabular-nums inline-flex items-center gap-1.5 pointer-events-none whitespace-nowrap">
+                    <Move size={10.5} className="text-[var(--gm-primary,#FE540B)]" />
                     <span>
                       X {variant.posX.toFixed(1)}% · Y {variant.posY.toFixed(1)}%
                     </span>
                   </div>
                 </>
               ) : (
-                <div className="flex flex-col items-center gap-2 text-center px-4 pointer-events-none">
+                <div className="flex flex-col items-center gap-2 text-center px-3 pointer-events-none">
                   <div className="w-11 h-11 rounded-[14px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/35 text-[var(--gm-primary,#FE540B)] flex items-center justify-center">
                     <ImageIcon size={20} />
                   </div>
-                  <span className="text-[11.5px] font-semibold text-white/70">
+                  <span className="text-[11px] font-semibold text-white/70">
                     Padrão do tema ativo
                   </span>
                 </div>
@@ -978,8 +1095,19 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
             )}
 
             <div className="relative z-10 flex items-center gap-3.5 min-w-0 pointer-events-none">
-              <div className="w-12 h-12 rounded-[15px] bg-white text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0 shadow-lg">
-                <HardDriveDownload size={21} strokeWidth={2.2} />
+              <div className="w-12 h-12 rounded-[15px] bg-white text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0 shadow-lg overflow-hidden">
+                {iconConfig.url ? (
+                  <img
+                    src={iconConfig.url}
+                    alt={meta.title}
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full rounded-[inherit] ${
+                      iconConfig.fit === "cover" ? "object-cover" : "object-contain p-1.5"
+                    }`}
+                  />
+                ) : (
+                  <HardDriveDownload size={21} strokeWidth={2.2} />
+                )}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
@@ -1060,16 +1188,37 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
               </>
             )}
 
-            <div className="relative z-10 pointer-events-none">
-              <span className="text-[11px] font-bold text-white/85 block">
-                {device === "desktop" ? "Versão Desktop" : "Versão Smartphone"}
-              </span>
-              <span className="text-[20px] font-extrabold text-white tracking-[-0.025em] leading-tight block mt-0.5">
-                {meta.title.replace(/^Banner (do |de )?/i, "")}
-              </span>
-              <span className="text-[12px] font-medium text-white/85 block mt-1 max-w-[90%]">
-                {meta.subtitle}
-              </span>
+            <div className="relative z-10 flex items-center gap-3.5 sm:gap-4 pointer-events-none">
+              <div
+                className={`w-12 h-12 sm:w-14 sm:h-14 ${
+                  meta.id === "hero_dashboard" ? "rounded-full" : "rounded-[15px]"
+                } bg-white text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0 shadow-md overflow-hidden`}
+              >
+                {iconConfig.url ? (
+                  <img
+                    src={iconConfig.url}
+                    alt={meta.title}
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full rounded-[inherit] ${
+                      iconConfig.fit === "cover" ? "object-cover" : "object-contain p-1.5"
+                    }`}
+                  />
+                ) : (
+                  <DefaultSlotIcon size={22} strokeWidth={2.1} />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-bold text-white/85 block">
+                  {device === "desktop" ? "Versão Desktop" : "Versão Smartphone"}
+                </span>
+                <span className="text-[20px] font-extrabold text-white tracking-[-0.025em] leading-tight block mt-0.5 truncate">
+                  {meta.title.replace(/^Banner (do |de )?/i, "")}
+                </span>
+                <span className="text-[12px] font-medium text-white/85 block mt-1 max-w-[92%] truncate">
+                  {meta.subtitle}
+                </span>
+              </div>
             </div>
 
             {variant.url && (
@@ -1254,6 +1403,177 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Ícone Personalizado do Banner (Todos os Banners do Topo + Motor de Download) */}
+      {supportsCustomIcon && (
+        <div className="gm-banner-icon-section pt-3.5 mt-1 border-t border-white/[0.08] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={`w-12 h-12 ${
+                  meta.id === "hero_dashboard" ? "rounded-full" : "rounded-[14px]"
+                } bg-white text-[var(--gm-primary,#FE540B)] border border-black/10 flex items-center justify-center shrink-0 overflow-hidden shadow-sm`}
+              >
+                {iconConfig.url ? (
+                  <img
+                    src={iconConfig.url}
+                    alt={`Ícone ${meta.title}`}
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full rounded-[inherit] ${
+                      iconConfig.fit === "cover" ? "object-cover" : "object-contain p-1.5"
+                    }`}
+                  />
+                ) : (
+                  <DefaultSlotIcon size={21} strokeWidth={2.1} />
+                )}
+              </div>
+
+              <div className="min-w-0">
+                <span className="gm-banner-card-title text-[13px] font-bold block leading-tight truncate">
+                  Ícone do Banner
+                </span>
+                <span className="gm-banner-card-meta text-[11.5px] block mt-0.5 truncate">
+                  {iconConfig.url
+                    ? "Ícone personalizado ativo · 512 × 512 px"
+                    : "512 × 512 px · PNG, SVG ou WEBP transparente"}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <input
+                ref={iconInputRef}
+                type="file"
+                accept="image/png,image/webp,image/svg+xml,image/jpeg,image/gif"
+                onChange={handleIconFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => iconInputRef.current?.click()}
+                disabled={uploadingIcon}
+                className="gm-banner-upload-btn h-8.5 px-3 rounded-[10px] text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all disabled:opacity-60"
+              >
+                {uploadingIcon ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Upload size={13} />
+                )}
+                <span>{uploadingIcon ? "Enviando..." : "Enviar ícone"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowIconPicker((v) => !v)}
+                className={`gm-banner-preset-btn h-8.5 px-3 rounded-[10px] text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                  showIconPicker ? "is-active" : ""
+                }`}
+              >
+                <Sparkles size={12.5} />
+                <span>Galeria ({iconGallery.length})</span>
+              </button>
+
+              {iconConfig.url && (
+                <button
+                  type="button"
+                  onClick={() => patchIcon({ ...DEFAULT_ICON_CONFIG })}
+                  className="gm-banner-secondary-btn h-8.5 px-2.5 rounded-[10px] text-[11.5px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-all"
+                  title="Voltar para o ícone padrão"
+                >
+                  <RotateCcw size={12} />
+                  <span>Padrão</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Ajuste de Enquadramento do Ícone (Ajustar transparente vs Preencher quadrado) */}
+          {iconConfig.url && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="gm-banner-card-meta text-[11.5px] font-medium">
+                Ajuste do ícone na caixa
+              </span>
+              <div className="inline-flex items-center gap-1">
+                {(
+                  [
+                    { id: "contain", label: "Ajustar (PNG/SVG)" },
+                    { id: "cover", label: "Preencher tudo" },
+                  ] as Array<{ id: BannerIconFit; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => patchIcon({ fit: opt.id })}
+                    className={`gm-banner-preset-btn h-7 px-2.5 rounded-[8px] text-[11px] font-semibold cursor-pointer transition-all ${
+                      iconConfig.fit === opt.id ? "is-active" : ""
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Seletor Inline da Galeria de Ícones */}
+          {showIconPicker && (
+            <div className="gm-banner-zoom-bar rounded-[14px] border p-3 space-y-2.5 animate-fadeIn">
+              <div className="flex items-center justify-between gap-2">
+                <span className="gm-banner-card-meta text-[11.5px] font-semibold">
+                  Toque em um ícone da galeria para aplicar neste banner
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowIconPicker(false)}
+                  className="gm-banner-card-meta hover:opacity-100 opacity-75 cursor-pointer"
+                  aria-label="Fechar galeria"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              {iconGallery.length === 0 ? (
+                <div className="py-4 text-center space-y-2">
+                  <p className="gm-banner-card-meta text-[12px]">
+                    Sua galeria de ícones ainda está vazia. Envie um ou vários ícones acima ou clique em &ldquo;Enviar ícone&rdquo;.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-8 gap-2">
+                  {iconGallery.map((item) => {
+                    const isSelected = iconConfig.url === item.url;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => patchIcon({ url: item.url })}
+                        title={item.name || "Selecionar ícone"}
+                        className={`relative aspect-square rounded-[12px] bg-white border-2 p-1.5 flex items-center justify-center overflow-hidden transition-all cursor-pointer active:scale-95 ${
+                          isSelected
+                            ? "border-[var(--gm-primary,#FE540B)] ring-2 ring-[var(--gm-primary,#FE540B)]/35 scale-[1.03]"
+                            : "border-black/10 hover:border-[var(--gm-primary,#FE540B)]/60"
+                        }`}
+                      >
+                        <img
+                          src={item.url}
+                          alt={item.name || "Ícone"}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                        {isSelected && (
+                          <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[var(--gm-primary,#FE540B)] text-white flex items-center justify-center shadow">
+                            <Check size={10} strokeWidth={3} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </article>
   );
 };
@@ -1290,6 +1610,11 @@ export default function AdminBannersPage({
   const [draftSlots, setDraftSlots] = useState<
     Partial<Record<BannerSlotId, BannerSlotConfig>>
   >(() => JSON.parse(JSON.stringify(banners.slots || {})));
+  const [draftIconGallery, setDraftIconGallery] = useState<BannerGalleryIcon[]>(
+    () => JSON.parse(JSON.stringify(banners.iconGallery || []))
+  );
+  const [uploadingGalleryIcons, setUploadingGalleryIcons] = useState(false);
+  const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -1315,8 +1640,9 @@ export default function AdminBannersPage({
   useEffect(() => {
     if (!hasChanges) {
       setDraftSlots(JSON.parse(JSON.stringify(banners.slots || {})));
+      setDraftIconGallery(JSON.parse(JSON.stringify(banners.iconGallery || [])));
     }
-  }, [banners.slots, hasChanges]);
+  }, [banners.slots, banners.iconGallery, hasChanges]);
 
   const visibleSlots = useMemo(() => {
     if (activeTab === "carousel") return CAROUSEL_BANNER_SLOTS;
@@ -1374,6 +1700,67 @@ export default function AdminBannersPage({
     setHasChanges(true);
   };
 
+  const handleAddGalleryIcons = (newIcons: BannerGalleryIcon[]) => {
+    if (!newIcons.length) return;
+    setDraftIconGallery((prev) => {
+      const existingUrls = new Set(prev.map((i) => i.url));
+      const uniqueNew = newIcons.filter((i) => i.url && !existingUrls.has(i.url));
+      return [...uniqueNew, ...prev];
+    });
+    setHasChanges(true);
+  };
+
+  const handleRemoveGalleryIcon = (iconId: string) => {
+    setDraftIconGallery((prev) => prev.filter((item) => item.id !== iconId));
+    setHasChanges(true);
+  };
+
+  const handleBatchGalleryUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+
+    setUploadingGalleryIcons(true);
+    try {
+      const uploaded: BannerGalleryIcon[] = [];
+      let failedCount = 0;
+
+      for (const file of files) {
+        try {
+          const url = await uploadGlobalBannerIcon(file, "gallery");
+          uploaded.push({
+            id: `icon_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            url,
+            name: file.name.replace(/\.[^/.]+$/, "").slice(0, 40) || "Ícone",
+            createdAt: new Date().toISOString(),
+          });
+        } catch {
+          failedCount += 1;
+        }
+      }
+
+      if (uploaded.length > 0) {
+        handleAddGalleryIcons(uploaded);
+        showNotice(
+          `${uploaded.length} ${
+            uploaded.length === 1 ? "ícone enviado" : "ícones enviados"
+          } para a galeria${
+            failedCount > 0 ? ` (${failedCount} ignorado${failedCount > 1 ? "s" : ""})` : ""
+          }. Clique em "Salvar no banco de dados" para publicar.`
+        );
+      } else {
+        showNotice(
+          "Não foi possível enviar os ícones. Use PNG, SVG, WEBP, JPG ou GIF (até 4 MB).",
+          true
+        );
+      }
+    } finally {
+      setUploadingGalleryIcons(false);
+    }
+  };
+
   const handleTabSwitch = (nextTab: BannerGroup) => {
     setActiveTab(nextTab);
     if (!embedded) {
@@ -1395,10 +1782,10 @@ export default function AdminBannersPage({
   const handleSaveAll = async () => {
     setSaving(true);
     try {
-      await saveSlots(draftSlots);
+      await saveSlots(draftSlots, draftIconGallery);
       setHasChanges(false);
       showNotice(
-        "Banners salvos no banco de dados e publicados automaticamente para todos os usuários!"
+        "Banners e galeria de ícones salvos no banco de dados e publicados automaticamente para todos os usuários!"
       );
     } catch (err: any) {
       showNotice(
@@ -1640,6 +2027,87 @@ export default function AdminBannersPage({
         </div>
       </div>
 
+      {/* Galeria Compartilhada de Ícones (disponível para todos os Banners do Topo e Motor de Download) */}
+      {(activeTab === "top" || activeTab === "downloader") && (
+        <section className="gm-banner-editor-card rounded-[20px] sm:rounded-[22px] border p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-[13px] bg-[var(--gm-primary,#FE540B)]/14 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                <Sparkles size={18} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="gm-banner-card-title text-[15px] sm:text-[16px] font-extrabold tracking-[-0.02em] leading-tight truncate">
+                  Galeria de Ícones dos Banners ({draftIconGallery.length})
+                </h2>
+                <p className="gm-banner-card-meta text-[12px] mt-0.5 leading-snug">
+                  Envie um ou vários ícones (512 × 512 px · PNG, SVG, WEBP ou GIF) para aplicar em qualquer banner do topo ou no Motor de Download.
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <input
+                ref={galleryFileInputRef}
+                type="file"
+                multiple
+                accept="image/png,image/webp,image/svg+xml,image/jpeg,image/gif"
+                onChange={handleBatchGalleryUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => galleryFileInputRef.current?.click()}
+                disabled={uploadingGalleryIcons}
+                className="gm-banner-upload-btn h-10 px-4 rounded-full text-[12.5px] font-bold inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer transition-all disabled:opacity-60"
+              >
+                {uploadingGalleryIcons ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Upload size={14} />
+                )}
+                <span>
+                  {uploadingGalleryIcons ? "Enviando ícones..." : "Subir ícones na galeria"}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {draftIconGallery.length === 0 ? (
+            <div className="gm-banner-zoom-bar rounded-[14px] border px-4 py-4 text-center">
+              <p className="gm-banner-card-meta text-[12.5px]">
+                Nenhum ícone na galeria ainda. Clique em <strong className="gm-banner-card-title">Subir ícones na galeria</strong> para carregar vários ícones de uma vez e aplicá-los nos cards abaixo.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2.5">
+              {draftIconGallery.map((item) => (
+                <div
+                  key={item.id}
+                  className="group relative aspect-square rounded-[14px] bg-white border border-black/10 p-2 flex items-center justify-center overflow-hidden shadow-sm"
+                  title={item.name || "Ícone da galeria"}
+                >
+                  <img
+                    src={item.url}
+                    alt={item.name || "Ícone"}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveGalleryIcon(item.id)}
+                    aria-label="Remover ícone da galeria"
+                    title="Remover da galeria"
+                    className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Grade de Cards (em Planos separa Miniaturas do Início e Cards em Tamanho Real) */}
       {activeTab === "plans" ? (
         <div className="space-y-8">
@@ -1669,6 +2137,8 @@ export default function AdminBannersPage({
                   meta={meta}
                   config={draftSlots[meta.id] || createEmptySlotConfig()}
                   highlighted={focusSlotParam === meta.id}
+                  iconGallery={draftIconGallery}
+                  onAddGalleryIcons={handleAddGalleryIcons}
                   onChange={handleSlotChange}
                   onNotify={showNotice}
                 />
@@ -1702,6 +2172,8 @@ export default function AdminBannersPage({
                   meta={meta}
                   config={draftSlots[meta.id] || createEmptySlotConfig()}
                   highlighted={focusSlotParam === meta.id}
+                  iconGallery={draftIconGallery}
+                  onAddGalleryIcons={handleAddGalleryIcons}
                   onChange={handleSlotChange}
                   onNotify={showNotice}
                 />
@@ -1717,6 +2189,8 @@ export default function AdminBannersPage({
               meta={meta}
               config={draftSlots[meta.id] || createEmptySlotConfig()}
               highlighted={focusSlotParam === meta.id}
+              iconGallery={draftIconGallery}
+              onAddGalleryIcons={handleAddGalleryIcons}
               onChange={handleSlotChange}
               onNotify={showNotice}
             />
@@ -1730,6 +2204,8 @@ export default function AdminBannersPage({
               meta={meta}
               config={draftSlots[meta.id] || createEmptySlotConfig()}
               highlighted={focusSlotParam === meta.id}
+              iconGallery={draftIconGallery}
+              onAddGalleryIcons={handleAddGalleryIcons}
               onChange={handleSlotChange}
               onNotify={showNotice}
             />

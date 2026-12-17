@@ -3,6 +3,11 @@ import { createRequire } from "module";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import {
+  evaluateDueRemindersForTimezone,
+  pruneFiredKeys,
+  type ServerSyncedReminder,
+} from "./pushReminderEvaluator";
 
 const require = createRequire(import.meta.url);
 const webpush = require("web-push") as typeof import("web-push");
@@ -18,9 +23,12 @@ export interface StoredPushSubscription {
   platform: string;
   userAgent: string;
   updatedAt: number;
+  reminders?: ServerSyncedReminder[];
+  firedKeys?: Record<string, number>;
+  muted?: boolean;
 }
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 256 * 1024;
 const MAX_STORED_SUBS = 4000;
 const subscriptionsByEndpoint = new Map<string, StoredPushSubscription>();
 
@@ -57,6 +65,9 @@ function loadDiskSubscriptionsOnce() {
             platform: item.platform || "web",
             userAgent: item.userAgent || "unknown",
             updatedAt: Number(item.updatedAt) || Date.now(),
+            reminders: Array.isArray(item.reminders) ? item.reminders : undefined,
+            firedKeys: item.firedKeys && typeof item.firedKeys === "object" ? item.firedKeys : undefined,
+            muted: Boolean(item.muted),
           });
         }
       }
@@ -482,6 +493,13 @@ export async function handlePushSubscribe(req: IncomingMessage, res: ServerRespo
       updatedAt: Date.now(),
     };
 
+    const existing = subscriptionsByEndpoint.get(record.endpoint);
+    if (existing) {
+      record.reminders = existing.reminders;
+      record.firedKeys = existing.firedKeys;
+      record.muted = existing.muted;
+    }
+
     upsertMemorySubscription(record);
     void upsertSubscriptionToSupabase(record, req);
 
@@ -748,8 +766,129 @@ export async function handlePushDispatch(req: IncomingMessage, res: ServerRespon
   }
 }
 
+export async function handlePushSyncReminders(req: IncomingMessage, res: ServerResponse) {
+  try {
+    loadDiskSubscriptionsOnce();
+    const body = await readJsonBody(req);
+    const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    if (!endpoint && !userId) {
+      return sendJson(res, 400, { ok: false, error: "endpoint ou userId obrigatório." });
+    }
+
+    const reminders = Array.isArray(body.reminders)
+      ? (body.reminders.slice(0, 150) as ServerSyncedReminder[])
+      : [];
+    const firedKeys = pruneFiredKeys(body.firedKeys || {});
+    const timezone = sanitizeShortText(body.timezone, "America/Sao_Paulo", 80);
+    const muted = Boolean(body.muted);
+
+    let updatedMemory = 0;
+    for (const sub of subscriptionsByEndpoint.values()) {
+      if ((endpoint && sub.endpoint === endpoint) || (!endpoint && userId && sub.userId === userId)) {
+        sub.reminders = reminders;
+        sub.firedKeys = { ...(sub.firedKeys || {}), ...firedKeys };
+        sub.timezone = timezone;
+        sub.muted = muted;
+        sub.updatedAt = Date.now();
+        updatedMemory++;
+      }
+    }
+    if (updatedMemory > 0) scheduleDiskFlush();
+
+    // Espelha no Supabase para persistência entre reinícios e Netlify Scheduled Cron
+    const cfg = getSupabaseServerConfig(req);
+    if (cfg) {
+      const filterQuery = endpoint
+        ? `endpoint=eq.${encodeURIComponent(endpoint)}`
+        : `user_id=eq.${encodeURIComponent(userId)}&active=eq.true`;
+      await fetch(`${cfg.url}/rest/v1/push_subscriptions?${filterQuery}`, {
+        method: "PATCH",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({
+          reminders_json: reminders,
+          fired_keys_json: firedKeys,
+          timezone,
+          muted,
+          updated_at: new Date().toISOString(),
+        }),
+      }).catch(() => {});
+    }
+
+    return sendJson(res, 200, { ok: true, synced: true, count: reminders.length, updatedMemory });
+  } catch (err: any) {
+    return sendJson(res, 400, { ok: false, error: err?.message || "Erro ao sincronizar lembretes." });
+  }
+}
+
+export async function runNodeScheduledPushSweep(): Promise<{ checked: number; sent: number; failed: number }> {
+  loadDiskSubscriptionsOnce();
+  ensureVapidConfigured();
+  const nowMs = Date.now();
+  let checked = 0;
+  let sent = 0;
+  let failed = 0;
+  let dirty = false;
+
+  for (const sub of Array.from(subscriptionsByEndpoint.values())) {
+    if (!Array.isArray(sub.reminders) || sub.reminders.length === 0) continue;
+    checked++;
+    const { due, nextFiredKeys } = evaluateDueRemindersForTimezone(
+      sub.reminders,
+      sub.firedKeys,
+      sub.timezone || "America/Sao_Paulo",
+      nowMs
+    );
+    if (due.length === 0) continue;
+
+    let anyOk = false;
+    for (const notif of due) {
+      const r = await sendToSubscription(
+        sub,
+        {
+          ...notif,
+          silent: Boolean(sub.muted) && !notif.critical,
+          timestamp: nowMs,
+        },
+        notif.priority
+      );
+      if (r.ok) {
+        sent++;
+        anyOk = true;
+      } else {
+        failed++;
+      }
+    }
+
+    if (anyOk) {
+      sub.firedKeys = nextFiredKeys;
+      dirty = true;
+    }
+  }
+
+  if (dirty) scheduleDiskFlush();
+  return { checked, sent, failed };
+}
+
+let schedulerTimer: ReturnType<typeof setInterval> | null = null;
+function ensureNodePushScheduler() {
+  if (schedulerTimer) return;
+  schedulerTimer = setInterval(() => {
+    void runNodeScheduledPushSweep().catch(() => {});
+  }, 60 * 1000);
+  if (typeof schedulerTimer.unref === "function") {
+    schedulerTimer.unref();
+  }
+}
+
 export function attachPushMiddlewares(server: any) {
   loadDiskSubscriptionsOnce();
+  ensureNodePushScheduler();
 
   // Garante cabeçalhos obrigatórios para /sw.js (sempre atualizado + escopo raiz)
   server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -791,6 +930,16 @@ export function attachPushMiddlewares(server: any) {
     }
   });
 
+  server.middlewares.use("/api/push/sync-reminders", (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === "OPTIONS") return setCorsOptions(res);
+    if (req.method === "POST") {
+      void handlePushSyncReminders(req, res);
+    } else {
+      res.statusCode = 405;
+      res.end("Method Not Allowed");
+    }
+  });
+
   server.middlewares.use("/api/push/send-test", (req: IncomingMessage, res: ServerResponse) => {
     if (req.method === "OPTIONS") return setCorsOptions(res);
     if (req.method === "POST") {
@@ -805,6 +954,18 @@ export function attachPushMiddlewares(server: any) {
     if (req.method === "OPTIONS") return setCorsOptions(res);
     if (req.method === "POST") {
       void handlePushDispatch(req, res);
+    } else {
+      res.statusCode = 405;
+      res.end("Method Not Allowed");
+    }
+  });
+
+  server.middlewares.use("/api/push/cron-run", (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method === "OPTIONS") return setCorsOptions(res);
+    if (req.method === "POST" || req.method === "GET") {
+      void runNodeScheduledPushSweep()
+        .then((stats) => sendJson(res, 200, { ok: true, ...stats }))
+        .catch((err) => sendJson(res, 500, { ok: false, error: err?.message || "Erro no cron." }));
     } else {
       res.statusCode = 405;
       res.end("Method Not Allowed");

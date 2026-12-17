@@ -1,1 +1,4 @@
-/*  /index.html  200
+/api/push/*   /.netlify/functions/push-api/api/push/:splat    200!
+/api/media-*  /.netlify/functions/media-api/api/media-:splat  200!
+/api/health   /.netlify/functions/media-api/api/health        200!
+/*            /index.html                                      200

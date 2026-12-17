@@ -4080,12 +4080,7 @@ export default function Configuracoes() {
             }`}
             title="Arraste para cima ou para baixo para reposicionar"
           >
-            <div className="gm-save-capsule-shell liquid-glass relative pt-2.5 pb-1.5 px-1.5 rounded-[28px] flex flex-col items-center">
-              {/* Indicador tátil iOS para mover verticalmente */}
-              <div
-                aria-hidden="true"
-                className="gm-save-capsule-grab w-9 h-[3.5px] rounded-full mb-1.5 pointer-events-none"
-              />
+            <div className="gm-save-capsule-shell liquid-glass relative p-2 rounded-full flex items-center justify-center">
               <button
                 type="button"
                 onClick={() => {

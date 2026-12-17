@@ -3,7 +3,6 @@ import {
   Download,
   Video,
   Music,
-  Clipboard,
   Check,
   Film,
   Trash2,
@@ -36,6 +35,7 @@ import { resolveBannerVariantForViewport } from "../../lib/globalBanners";
 import { useGlobalBanners } from "../../store/GlobalBannersContext";
 import {
   BannerEditPencilButton,
+  BannerSlotIcon,
   TopBannerBackground,
 } from "../banners/GlobalBannerOverlay";
 
@@ -230,8 +230,34 @@ export const MediaDownloader: React.FC = React.memo(() => {
   const [mdmConnections, setMdmConnections] = useState<number>(loadInitialConnections);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [startingSection, setStartingSection] = useState<MediaSection | null>(null);
+  const [justCompletedSection, setJustCompletedSection] = useState<Record<MediaSection, boolean>>({
+    video: false,
+    audio: false,
+    image: false,
+  });
+  const completionTimersRef = useRef<Partial<Record<MediaSection, number>>>({});
   const activeControllers = useRef<Map<string, AbortController>>(new Map());
   const activeBlobs = useRef<Map<string, Blob>>(new Map());
+
+  useEffect(() => {
+    const timers = completionTimersRef.current;
+    return () => {
+      (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
+        if (timers[sec]) window.clearTimeout(timers[sec]);
+      });
+    };
+  }, []);
+
+  const markSectionCompleted = (sec: MediaSection) => {
+    setJustCompletedSection((prev) => ({ ...prev, [sec]: true }));
+    if (completionTimersRef.current[sec]) {
+      window.clearTimeout(completionTimersRef.current[sec]);
+    }
+    completionTimersRef.current[sec] = window.setTimeout(() => {
+      setJustCompletedSection((prev) => ({ ...prev, [sec]: false }));
+    }, 2600);
+  };
 
   // Cache de miniaturas e metadados detectados automaticamente por URL
   const [linkPreviews, setLinkPreviews] = useState<
@@ -663,91 +689,105 @@ export const MediaDownloader: React.FC = React.memo(() => {
   const handleStartBatchDownloads = async () => {
     const validLinks = currentUrlList.map((u) => u.trim()).filter((u) => u.startsWith("http"));
     if (validLinks.length === 0) {
+      const hasActiveInSection =
+        startingSection === activeSection ||
+        queuesBySection[activeSection].some(
+          (t) => t.status === "downloading" || t.status === "extracting"
+        );
+      if (hasActiveInSection) return;
       setToastMessage("Insira pelo menos um link válido para iniciar o download.");
       return;
     }
 
-    const bucketTasks: Record<MediaSection, BatchDownloadTask[]> = {
-      video: [],
-      audio: [],
-      image: [],
-    };
+    const secStarted = activeSection;
+    setStartingSection(secStarted);
+    setJustCompletedSection((prev) => ({ ...prev, [secStarted]: false }));
 
-    // Resolve rapidamente metadados pendentes de links potenciais de carrossel na aba Imagem
-    const resolvedMetaByUrl: Record<string, MediaMetadata | undefined> = {};
-    await Promise.all(
-      validLinks.map(async (url) => {
-        const existing = linkPreviews[url]?.metadata;
-        if (existing) {
-          resolvedMetaByUrl[url] = existing;
-          return;
-        }
-        const plat = detectPlatform(url);
-        if (
-          (activeSection === "image" || plat === "instagram") &&
-          (plat === "instagram" || plat === "tiktok" || plat === "twitter")
-        ) {
-          try {
-            const resolved = await fetchMediaMetadata(url);
-            resolvedMetaByUrl[url] = resolved;
-            setLinkPreviews((prev) => ({
-              ...prev,
-              [url]: { loading: false, metadata: resolved },
-            }));
-          } catch {}
-        }
-      })
-    );
+    try {
+      const bucketTasks: Record<MediaSection, BatchDownloadTask[]> = {
+        video: [],
+        audio: [],
+        image: [],
+      };
 
-    validLinks.forEach((url, i) => {
-      const previewMeta = resolvedMetaByUrl[url] || linkPreviews[url]?.metadata;
-      const { targetSection, targetQuality } = resolveTaskSectionAndQuality(
-        activeSection,
-        url,
-        previewMeta
+      // Resolve rapidamente metadados pendentes de links potenciais de carrossel na aba Imagem
+      const resolvedMetaByUrl: Record<string, MediaMetadata | undefined> = {};
+      await Promise.all(
+        validLinks.map(async (url) => {
+          const existing = linkPreviews[url]?.metadata;
+          if (existing) {
+            resolvedMetaByUrl[url] = existing;
+            return;
+          }
+          const plat = detectPlatform(url);
+          if (
+            (secStarted === "image" || plat === "instagram") &&
+            (plat === "instagram" || plat === "tiktok" || plat === "twitter")
+          ) {
+            try {
+              const resolved = await fetchMediaMetadata(url);
+              resolvedMetaByUrl[url] = resolved;
+              setLinkPreviews((prev) => ({
+                ...prev,
+                [url]: { loading: false, metadata: resolved },
+              }));
+            } catch {}
+          }
+        })
       );
-      const carouselSlides = targetSection === "image" ? getCarouselImageSlides(previewMeta) : [];
 
-      if (previewMeta && carouselSlides.length > 1) {
-        carouselSlides.forEach((slide) => {
-          const slideTask = createTaskObject(
-            "image",
-            qualityBySection.image || targetQuality,
-            url,
-            `${i}_c${slide.index}`,
-            previewMeta,
-            { slide, total: carouselSlides.length }
-          );
-          bucketTasks.image.push(slideTask);
-        });
-      } else {
-        const task = createTaskObject(targetSection, targetQuality, url, String(i), previewMeta);
-        bucketTasks[targetSection].push(task);
-      }
-    });
+      validLinks.forEach((url, i) => {
+        const previewMeta = resolvedMetaByUrl[url] || linkPreviews[url]?.metadata;
+        const { targetSection, targetQuality } = resolveTaskSectionAndQuality(
+          secStarted,
+          url,
+          previewMeta
+        );
+        const carouselSlides = targetSection === "image" ? getCarouselImageSlides(previewMeta) : [];
 
-    setQueuesBySection((prev) => ({
-      video: [...bucketTasks.video, ...prev.video],
-      audio: [...bucketTasks.audio, ...prev.audio],
-      image: [...bucketTasks.image, ...prev.image],
-    }));
+        if (previewMeta && carouselSlides.length > 1) {
+          carouselSlides.forEach((slide) => {
+            const slideTask = createTaskObject(
+              "image",
+              qualityBySection.image || targetQuality,
+              url,
+              `${i}_c${slide.index}`,
+              previewMeta,
+              { slide, total: carouselSlides.length }
+            );
+            bucketTasks.image.push(slideTask);
+          });
+        } else {
+          const task = createTaskObject(targetSection, targetQuality, url, String(i), previewMeta);
+          bucketTasks[targetSection].push(task);
+        }
+      });
 
-    // Limpa apenas os campos da seção atual
-    setSectionUrls(activeSection, () => [""]);
+      setQueuesBySection((prev) => ({
+        video: [...bucketTasks.video, ...prev.video],
+        audio: [...bucketTasks.audio, ...prev.audio],
+        image: [...bucketTasks.image, ...prev.image],
+      }));
 
-    const totalAdded =
-      bucketTasks.video.length + bucketTasks.audio.length + bucketTasks.image.length;
-    setToastMessage(
-      bucketTasks.image.length > validLinks.length
-        ? `${bucketTasks.image.length} imagens separadas do carrossel iniciadas!`
-        : `${totalAdded} download(s) iniciado(s) e registrado(s) por seção!`
-    );
+      // Limpa apenas os campos da seção atual
+      setSectionUrls(secStarted, () => [""]);
 
-    (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-      if (bucketTasks[sec].length > 0) {
-        runTasksWithConcurrency(sec, bucketTasks[sec], 3);
-      }
-    });
+      const totalAdded =
+        bucketTasks.video.length + bucketTasks.audio.length + bucketTasks.image.length;
+      setToastMessage(
+        bucketTasks.image.length > validLinks.length
+          ? `${bucketTasks.image.length} imagens separadas do carrossel iniciadas!`
+          : `${totalAdded} download(s) iniciado(s) e registrado(s) por seção!`
+      );
+
+      (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
+        if (bucketTasks[sec].length > 0) {
+          runTasksWithConcurrency(sec, bucketTasks[sec], 3);
+        }
+      });
+    } finally {
+      setStartingSection((prev) => (prev === secStarted ? null : prev));
+    }
   };
 
   // --- Motor de Download Individual com Suporte a Pausa & Retomada (Início Imediato!) ---
@@ -942,6 +982,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
             minute: "2-digit",
           }),
         });
+        markSectionCompleted(sec);
       } else if (controller.signal.aborted || result.error?.includes("pausado")) {
         updateTask(sec, task.id, {
           serverJobId: result.jobId || task.serverJobId,
@@ -1061,20 +1102,31 @@ export const MediaDownloader: React.FC = React.memo(() => {
       : validLinks.length;
   const totalCount = currentQueue.length;
   const completedCount = currentQueue.filter((t) => t.status === "completed").length;
-  const downloadingCount = currentQueue.filter(
+  const activeSectionTasks = currentQueue.filter(
     (t) => t.status === "downloading" || t.status === "extracting"
-  ).length;
+  );
+  const downloadingCount = activeSectionTasks.length;
   const pausedCount = currentQueue.filter((t) => t.status === "paused").length;
+  const isSectionBusy = startingSection === activeSection || activeSectionTasks.length > 0;
+  const activeSectionProgress =
+    activeSectionTasks.length > 0
+      ? Math.round(
+          activeSectionTasks.reduce((sum, t) => sum + (t.percentage || 0), 0) /
+            activeSectionTasks.length
+        )
+      : 0;
+  const isSectionJustCompleted = !isSectionBusy && Boolean(justCompletedSection[activeSection]);
 
   const allActiveDownloads =
     queuesBySection.video.filter((t) => t.status === "downloading" || t.status === "extracting").length +
     queuesBySection.audio.filter((t) => t.status === "downloading" || t.status === "extracting").length +
     queuesBySection.image.filter((t) => t.status === "downloading" || t.status === "extracting").length;
 
-  const renderSectionIcon = (sec: MediaSection, size = 15) => {
-    if (sec === "video") return <Video size={size} className="shrink-0" />;
-    if (sec === "audio") return <Music size={size} className="shrink-0" />;
-    return <ImageIcon size={size} className="shrink-0" />;
+  const renderSectionIcon = (sec: MediaSection, size = 15, isSelected = false) => {
+    const cls = isSelected ? "text-white shrink-0" : "gm-dl-seg-ico gm-btn-icon-ink shrink-0";
+    if (sec === "video") return <Video size={size} strokeWidth={2.2} className={cls} />;
+    if (sec === "audio") return <Music size={size} strokeWidth={2.2} className={cls} />;
+    return <ImageIcon size={size} strokeWidth={2.2} className={cls} />;
   };
 
   const sectionMeta: Record<
@@ -1083,22 +1135,30 @@ export const MediaDownloader: React.FC = React.memo(() => {
       label: string;
       placeholder: string;
       ctaLabel: string;
+      busyLabel: string;
+      doneLabel: string;
     }
   > = {
     video: {
       label: "Vídeo",
       placeholder: "Cole o link do vídeo (YouTube, Instagram, TikTok...)",
       ctaLabel: "Baixar vídeo",
+      busyLabel: "Baixando vídeo",
+      doneLabel: "Vídeo concluído!",
     },
     audio: {
       label: "Áudio",
       placeholder: "Cole o link para extrair áudio MP3...",
       ctaLabel: "Extrair áudio",
+      busyLabel: "Extraindo áudio",
+      doneLabel: "Áudio concluído!",
     },
     image: {
       label: "Imagem",
       placeholder: "Cole o link da foto (Instagram, Pinterest, X...)",
       ctaLabel: "Baixar imagem",
+      busyLabel: "Baixando imagem",
+      doneLabel: "Imagem concluída!",
     },
   };
 
@@ -1124,7 +1184,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
           slotId="motor_download"
           group="downloader"
           showEditButton={false}
-          scrimBackground="linear-gradient(96deg, rgba(8,10,16,0.78) 0%, rgba(8,10,16,0.48) 54%, rgba(8,10,16,0.34) 100%)"
+          scrimBackground="linear-gradient(96deg, rgba(8,10,16,0.82) 0%, rgba(8,10,16,0.52) 54%, rgba(8,10,16,0.34) 100%)"
         />
 
         {/* Botão Principal de Expandir / Recolher */}
@@ -1133,9 +1193,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
           onClick={() => setIsExpanded((v) => !v)}
           aria-expanded={isExpanded}
           data-align="between"
-          className={`gm-dl-hero-trigger relative z-10 w-full min-h-[98px] sm:min-h-[114px] text-left px-4 sm:px-6 py-5 sm:py-6 flex items-center justify-between gap-3.5 active:scale-[0.995] transition-all duration-200 cursor-pointer overflow-hidden ${
+          className={`gm-dl-hero-trigger relative z-10 w-full min-h-[96px] sm:min-h-[112px] text-left px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between gap-3 active:scale-[0.995] transition-all duration-200 cursor-pointer overflow-hidden ${
             hasCustomBanner ? "has-custom-banner" : ""
-          } ${canEditBanners ? "pr-11 sm:pr-12" : ""}`}
+          }`}
         >
           {/* Iluminação arquitetural sutil quando usa o visual padrão (sem banner) */}
           {!hasCustomBanner && (
@@ -1155,46 +1215,68 @@ export const MediaDownloader: React.FC = React.memo(() => {
             </>
           )}
 
-          <div className="relative z-10 flex items-center gap-3.5 sm:gap-4 min-w-0">
-            <div className="gm-dl-hero-icon w-12 h-12 sm:w-14 sm:h-14 rounded-[15px] sm:rounded-[18px] bg-white flex items-center justify-center shrink-0">
-              <HardDriveDownload size={22} strokeWidth={2.2} className="sm:w-6 sm:h-6" />
+          <div className="relative z-10 flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+            <div className="gm-dl-hero-icon w-12 h-12 sm:w-14 sm:h-14 rounded-[15px] sm:rounded-[18px] bg-white flex items-center justify-center shrink-0 overflow-hidden">
+              <BannerSlotIcon
+                slotId="motor_download"
+                alt="Motor de Download"
+                fallback={
+                  <HardDriveDownload size={22} strokeWidth={2.2} className="sm:w-6 sm:h-6" />
+                }
+              />
             </div>
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                <span className="gm-dl-hero-title text-[16.5px] sm:text-[19px] font-extrabold tracking-[-0.025em] truncate leading-tight">
+                <span className="gm-dl-hero-title text-[16.5px] sm:text-[19px] font-extrabold tracking-[-0.025em] leading-tight whitespace-nowrap truncate">
                   Motor de Download
                 </span>
+                {/* Pill ao lado do título apenas em sm+ para nunca cortar o título no celular */}
                 {allActiveDownloads > 0 ? (
-                  <span className="gm-dl-hero-pill inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
-                    <Loader2 size={10.5} className="animate-spin shrink-0" />
+                  <span className="gm-dl-hero-pill hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
+                    <Loader2 size={10.5} className="text-white animate-spin shrink-0" />
                     <span>
                       {allActiveDownloads} ativo{allActiveDownloads > 1 ? "s" : ""}
                     </span>
                   </span>
                 ) : totalQueueCount > 0 ? (
-                  <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
+                  <span className="gm-dl-hero-pill hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
                     {totalQueueCount} na fila
                   </span>
                 ) : (
-                  <span className="gm-dl-hero-pill inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0">
+                  <span className="gm-dl-hero-pill hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold whitespace-nowrap shrink-0">
                     4K · MP3
                   </span>
                 )}
               </div>
 
-              <div className="gm-dl-hero-sub text-[12px] sm:text-[13px] font-semibold mt-1.5 flex items-center gap-2 truncate">
-                <span className="inline-flex items-center gap-1.5">
+              <div className="gm-dl-hero-sub text-[12px] sm:text-[13px] font-semibold mt-1 flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                   <span>Vídeo</span>
-                  <span aria-hidden="true" className="w-1 h-1 rounded-full bg-white/55 inline-block" />
+                  <span aria-hidden="true" className="opacity-55">·</span>
                   <span>Áudio</span>
-                  <span aria-hidden="true" className="w-1 h-1 rounded-full bg-white/55 inline-block" />
+                  <span aria-hidden="true" className="opacity-55">·</span>
                   <span>Imagem</span>
                 </span>
+
+                {/* Status compacto inline no mobile (sem esmagar o título) */}
+                {allActiveDownloads > 0 ? (
+                  <span className="gm-dl-hero-pill sm:hidden inline-flex items-center gap-1 px-2 py-[1px] rounded-full text-[10px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
+                    <Loader2 size={9.5} className="text-white animate-spin shrink-0" />
+                    <span>{allActiveDownloads} ativo{allActiveDownloads > 1 ? "s" : ""}</span>
+                  </span>
+                ) : totalQueueCount > 0 ? (
+                  <span className="gm-dl-hero-pill sm:hidden inline-flex items-center px-2 py-[1px] rounded-full text-[10px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
+                    {totalQueueCount} na fila
+                  </span>
+                ) : null}
+
                 <span
                   aria-hidden="true"
-                  className="hidden sm:inline-block w-1 h-1 rounded-full bg-white/40"
-                />
+                  className="hidden sm:inline-block opacity-45"
+                >
+                  ·
+                </span>
                 <span className="hidden sm:inline text-white/80 font-medium truncate">
                   Alta velocidade · Carrossel &amp; HD
                 </span>
@@ -1203,14 +1285,14 @@ export const MediaDownloader: React.FC = React.memo(() => {
           </div>
 
           <div className="relative z-10 flex items-center gap-2 shrink-0">
-            <span className="gm-dl-hero-chevron h-10 sm:h-11 w-10 sm:w-auto sm:px-4 rounded-full inline-flex items-center justify-center gap-1.5 shrink-0 transition-all duration-200">
+            <span className="gm-dl-hero-chevron inline-flex items-center justify-center gap-1.5 shrink-0 transition-all duration-200">
               <span className="gm-dl-hero-chevron-label hidden sm:inline text-[12.5px] font-bold tracking-[-0.01em] whitespace-nowrap">
                 {isExpanded ? "Recolher" : "Abrir"}
               </span>
               <ChevronDown
                 size={17}
                 strokeWidth={2.5}
-                className={`transition-transform duration-200 ${
+                className={`text-white transition-transform duration-200 ${
                   isExpanded ? "rotate-180" : "rotate-0"
                 }`}
               />
@@ -1228,9 +1310,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
 
       {/* 2. CORPO PREMIUM EXPANDIDO */}
       {isExpanded && (
-        <div className="gm-dl-body px-4 sm:px-6 pb-5 sm:pb-6 pt-5 space-y-4 animate-fadeIn">
-          {/* Segmentado Vídeo · Áudio · Imagem */}
-          <div className="gm-dl-seg grid grid-cols-3 gap-1.5 p-1.5 rounded-[16px] bg-white/[0.04] border border-white/[0.08]">
+        <div className="gm-dl-body px-3.5 sm:px-6 pb-5 sm:pb-6 pt-4 sm:pt-5 space-y-4 animate-fadeIn">
+          {/* Cápsula Segmentada Vídeo · Áudio · Imagem (zero sobreposição, 100% proporcional) */}
+          <div className="gm-dl-seg grid grid-cols-3 gap-1.5 p-1.5 rounded-[16px]">
             {(["video", "audio", "image"] as MediaSection[]).map((sec) => {
               const isSelected = activeSection === sec;
               const count = queuesBySection[sec].length;
@@ -1240,16 +1322,16 @@ export const MediaDownloader: React.FC = React.memo(() => {
                   type="button"
                   onClick={() => setActiveSection(sec)}
                   aria-pressed={isSelected}
-                  className={`gm-dl-seg-btn h-10 sm:h-11 px-2.5 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                    isSelected
-                      ? "gm-dl-seg-active bg-[var(--gm-primary,#FE540B)]"
-                      : "gm-dl-seg-idle text-[#94A3B8] hover:text-white"
+                  className={`gm-dl-seg-btn ${
+                    isSelected ? "gm-dl-seg-active" : "gm-dl-seg-idle"
                   }`}
                 >
-                  {renderSectionIcon(sec, 15)}
-                  <span>{sectionMeta[sec].label}</span>
+                  {renderSectionIcon(sec, 15, isSelected)}
+                  <span className="truncate">{sectionMeta[sec].label}</span>
                   {count > 0 && (
-                    <span className="gm-dl-seg-count text-[11px] opacity-90 tabular-nums">{count}</span>
+                    <span className={`gm-dl-seg-badge ${isSelected ? "is-active" : ""}`}>
+                      {count}
+                    </span>
                   )}
                 </button>
               );
@@ -1258,14 +1340,14 @@ export const MediaDownloader: React.FC = React.memo(() => {
 
           {/* Feedback breve */}
           {toastMessage && (
-            <div className="px-3.5 py-2.5 rounded-[12px] bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 text-[12.5px] font-medium flex items-center gap-2 animate-fadeIn">
-              <CheckCircle2 size={15} className="shrink-0" />
+            <div className="gm-dl-toast px-3.5 py-2.5 rounded-[13px] text-[12.5px] font-medium flex items-center gap-2 animate-fadeIn">
+              <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
               <span className="truncate">{toastMessage}</span>
             </div>
           )}
 
-          {/* Campos de Link limpos */}
-          <div className="space-y-2.5">
+          {/* Campos de Link — Shell Flex Unificado (nunca sobrepõe texto e botões!) */}
+          <div className="space-y-3">
             {currentUrlList.map((url, idx) => {
               const cleanUrl = url.trim();
               const hasHttp = cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://");
@@ -1278,9 +1360,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                 effectiveKind === "video" && activeSection === "image";
 
               return (
-                <div key={`${activeSection}_${idx}`} className="space-y-2.5">
+                <div key={`${activeSection}_${idx}`} className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="relative flex-1 min-w-0">
+                    <div className="gm-dl-input-shell flex-1 min-w-0">
                       <input
                         type="url"
                         inputMode="url"
@@ -1290,35 +1372,19 @@ export const MediaDownloader: React.FC = React.memo(() => {
                           if (e.key === "Enter") handleStartBatchDownloads();
                         }}
                         placeholder={sectionMeta[activeSection].placeholder}
-                        className="gm-dl-input w-full h-12 pl-3.5 pr-[86px] bg-white/[0.04] border border-white/[0.09] hover:border-white/[0.16] focus:border-[var(--gm-primary,#FE540B)] focus:outline-none rounded-[14px] text-[#F8FAFC] placeholder:text-[#64748B] text-[13.5px] transition-colors"
+                        className="gm-dl-input-bare"
                       />
 
-                      <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                        {url ? (
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateLink(idx, "")}
-                            aria-label="Limpar link"
-                            className="w-8 h-8 rounded-[10px] text-[#94A3B8] hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer text-xs"
-                          >
-                            ✕
-                          </button>
-                        ) : null}
-
+                      {url ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            idx === 0 && currentUrlList.length === 1
-                              ? handlePasteClipboardAll()
-                              : handlePasteSingleRow(idx)
-                          }
-                          className="gm-dl-subtle-btn h-8 px-2.5 rounded-[10px] bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-[12px] font-semibold text-[#E2E8F0] flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap"
-                          title="Colar link"
+                          onClick={() => handleUpdateLink(idx, "")}
+                          aria-label="Limpar link"
+                          className="gm-dl-clear-btn"
                         >
-                          <Clipboard size={12} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
-                          <span>Colar</span>
+                          ✕
                         </button>
-                      </div>
+                      ) : null}
                     </div>
 
                     {currentUrlList.length > 1 && (
@@ -1326,14 +1392,14 @@ export const MediaDownloader: React.FC = React.memo(() => {
                         type="button"
                         onClick={() => handleRemoveLinkRow(idx)}
                         aria-label="Remover campo"
-                        className="gm-dl-subtle-btn w-11 h-12 rounded-[14px] bg-white/[0.04] hover:bg-rose-500/15 border border-white/[0.08] text-[#94A3B8] hover:text-rose-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                        className="gm-dl-remove-row-btn"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={15} className="gm-dl-trash-ico gm-btn-icon-ink" />
                       </button>
                     )}
                   </div>
 
-                  {/* Prévia compacta inline + Galeria de Carrossel (quando houver múltiplas imagens) */}
+                  {/* Prévia compacta + Galeria de Carrossel (responsiva, sem esmagar textos no mobile) */}
                   {hasHttp && (() => {
                     const carouselSlides = getCarouselImageSlides(preview?.metadata);
                     const showCarouselGallery =
@@ -1342,12 +1408,12 @@ export const MediaDownloader: React.FC = React.memo(() => {
                       (activeSection === "image" || effectiveKind === "image");
 
                     return (
-                      <div className="gm-dl-preview-card rounded-[14px] bg-white/[0.03] border border-white/[0.07] animate-fadeIn overflow-hidden">
-                        <div className="flex items-center justify-between gap-3 py-2.5 px-3">
+                      <div className="gm-dl-preview-card rounded-[16px] animate-fadeIn overflow-hidden">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 sm:p-3.5">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="gm-dl-thumb-box relative w-14 h-10 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
+                            <div className="gm-dl-thumb-box relative w-14 h-11 sm:w-16 sm:h-11 rounded-[10px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
                               {preview?.loading ? (
-                                <Loader2 size={15} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
+                                <Loader2 size={16} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
                               ) : preview?.metadata?.thumbnail && !brokenThumbs[`prev_${cleanUrl}`] ? (
                                 <img
                                   src={getProxiedThumbnailUrl(preview.metadata.thumbnail)}
@@ -1359,29 +1425,30 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                   }
                                 />
                               ) : (
-                                <span className="text-[#64748B]">
+                                <span className="gm-dl-muted text-[#64748B]">
                                   {effectiveKind === "image" || activeSection === "image" ? (
-                                    <ImageIcon size={15} />
+                                    <ImageIcon size={16} className="gm-btn-icon-ink" />
                                   ) : activeSection === "audio" ? (
-                                    <Music size={15} />
+                                    <Music size={16} className="gm-btn-icon-ink" />
                                   ) : (
-                                    <Film size={15} />
+                                    <Film size={16} className="gm-btn-icon-ink" />
                                   )}
                                 </span>
                               )}
                             </div>
 
                             <div className="min-w-0 flex-1">
-                              <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate">
+                              <div className="gm-dl-title text-[13.5px] font-bold text-[#F8FAFC] truncate leading-snug">
                                 {preview?.loading
                                   ? "Identificando mídia..."
                                   : preview?.metadata?.title ||
                                     (preview?.error
-                                      ? "Prévia indisponível · Clique em Baixar para extração direta"
+                                      ? "Prévia indisponível · Clique em Baixar"
                                       : "Link pronto para download")}
                               </div>
-                              <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5">
-                                <span className="text-[var(--gm-primary,#FE540B)] font-medium whitespace-nowrap">
+
+                              <div className="gm-dl-preview-meta mt-0.5">
+                                <span className="gm-dl-platform-label">
                                   {preview?.metadata
                                     ? preview.metadata.platformLabel ||
                                       getPlatformBadge(preview.metadata.platform).label
@@ -1390,26 +1457,30 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                 {showCarouselGallery ? (
                                   <>
                                     <span aria-hidden="true" className="opacity-40">·</span>
-                                    <span className="whitespace-nowrap font-medium">
-                                      {carouselSlides.length} imagens separadas
+                                    <span className="gm-dl-muted font-medium whitespace-nowrap">
+                                      {carouselSlides.length} imagens
                                     </span>
                                   </>
                                 ) : detectedKind ? (
                                   <>
                                     <span aria-hidden="true" className="opacity-40">·</span>
-                                    <span className="whitespace-nowrap">{detectedKind}</span>
+                                    <span className="gm-dl-muted whitespace-nowrap">{detectedKind}</span>
                                   </>
                                 ) : null}
                                 {preview?.metadata?.author && (
                                   <>
                                     <span aria-hidden="true" className="opacity-40 hidden sm:inline">·</span>
-                                    <span className="truncate hidden sm:inline">{preview.metadata.author}</span>
+                                    <span className="gm-dl-muted truncate hidden sm:inline">
+                                      {preview.metadata.author}
+                                    </span>
                                   </>
                                 )}
                                 {preview?.metadata?.duration && (
                                   <>
                                     <span aria-hidden="true" className="opacity-40">·</span>
-                                    <span className="tabular-nums">{preview.metadata.duration}</span>
+                                    <span className="gm-dl-muted tabular-nums whitespace-nowrap">
+                                      {preview.metadata.duration}
+                                    </span>
                                   </>
                                 )}
                               </div>
@@ -1424,9 +1495,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                       idx
                                     )
                                   }
-                                  className="mt-1 text-[11.5px] font-medium text-[var(--gm-primary,#FE540B)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                  className="mt-1 text-[11.5px] font-semibold text-[var(--gm-primary,#FE540B)] hover:underline inline-flex items-center gap-1 cursor-pointer"
                                 >
-                                  <ArrowRightLeft size={11} />
+                                  <ArrowRightLeft size={11.5} />
                                   <span>
                                     {isImageOnlyInNonImageSection
                                       ? "Mover para Imagem"
@@ -1437,37 +1508,89 @@ export const MediaDownloader: React.FC = React.memo(() => {
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              showCarouselGallery && preview?.metadata
-                                ? handleDownloadAllCarouselImages(cleanUrl, preview.metadata)
-                                : void handleDownloadSingleItem(cleanUrl, preview?.metadata)
-                            }
-                            className="gm-dl-single-btn h-9 px-3.5 rounded-[10px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[12px] font-semibold flex items-center justify-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-                          >
-                            <Download size={13.5} strokeWidth={2.4} />
-                            <span>
-                              {showCarouselGallery
-                                ? `Baixar todas (${carouselSlides.length})`
-                                : "Baixar"}
-                            </span>
-                          </button>
+                          {(() => {
+                            const urlRunningTasks = currentQueue.filter(
+                              (t) =>
+                                t.url === cleanUrl &&
+                                (t.status === "downloading" || t.status === "extracting")
+                            );
+                            const isUrlRunning = urlRunningTasks.length > 0;
+                            const urlProgress = isUrlRunning
+                              ? Math.round(
+                                  urlRunningTasks.reduce((acc, t) => acc + (t.percentage || 0), 0) /
+                                    urlRunningTasks.length
+                                )
+                              : 0;
+
+                            return (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  showCarouselGallery && preview?.metadata
+                                    ? handleDownloadAllCarouselImages(cleanUrl, preview.metadata)
+                                    : void handleDownloadSingleItem(cleanUrl, preview?.metadata)
+                                }
+                                className={`gm-dl-single-btn w-full sm:w-auto ${
+                                  isUrlRunning ? "gm-dl-cta-btn--busy" : ""
+                                }`}
+                              >
+                                {isUrlRunning && (
+                                  <>
+                                    <span
+                                      aria-hidden="true"
+                                      className="gm-dl-cta-progress"
+                                      style={{ width: `${Math.max(14, urlProgress)}%` }}
+                                    />
+                                    <span aria-hidden="true" className="gm-dl-cta-shimmer" />
+                                  </>
+                                )}
+                                <span className="gm-dl-cta-content">
+                                  {isUrlRunning ? (
+                                    <>
+                                      <Loader2
+                                        size={14.5}
+                                        strokeWidth={2.5}
+                                        className="text-white animate-spin shrink-0"
+                                      />
+                                      <span className="tabular-nums">
+                                        {urlProgress > 0
+                                          ? `${sectionMeta[activeSection].busyLabel} · ${urlProgress}%`
+                                          : `${sectionMeta[activeSection].busyLabel}...`}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Download
+                                        size={14.5}
+                                        strokeWidth={2.4}
+                                        className="text-white shrink-0"
+                                      />
+                                      <span>
+                                        {showCarouselGallery
+                                          ? `Baixar todas (${carouselSlides.length})`
+                                          : "Baixar"}
+                                      </span>
+                                    </>
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })()}
                         </div>
 
                         {/* Grade interativa de todas as imagens do carrossel para baixar individualmente */}
                         {showCarouselGallery && preview?.metadata && (
-                          <div className="gm-dl-carousel-wrap px-3 pb-3 pt-2.5 border-t border-white/[0.06] space-y-2">
+                          <div className="gm-dl-carousel-wrap px-3 sm:px-3.5 pb-3.5 pt-3 space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="gm-dl-muted text-[11px] font-semibold uppercase tracking-[0.04em] text-[#94A3B8]">
-                                Imagens do carrossel · baixe cada uma separadamente
+                              <span className="gm-dl-carousel-heading">
+                                Carrossel · baixe individualmente
                               </span>
-                              <span className="gm-dl-muted text-[11px] font-semibold tabular-nums text-[#94A3B8]">
+                              <span className="gm-dl-carousel-count">
                                 {carouselSlides.length} arquivos
                               </span>
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
                               {carouselSlides.map((slide) => {
                                 const slideUrl =
                                   slide.imageUrl ||
@@ -1484,7 +1607,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                 return (
                                   <div
                                     key={thumbKey}
-                                    className="gm-dl-carousel-card group relative rounded-[11px] overflow-hidden border border-white/[0.08] bg-black/30 flex flex-col"
+                                    className="gm-dl-carousel-card group relative rounded-[13px] overflow-hidden flex flex-col"
                                   >
                                     <div className="relative aspect-[4/5] w-full bg-black/40 overflow-hidden">
                                       {!brokenThumbs[thumbKey] ? (
@@ -1503,20 +1626,20 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                         />
                                       ) : (
                                         <div className="w-full h-full flex items-center justify-center text-[#64748B]">
-                                          <ImageIcon size={20} />
+                                          <ImageIcon size={20} className="gm-btn-icon-ink" />
                                         </div>
                                       )}
 
-                                      <span className="gm-dl-carousel-badge absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[6px] bg-black/72 backdrop-blur-sm text-[10px] font-bold text-white tabular-nums leading-none">
+                                      <span className="gm-dl-carousel-badge absolute top-2 left-2 px-2 py-0.5 rounded-[7px] bg-black/72 backdrop-blur-sm text-[10.5px] font-bold text-white tabular-nums leading-tight">
                                         {slide.index}/{carouselSlides.length}
                                       </span>
 
                                       {isSlideDone && (
                                         <span
-                                          className="gm-dl-carousel-badge absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow"
+                                          className="gm-dl-carousel-badge absolute top-2 right-2 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow"
                                           title="Imagem salva"
                                         >
-                                          <Check size={11} strokeWidth={3} />
+                                          <Check size={11} strokeWidth={3} className="text-white" />
                                         </span>
                                       )}
                                     </div>
@@ -1532,27 +1655,25 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                           carouselSlides.length
                                         )
                                       }
-                                      className={`gm-dl-carousel-btn w-full h-8 px-2 text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] disabled:opacity-70 ${
-                                        isSlideDone
-                                          ? "gm-dl-carousel-btn--done"
-                                          : ""
+                                      className={`gm-dl-carousel-btn ${
+                                        isSlideDone ? "gm-dl-carousel-btn--done" : ""
                                       }`}
                                     >
                                       {isSlideRunning ? (
                                         <>
-                                          <Loader2 size={12} className="animate-spin shrink-0" />
+                                          <Loader2 size={12.5} className="gm-btn-icon-ink animate-spin shrink-0" />
                                           <span className="tabular-nums">
                                             {matchingQueueTask?.percentage ?? 0}%
                                           </span>
                                         </>
                                       ) : isSlideDone ? (
                                         <>
-                                          <Download size={11.5} className="shrink-0" />
-                                          <span>Baixar novamente</span>
+                                          <Check size={12.5} strokeWidth={2.8} className="gm-btn-icon-ink shrink-0" />
+                                          <span>Salvo · repetir</span>
                                         </>
                                       ) : (
                                         <>
-                                          <Download size={12} strokeWidth={2.4} className="shrink-0" />
+                                          <Download size={12.5} strokeWidth={2.4} className="gm-btn-icon-ink shrink-0" />
                                           <span>Baixar #{slide.index}</span>
                                         </>
                                       )}
@@ -1570,14 +1691,14 @@ export const MediaDownloader: React.FC = React.memo(() => {
               );
             })}
 
-            {/* Ações secundárias discretas (Adicionar mais links / Limpar) */}
+            {/* Ações secundárias equilibradas (Adicionar outro link / Limpar) */}
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={handleAddLinkRow}
-                className="text-[12px] font-medium gm-dl-muted text-[#94A3B8] hover:text-[var(--gm-primary,#FE540B)] inline-flex items-center gap-1.5 py-1 transition-colors cursor-pointer"
+                className="gm-dl-link-action gm-dl-link-action--add"
               >
-                <Plus size={13.5} className="text-[var(--gm-primary,#FE540B)]" />
+                <Plus size={14} className="gm-btn-icon-ink shrink-0" />
                 <span>Adicionar outro link</span>
               </button>
 
@@ -1585,114 +1706,156 @@ export const MediaDownloader: React.FC = React.memo(() => {
                 <button
                   type="button"
                   onClick={handleClearSectionFields}
-                  className="text-[12px] font-medium gm-dl-muted text-[#94A3B8] hover:text-rose-400 inline-flex items-center gap-1 py-1 transition-colors cursor-pointer"
+                  className="gm-dl-link-action gm-dl-link-action--clear"
                 >
-                  <Trash2 size={12.5} />
+                  <Trash2 size={13} className="gm-btn-icon-ink shrink-0" />
                   <span>Limpar</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Linha de Qualidade + Conexões Paralelas MDM + Botão Principal */}
-          <div className="gm-dl-divider flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-white/[0.06]">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                {QUALITY_OPTIONS[activeSection].map((q) => {
-                  const active = currentQuality === q.key;
-                  return (
-                    <button
-                      key={q.key}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        setQualityBySection((prev) => ({
-                          ...prev,
-                          [activeSection]: q.key,
-                        }))
-                      }
-                      className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center justify-center transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
-                        active
-                          ? "gm-dl-quality-active bg-[var(--gm-primary,#FE540B)]/16 text-[var(--gm-primary,#FE540B)] border-[var(--gm-primary,#FE540B)]/45 font-semibold"
-                          : "gm-dl-quality-chip gm-dl-subtle-btn bg-white/[0.04] text-[#94A3B8] border-white/[0.07] hover:text-white"
-                      }`}
-                    >
-                      {q.shortDesc}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Seletor de Conexões Paralelas (MDM Segmentado) */}
-              <div
-                className="gm-dl-conn-group inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] shrink-0"
-                title="Conexões paralelas simultâneas (motor segmentado MDM)"
-              >
-                <span className="pl-2 pr-1 text-[11px] font-semibold text-[#94A3B8] inline-flex items-center gap-1 select-none">
-                  <Zap size={11} className="text-[var(--gm-primary,#FE540B)]" />
-                </span>
-                {CONNECTION_PRESETS.map((n) => {
-                  const active = mdmConnections === n;
-                  return (
-                    <button
-                      key={n}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setMdmConnections(n)}
-                      className={`gm-dl-conn-btn h-7 px-2 rounded-full text-[11px] font-semibold tabular-nums transition-all cursor-pointer ${
-                        active
-                          ? "gm-dl-conn-active bg-[var(--gm-primary,#FE540B)]"
-                          : "gm-dl-conn-idle text-[#94A3B8] hover:text-white"
-                      }`}
-                    >
-                      {n}x
-                    </button>
-                  );
-                })}
-              </div>
+          {/* 3. PAINEL DE CONTROLES: QUALIDADE UNIFORME + VELOCIDADE MDM FULL-WIDTH + CTA ANIMADO */}
+          <div className="gm-dl-control-dock space-y-3">
+            {/* Cápsulas de Resolução — Mesmo tamanho e formato em grade simétrica */}
+            <div
+              className="gm-dl-qual-row"
+              data-count={QUALITY_OPTIONS[activeSection].length}
+            >
+              {QUALITY_OPTIONS[activeSection].map((q) => {
+                const active = currentQuality === q.key;
+                return (
+                  <button
+                    key={q.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setQualityBySection((prev) => ({
+                        ...prev,
+                        [activeSection]: q.key,
+                      }))
+                    }
+                    className={`gm-dl-qual-pill ${
+                      active ? "gm-dl-quality-active" : "gm-dl-quality-chip"
+                    }`}
+                  >
+                    {q.shortDesc}
+                  </button>
+                );
+              })}
             </div>
 
-            <button
-              type="button"
-              onClick={handleStartBatchDownloads}
-              disabled={validLinks.length === 0}
-              className="gm-dl-cta-btn w-full sm:w-auto h-11 px-5 rounded-[13px] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[13.5px] font-bold tracking-[-0.01em] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
-            >
-              <Download size={15} strokeWidth={2.4} />
-              <span>
-                {activeSection === "image" && totalExpandedImageCount > 1
-                  ? `Baixar todas (${totalExpandedImageCount} imagens)`
-                  : `${sectionMeta[activeSection].ctaLabel}${validLinks.length > 1 ? ` (${validLinks.length})` : ""}`}
-              </span>
-            </button>
+            {/* Velocidade MDM (texto acima + cápsula ponta-a-ponta no mobile) + Botão Principal CTA */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+              <div className="gm-dl-mdm-block">
+                <span className="gm-dl-mdm-label">Velocidade MDM</span>
+                <div
+                  className="gm-dl-conn-group"
+                  title="Conexões paralelas simultâneas (motor segmentado MDM)"
+                >
+                  <span className="gm-dl-conn-zap" aria-hidden="true">
+                    <Zap size={13} className="gm-btn-icon-ink" />
+                  </span>
+                  {CONNECTION_PRESETS.map((n) => {
+                    const active = mdmConnections === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setMdmConnections(n)}
+                        className={`gm-dl-conn-btn ${
+                          active ? "gm-dl-conn-active" : "gm-dl-conn-idle"
+                        }`}
+                      >
+                        {n}x
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Botão Principal CTA com animação contínua até a conclusão do download */}
+              <button
+                type="button"
+                onClick={handleStartBatchDownloads}
+                disabled={validLinks.length === 0 && !isSectionBusy && !isSectionJustCompleted}
+                aria-busy={isSectionBusy}
+                className={`gm-dl-cta-btn w-full lg:w-auto ${
+                  isSectionBusy
+                    ? "gm-dl-cta-btn--busy"
+                    : isSectionJustCompleted
+                    ? "gm-dl-cta-btn--done"
+                    : ""
+                }`}
+              >
+                {isSectionBusy && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="gm-dl-cta-progress"
+                      style={{ width: `${Math.max(14, activeSectionProgress)}%` }}
+                    />
+                    <span aria-hidden="true" className="gm-dl-cta-shimmer" />
+                  </>
+                )}
+
+                <span className="gm-dl-cta-content">
+                  {isSectionBusy ? (
+                    <>
+                      <Loader2 size={16} strokeWidth={2.5} className="text-white animate-spin shrink-0" />
+                      <span className="tabular-nums">
+                        {activeSectionProgress > 0
+                          ? `${sectionMeta[activeSection].busyLabel} · ${activeSectionProgress}%`
+                          : `${sectionMeta[activeSection].busyLabel}...`}
+                      </span>
+                    </>
+                  ) : isSectionJustCompleted ? (
+                    <>
+                      <Check size={16} strokeWidth={3} className="text-white shrink-0" />
+                      <span>{sectionMeta[activeSection].doneLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download size={16} strokeWidth={2.4} className="text-white shrink-0" />
+                      <span>
+                        {activeSection === "image" && totalExpandedImageCount > 1
+                          ? `Baixar todas (${totalExpandedImageCount} imagens)`
+                          : `${sectionMeta[activeSection].ctaLabel}${validLinks.length > 1 ? ` (${validLinks.length})` : ""}`}
+                      </span>
+                    </>
+                  )}
+                </span>
+              </button>
+            </div>
           </div>
 
-          {/* 3. FILA DE DOWNLOADS LIMPA (Só aparece quando há itens) */}
+          {/* 4. FILA DE DOWNLOADS LIMPA (Só aparece quando há itens) */}
           {currentQueue.length > 0 && (
-            <div className="gm-dl-divider pt-3 border-t border-white/[0.07] space-y-2.5">
+            <div className="gm-dl-divider pt-3.5 border-t border-white/[0.07] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="gm-dl-muted text-[12px] font-semibold text-[#94A3B8] tabular-nums">
+                <div className="gm-dl-muted text-[12px] font-bold text-[#94A3B8] tabular-nums">
                   Fila · {totalCount} {totalCount === 1 ? "item" : "itens"}
                   {completedCount > 0 ? ` · ${completedCount} concluído${completedCount > 1 ? "s" : ""}` : ""}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   {downloadingCount > 0 ? (
                     <button
                       type="button"
                       onClick={() => handlePauseAll(activeSection)}
-                      className="gm-dl-status-warn text-[12px] font-semibold text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="gm-dl-status-warn text-[12px] font-bold text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Pause size={12} />
+                      <Pause size={12} className="text-amber-400" />
                       <span>Pausar</span>
                     </button>
                   ) : pausedCount > 0 ? (
                     <button
                       type="button"
                       onClick={() => handleResumeAll(activeSection)}
-                      className="gm-dl-status-ok text-[12px] font-semibold text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="gm-dl-status-ok text-[12px] font-bold text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Play size={12} />
+                      <Play size={12} className="text-emerald-400" />
                       <span>Retomar</span>
                     </button>
                   ) : null}
@@ -1701,15 +1864,15 @@ export const MediaDownloader: React.FC = React.memo(() => {
                     <button
                       type="button"
                       onClick={() => handleClearCompleted(activeSection)}
-                      className="text-[12px] font-semibold gm-dl-muted text-[#94A3B8] hover:text-rose-500 cursor-pointer"
+                      className="text-[12px] font-semibold gm-dl-muted text-[#94A3B8] hover:text-rose-400 cursor-pointer"
                     >
-                      Limpar
+                      Limpar concluídos
                     </button>
                   )}
                 </div>
               </div>
 
-              <div className="gm-dl-queue-list divide-y divide-white/[0.06]">
+              <div className="gm-dl-queue-list space-y-2">
                 {currentQueue.map((task) => {
                   const isDownloading = task.status === "downloading" || task.status === "extracting";
                   const isCompleted = task.status === "completed";
@@ -1717,10 +1880,10 @@ export const MediaDownloader: React.FC = React.memo(() => {
                   const isError = task.status === "error";
 
                   return (
-                    <div key={task.id} className="py-2.5 first:pt-1 last:pb-0 space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="gm-dl-thumb-box relative w-12 h-9 rounded-[8px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
+                    <div key={task.id} className="gm-dl-queue-item space-y-2">
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="gm-dl-thumb-box relative w-11 h-9 rounded-[9px] bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
                             {task.thumbnail && !brokenThumbs[`task_${task.id}`] ? (
                               <img
                                 src={getProxiedThumbnailUrl(task.thumbnail)}
@@ -1734,28 +1897,30 @@ export const MediaDownloader: React.FC = React.memo(() => {
                             ) : (
                               <span className="gm-dl-muted text-[#64748B]">
                                 {task.formatType === "audio" ? (
-                                  <Music size={15} />
+                                  <Music size={15} className="gm-btn-icon-ink" />
                                 ) : task.formatType === "image" ? (
-                                  <ImageIcon size={15} />
+                                  <ImageIcon size={15} className="gm-btn-icon-ink" />
                                 ) : (
-                                  <Film size={15} />
+                                  <Film size={15} className="gm-btn-icon-ink" />
                                 )}
                               </span>
                             )}
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate">
+                            <div className="gm-dl-title text-[13px] font-semibold text-[#F8FAFC] truncate leading-snug">
                               {task.title}
                             </div>
-                            <div className="gm-dl-muted text-[11.5px] text-[#94A3B8] flex items-center gap-1.5 truncate mt-0.5 tabular-nums">
-                              <span>{task.extension.toUpperCase()}</span>
+                            <div className="gm-dl-preview-meta mt-0.5 tabular-nums">
+                              <span className="gm-dl-muted font-semibold">{task.extension.toUpperCase()}</span>
                               <span aria-hidden="true" className="opacity-45">·</span>
-                              <span>{task.resolution}</span>
+                              <span className="gm-dl-muted">{task.resolution}</span>
                               {isError ? (
                                 <>
                                   <span aria-hidden="true" className="opacity-45">·</span>
-                                  <span className="gm-dl-status-err text-rose-400 font-medium truncate">{task.statusText}</span>
+                                  <span className="gm-dl-status-err text-rose-400 font-medium truncate">
+                                    {task.statusText}
+                                  </span>
                                 </>
                               ) : isCompleted ? (
                                 <>
@@ -1764,7 +1929,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                   {task.totalSize && task.totalSize !== "-- MB" && (
                                     <>
                                       <span aria-hidden="true" className="opacity-45">·</span>
-                                      <span>{task.totalSize}</span>
+                                      <span className="gm-dl-muted">{task.totalSize}</span>
                                     </>
                                   )}
                                 </>
@@ -1781,7 +1946,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                   {task.downloadedSize && task.downloadedSize !== "0.0 MB" && (
                                     <>
                                       <span aria-hidden="true" className="opacity-45">·</span>
-                                      <span>
+                                      <span className="gm-dl-muted">
                                         {task.downloadedSize}
                                         {task.totalSize && task.totalSize !== "-- MB"
                                           ? ` / ${task.totalSize}`
@@ -1792,13 +1957,15 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                   {task.transferRate && task.transferRate !== "0.0 MB/s" && (
                                     <>
                                       <span aria-hidden="true" className="opacity-45">·</span>
-                                      <span className="gm-dl-status-ok text-emerald-400 font-semibold">{task.transferRate}</span>
+                                      <span className="gm-dl-status-ok text-emerald-400 font-semibold">
+                                        {task.transferRate}
+                                      </span>
                                     </>
                                   )}
                                   {task.eta && task.eta !== "00:00" && isDownloading && (
                                     <>
                                       <span aria-hidden="true" className="opacity-45">·</span>
-                                      <span>ETA {task.eta}</span>
+                                      <span className="gm-dl-muted">ETA {task.eta}</span>
                                     </>
                                   )}
                                 </>
@@ -1809,7 +1976,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`text-[12px] font-bold tabular-nums mr-1 ${
+                            className={`text-[12px] font-extrabold tabular-nums mr-0.5 ${
                               isCompleted
                                 ? "gm-dl-status-ok text-emerald-400"
                                 : isPaused
@@ -1827,9 +1994,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                               type="button"
                               onClick={() => handlePauseTask(activeSection, task.id)}
                               aria-label="Pausar download"
-                              className="gm-dl-subtle-btn w-9 h-9 rounded-[10px] bg-white/[0.05] hover:bg-amber-500/20 text-[#CBD5E1] hover:text-amber-300 flex items-center justify-center cursor-pointer transition-colors"
+                              className="gm-dl-q-btn gm-dl-q-btn--warn"
                             >
-                              <Pause size={14} />
+                              <Pause size={14} className="gm-btn-icon-ink" />
                             </button>
                           )}
 
@@ -1838,9 +2005,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                               type="button"
                               onClick={() => executeTaskDownload(activeSection, task)}
                               aria-label="Retomar download"
-                              className="gm-dl-action-ok w-9 h-9 rounded-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
+                              className="gm-dl-q-btn gm-dl-q-btn--ok"
                             >
-                              <Play size={14} />
+                              <Play size={14} className="gm-btn-icon-ink" />
                             </button>
                           )}
 
@@ -1850,9 +2017,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                               onClick={() => handleSaveAgain(activeSection, task)}
                               aria-label="Baixar novamente"
                               title="Salvar novamente"
-                              className="gm-dl-action-ok w-9 h-9 rounded-[10px] bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 flex items-center justify-center cursor-pointer transition-colors"
+                              className="gm-dl-q-btn gm-dl-q-btn--ok"
                             >
-                              <Download size={14} />
+                              <Download size={14} className="gm-btn-icon-ink" />
                             </button>
                           )}
 
@@ -1868,9 +2035,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                                 })
                               }
                               aria-label="Tentar novamente"
-                              className="gm-dl-action-err w-9 h-9 rounded-[10px] bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
+                              className="gm-dl-q-btn gm-dl-q-btn--err"
                             >
-                              <RotateCcw size={14} />
+                              <RotateCcw size={14} className="gm-btn-icon-ink" />
                             </button>
                           )}
 
@@ -1878,9 +2045,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                             type="button"
                             onClick={() => handleRemoveTask(activeSection, task.id)}
                             aria-label="Remover da fila"
-                            className="gm-dl-subtle-btn w-9 h-9 rounded-[10px] bg-white/[0.04] hover:bg-rose-500/15 text-[#94A3B8] hover:text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
+                            className="gm-dl-q-btn gm-dl-q-btn--del"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={14} className="gm-btn-icon-ink" />
                           </button>
                         </div>
                       </div>
@@ -1931,7 +2098,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
                             })()}
                           </div>
                         ) : (
-                          <div className="w-full h-1 rounded-full bg-white/[0.07] overflow-hidden">
+                          <div className="w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-200 ${
                                 isPaused

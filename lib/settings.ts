@@ -646,12 +646,22 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
   const globalLocalColors = typeof localStorage !== "undefined" ? JSON.parse(localStorage.getItem("gm_colors_dark") || "null") : null;
   const savedDark = tenantLocalColors || globalLocalColors || tenantColors;
 
+  const isHexDark = (hex?: string | null): boolean => {
+    const rgb = hex ? hexToRgb(hex) : null;
+    if (!rgb) return false;
+    const luminance = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
+    return luminance < 70;
+  };
+
   let primary = savedDark?.primary || s.brand_primary || "#FE540B";
   if (primary === "#2dd4bf") primary = "#FE540B";
   let accent = savedDark?.accent || s.brand_accent || primary || "#FF7A38";
   if (accent === "#c4f5ec" || accent === "#2dd4bf") accent = "#FF7A38";
   const rawBg = savedDark?.bg || s.brand_bg || "#09090B";
-  let bg = rawBg === "#070e0a" || rawBg === "#0B0B0C" || rawBg === "#0b0b0c" || rawBg === "#000000" ? "#09090B" : rawBg;
+  let bg =
+    rawBg === "#070e0a" || rawBg === "#0B0B0C" || rawBg === "#0b0b0c" || rawBg === "#000000" || !isHexDark(rawBg)
+      ? "#09090B"
+      : rawBg;
   let title = savedDark?.title || "#F5F5F7";
   let subtitle = savedDark?.subtitle || "#A1A1AA";
   let icon = savedDark?.icon || primary;
@@ -659,7 +669,10 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
 
   let menu_primary = savedDark?.menu_primary || primary;
   const rawMenuBg = savedDark?.menu_bg || "#121318";
-  let menu_bg = rawMenuBg === "#12191d" || rawMenuBg === "#131315" || rawMenuBg === "#0B0B0C" ? "#121318" : rawMenuBg;
+  let menu_bg =
+    rawMenuBg === "#12191d" || rawMenuBg === "#131315" || rawMenuBg === "#0B0B0C" || !isHexDark(rawMenuBg)
+      ? "#121318"
+      : rawMenuBg;
   let menu_title = savedDark?.menu_title || "#FFFFFF";
   let menu_subtitle = savedDark?.menu_subtitle || "#A1A1AA";
   let menu_icon = savedDark?.menu_icon || primary;
@@ -669,7 +682,7 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
   if (!persist) {
     if (s.brand_primary) primary = s.brand_primary;
     if (s.brand_accent) accent = s.brand_accent;
-    if (s.brand_bg) bg = s.brand_bg;
+    if (s.brand_bg && (isLight || isHexDark(s.brand_bg))) bg = s.brand_bg;
     if (s.brand_title) title = s.brand_title;
     if (s.brand_subtitle) subtitle = s.brand_subtitle;
     if (s.brand_icon) icon = s.brand_icon;
@@ -679,7 +692,7 @@ export function applySettingsToDOM(s: AppSettings, persist = true, tenantId?: st
 
     if (s.menu_primary) menu_primary = s.menu_primary;
     else if (s.brand_primary) menu_primary = s.brand_primary;
-    if (s.menu_bg) menu_bg = s.menu_bg;
+    if (s.menu_bg && (isLight || isHexDark(s.menu_bg))) menu_bg = s.menu_bg;
     if (s.menu_title) menu_title = s.menu_title;
     if (s.menu_subtitle) menu_subtitle = s.menu_subtitle;
     if (s.menu_icon) menu_icon = s.menu_icon;

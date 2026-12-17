@@ -1,8 +1,12 @@
 /* eslint-disable no-restricted-globals */
 // CardDigital GM — Service Worker Camada 2 & 3 (2º Plano + Web Push App Fechado)
-const SW_VERSION = "v13-realtime-push";
-const STATIC_CACHE = "carddigital-gm-pwa-v13";
+const SW_VERSION = "v14-ios-fluid-push";
+const STATIC_CACHE = "carddigital-gm-pwa-v14";
 const REMINDERS_CACHE = "reminders-cache";
+const IS_DEV_HOST =
+  self.location.hostname === "localhost" ||
+  self.location.hostname === "127.0.0.1" ||
+  self.location.hostname.startsWith("ais-dev-");
 
 const REMINDERS_STATE_URL = "/__reminders_state.json";
 const FIRED_KEYS_URL = "/__fired_keys.json";
@@ -46,8 +50,8 @@ self.addEventListener("install", (event) => {
       .then((cache) => cache.addAll(STATIC_ASSETS))
       .catch(() => {})
       .then(() => {
-        // Na primeira instalação ativa imediatamente; em atualizações aguarda confirmação do usuário (SKIP_WAITING)
-        if (!self.registration || !self.registration.active) {
+        // Na primeira instalação ou em ambiente dev ativa imediatamente; em produção aguarda confirmação do usuário
+        if (IS_DEV_HOST || !self.registration || !self.registration.active) {
           return self.skipWaiting();
         }
         return undefined;
@@ -74,6 +78,7 @@ self.addEventListener("activate", (event) => {
 // 2. FETCH (Offline PWA sem interferir em Vite dev, /api/* ou Supabase)
 // =========================================================================
 self.addEventListener("fetch", (event) => {
+  if (IS_DEV_HOST) return;
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
@@ -81,6 +86,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (
     url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/.netlify/functions/") ||
     url.pathname.startsWith("/@") ||
     url.pathname.startsWith("/node_modules/") ||
     url.pathname.startsWith("/src/") ||
@@ -112,11 +118,25 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache apenas de bundles versionados de produção em /assets/ e mídias/fontes estáticas
-  if (
-    url.pathname.startsWith("/assets/") ||
-    /\.(png|jpg|jpeg|webp|svg|ico|woff2?)$/i.test(url.pathname)
-  ) {
+  // Bundles versionados com hash em /assets/: Cache-First (0ms em recargas repetidas)
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.status === 200 && res.type === "basic") {
+            const clone = res.clone();
+            caches.open(STATIC_CACHE).then((c) => c.put(req, clone)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Mídias e fontes estáticas: Stale-While-Revalidate
+  if (/\.(png|jpg|jpeg|webp|svg|ico|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       caches.match(req).then((cached) => {
         const net = fetch(req)
@@ -238,14 +258,14 @@ async function showNotifSafe(title, options = {}) {
     badge: options.badge || DEFAULT_BADGE,
     tag: options.tag || `gm-notif-${Date.now()}`,
     data: {
-      url: options.url || (options.data && options.data.url) || "/",
+      ...(options.data || {}),
+      url: normalizeAppUrl(options.url || (options.data && options.data.url) || "/"),
       reminderId: options.reminderId || (options.data && options.data.reminderId) || "",
       reminderType: options.reminderType || (options.data && options.data.reminderType) || "",
       title: safeTitle,
       body: String(options.body || ""),
       priority: isCritical ? "critical" : "normal",
       firedKey: options.firedKey || (options.data && options.data.firedKey) || "",
-      ...(options.data || {}),
     },
     renotify: isCritical ? true : Boolean(options.renotify),
     requireInteraction: isCritical ? true : Boolean(options.requireInteraction),
@@ -449,7 +469,7 @@ async function checkBgReminders(forceEvenIfVisible = false) {
             critical: rType === "EXPENSE_DUE",
             silent: state.muted,
             tag: `gm-due-${r.id}`,
-            url: r.url || "/#/despesas",
+            url: normalizeAppUrl(r.url || "/expenses"),
             reminderId: r.id,
             reminderType: rType,
             firedKey: fKey,
@@ -825,7 +845,7 @@ self.addEventListener("message", (event) => {
     return;
   }
 
-  if (type === "CHECK_BG_REMINDERS" || type === "CHECK_ALARMS_NOW") {
+  if (type === "CHECK_BG_REMINDERS" || type === "CHECK_ALARMS_NOW" || type === "START_BACKGROUND_SYNC") {
     event.waitUntil(checkBgReminders(Boolean(msg.force)));
     return;
   }

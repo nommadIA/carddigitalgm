@@ -105,6 +105,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="CardDigital GM" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
 
     <link rel="preconnect" href="https://hbvqfpqnuzvzcvhnickt.supabase.co" crossorigin>
     <link rel="dns-prefetch" href="https://hbvqfpqnuzvzcvhnickt.supabase.co">
@@ -184,49 +185,22 @@
     background: #FFFFFF;
   }
 
-  /* Dotted Grid Background - AI Effect with Directional Opacity Mask */
+  /* Zero-CPU GPU Dotted Grid Background (substitui loop canvas rAF no boot) */
   .gm-dotted-grid {
     position: absolute;
     inset: 0;
-    display: grid;
-    grid-template-columns: repeat(var(--grid-cols, 40), 24px);
-    grid-template-rows: repeat(var(--grid-rows, 30), 24px);
-    justify-content: center;
-    align-content: center;
-    width: 100%;
-    height: 100%;
-    opacity: 0.95;
     pointer-events: none;
     z-index: 1;
-    overflow: hidden;
-    /* Soft vignette directional grid mask, beautiful organic fadeout on screen edges */
-    mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.9) 30%, rgba(0, 0, 0, 0.4) 75%, rgba(0, 0, 0, 0) 100%);
-    -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.9) 30%, rgba(0, 0, 0, 0.4) 75%, rgba(0, 0, 0, 0) 100%);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+    background-size: 24px 24px;
+    opacity: 0.72;
+    mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.9) 26%, rgba(0, 0, 0, 0.35) 72%, rgba(0, 0, 0, 0) 100%);
+    -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.9) 26%, rgba(0, 0, 0, 0.35) 72%, rgba(0, 0, 0, 0) 100%);
   }
 
-  .gm-grid-dot {
-    width: 1.2px;
-    height: 1.2px;
-    background-color: rgba(255, 255, 255, 0.04); /* Super discrete dark gray/white point */
-    border-radius: 50%;
-    place-self: center;
-    animation: dotAmbient 4.5s infinite linear;
-  }
-
-  /* Ambient Grid Breathing - No scale, pure directional opacity sweep mimicking the elegant Magnific space dots */
-  @keyframes dotAmbient {
-    0% {
-      opacity: 0.12;
-      background-color: rgba(255, 255, 255, 0.04);
-    }
-    15% {
-      opacity: 0.72;
-      background-color: rgba(255, 255, 255, 0.28); /* Warm grey elegant highlight */
-    }
-    35%, 100% {
-      opacity: 0.12;
-      background-color: rgba(255, 255, 255, 0.04);
-    }
+  html.light .gm-dotted-grid,
+  html[data-theme="light"] .gm-dotted-grid {
+    background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
   }
 
   .gm-card-splash {
@@ -395,11 +369,15 @@
     })();
   </script>
   <script>
-    // Auto-cura imediata para caches antigos + captura antecipada de instalação PWA e refração Liquid Glass Chromium
+    // Auto-cura imediata para caches antigos + captura antecipada de instalação PWA e refração Liquid Glass Desktop
     (function () {
       try {
-        var isChromium = !!window.chrome && !/Firefox|FxiOS|CriOS/i.test(navigator.userAgent || '');
-        document.documentElement.classList.toggle('lg-refract', isChromium);
+        var isDesktopChromium =
+          !!window.chrome &&
+          !/Firefox|FxiOS|CriOS/i.test(navigator.userAgent || '') &&
+          window.innerWidth >= 768 &&
+          !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        document.documentElement.classList.toggle('lg-refract', isDesktopChromium);
 
         window.addEventListener('beforeinstallprompt', function (e) {
           e.preventDefault();
@@ -410,16 +388,22 @@
         if ('caches' in window) {
           caches.keys().then(function (keys) {
             keys.forEach(function (k) {
-              if (k && k.indexOf('carddigital-gm-pwa') === 0 && k !== 'carddigital-gm-pwa-v13') {
+              if (k && k.indexOf('carddigital-gm-pwa') === 0 && k !== 'carddigital-gm-pwa-v14') {
                 caches.delete(k).catch(function () {});
               }
             });
           }).catch(function () {});
         }
-        if ('serviceWorker' in navigator) {
+
+        // No preview temporário do AI Studio (ais-dev-*), remove qualquer Service Worker antigo
+        // para impedir cache corrompido ou rajada de requisições (em produção/Netlify o SW roda 100%)
+        if (
+          window.location.hostname.indexOf('ais-dev-') === 0 &&
+          'serviceWorker' in navigator
+        ) {
           navigator.serviceWorker.getRegistrations().then(function (regs) {
             regs.forEach(function (r) {
-              if (r && r.update) r.update().catch(function () {});
+              if (r && r.unregister) r.unregister().catch(function () {});
             });
           }).catch(function () {});
         }
@@ -465,6 +449,7 @@
           } catch(e) {}
         })();
       </script>
+      <div class="gm-dotted-grid" aria-hidden="true"></div>
       <div class="gm-card-splash">
         <div class="gm-logo-container">
           <div style="position: relative; display: flex; align-items: center; justify-content: center;">
@@ -575,139 +560,21 @@
         isAnimationFinished = true;
       }
 
-      var cleanupDottedGrid = null;
-
-      // Generates the subtle AI dotted background grid using high-performance GPU canvas
-      function createDottedGrid() {
-        var splash = document.getElementById("gm-splash");
-        if (!splash) return;
-        
-        var canvas = document.createElement("canvas");
-        canvas.id = "gm-dotted-canvas";
-        canvas.className = "gm-dotted-grid";
-        
-        splash.insertBefore(canvas, splash.firstChild);
-        
-        var ctx = canvas.getContext("2d", { alpha: true });
-        if (!ctx) return;
-        
-        var width = window.innerWidth;
-        var height = window.innerHeight;
-        
-        function resize() {
-          width = window.innerWidth;
-          height = window.innerHeight;
-          var dpr = Math.min(window.devicePixelRatio || 1, 2);
-          canvas.width = width * dpr;
-          canvas.height = height * dpr;
-          canvas.style.width = width + "px";
-          canvas.style.height = height + "px";
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-        
-        resize();
-        window.addEventListener("resize", resize, { passive: true });
-        
-        var animationId = 0;
-        var stopped = false;
-        
-        function draw() {
-          if (stopped || !canvas.parentNode) {
-            if (animationId) cancelAnimationFrame(animationId);
-            return;
-          }
-          
-          ctx.clearRect(0, 0, width, height);
-          
-          var time = performance.now() * 0.001;
-          var spacing = 24;
-          
-          var cols = Math.ceil(width / spacing) + 1;
-          var rows = Math.ceil(height / spacing) + 1;
-          
-          var offsetX = (width - (cols - 1) * spacing) / 2;
-          var offsetY = (height - (rows - 1) * spacing) / 2;
-          
-          ctx.fillStyle = "#ffffff";
-          
-          for (var c = 0; c < cols; c++) {
-            for (var r = 0; r < rows; r++) {
-              var x = offsetX + c * spacing;
-              var y = offsetY + r * spacing;
-              var val = Math.sin(time * 1.5 - (c + r) * 0.15);
-              var intensity = val > 0 ? val : 0;
-              var intensitySq = intensity * intensity;
-              var intensityQuad = intensitySq * intensitySq;
-              ctx.globalAlpha = 0.035 + intensityQuad * 0.22;
-              ctx.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
-            }
-          }
-          
-          animationId = requestAnimationFrame(draw);
-        }
-        
-        draw();
-
-        cleanupDottedGrid = function () {
-          stopped = true;
-          if (animationId) cancelAnimationFrame(animationId);
-          window.removeEventListener("resize", resize);
-        };
-      }
-
-      // Initialize dotted grid immediately for maximum visual impact as page loads
-      try {
-        if (!isSiteRoute) {
-          createDottedGrid();
-        }
-      } catch (e) {
-        console.error("Dotted grid init failed", e);
-      }
-
       var isHiding = false;
       function attemptHide() {
         if (isHiding) return;
         if (isReactReady && isAnimationFinished) {
           isHiding = true;
-          if (cleanupDottedGrid) {
-            cleanupDottedGrid();
-            cleanupDottedGrid = null;
-          }
           if (splashEl) {
             splashEl.style.pointerEvents = 'none';
             splashEl.style.opacity = '0';
-            splashEl.style.transition = 'opacity 0.16s cubic-bezier(0.16, 1, 0.3, 1)';
+            splashEl.style.transition = 'opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1)';
             setTimeout(function () {
               if (splashEl && splashEl.parentNode) splashEl.parentNode.removeChild(splashEl);
-            }, 175);
+            }, 150);
           }
         }
       }
-
-      // Typewriter Effect leve (interrompido assim que o React estiver pronto)
-      var textToType = "Carregando workspace...";
-      var currentText = "";
-      var i = 0;
-      var typingSpeed = 40;
-
-      function type() {
-        if (isHiding || isReactReady) return;
-        if (i < textToType.length) {
-          currentText += textToType.charAt(i);
-          if (subEl) subEl.textContent = currentText;
-          i++;
-          setTimeout(type, typingSpeed);
-        } else {
-          isAnimationFinished = true;
-          attemptHide();
-        }
-      }
-
-      setTimeout(function() {
-        if (!isSiteRoute && !isReactReady) {
-          type();
-        }
-      }, 120);
 
       window.__GM_APP_READY__ = function () {
         isReactReady = true;
@@ -728,40 +595,68 @@
         }
       };
 
-      // Fallback rápido de contingência: o splash NUNCA trava a tela
-      setTimeout(function () {
-        isReactReady = true;
-        isAnimationFinished = true;
-        attemptHide();
-      }, isSiteRoute ? 0 : 1800);
-
-      // Auto-recuperação caso um cache antigo de SW tenha impedido o React de montar no #root
-      setTimeout(function () {
-        try {
-          var root = document.getElementById('root');
-          if (root && root.childElementCount === 0 && !sessionStorage.getItem('gm_sw_recover_v11')) {
-            sessionStorage.setItem('gm_sw_recover_v11', '1');
-            var cleanups = [];
-            if ('caches' in window) {
-              cleanups.push(
-                caches.keys().then(function (ks) {
-                  return Promise.all(ks.filter(function (k) { return k !== 'reminders-cache'; }).map(function (k) { return caches.delete(k); }));
-                })
-              );
-            }
-            if ('serviceWorker' in navigator) {
-              cleanups.push(
-                navigator.serviceWorker.getRegistrations().then(function (regs) {
-                  return Promise.all(regs.map(function (r) { return r.unregister(); }));
-                })
-              );
-            }
-            Promise.all(cleanups).finally(function () {
-              window.location.reload();
-            });
+      // Contingência segura: só remove o splash automaticamente se o React já renderizou algo no #root
+      var pollAttempts = 0;
+      var pollTimer = setInterval(function () {
+        pollAttempts++;
+        var root = document.getElementById('root');
+        if (root && root.childElementCount > 0) {
+          clearInterval(pollTimer);
+          isReactReady = true;
+          isAnimationFinished = true;
+          attemptHide();
+          return;
+        }
+        // Se após 10s o #root continuar vazio (ex: rate limit temporário no preview), mostra botão de recarregar
+        if (pollAttempts >= 40) {
+          clearInterval(pollTimer);
+          if (subEl) {
+            subEl.textContent = 'Demorando mais que o normal...';
           }
-        } catch (e) {}
-      }, 2600);
+          if (splashEl && !document.getElementById('gm-splash-retry')) {
+            var btn = document.createElement('button');
+            btn.id = 'gm-splash-retry';
+            btn.type = 'button';
+            btn.textContent = 'Recarregar agora';
+            btn.style.cssText =
+              'margin-top:16px;padding:10px 22px;border-radius:999px;border:1px solid rgba(255,122,0,0.45);background:rgba(255,122,0,0.16);color:#fff;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;cursor:pointer;';
+            btn.onclick = function () { window.location.reload(); };
+            var subWrap = document.querySelector('.gm-sub-container');
+            if (subWrap) subWrap.appendChild(btn);
+          }
+        }
+      }, 250);
+
+      // Auto-recuperação apenas em produção (evita reload prematuro durante compilação dev do Vite)
+      var isViteDev = Boolean(document.querySelector('script[src*="/@vite/client"]'));
+      if (!isViteDev) {
+        setTimeout(function () {
+          try {
+            var root = document.getElementById('root');
+            if (root && root.childElementCount === 0 && !sessionStorage.getItem('gm_sw_recover_v14')) {
+              sessionStorage.setItem('gm_sw_recover_v14', '1');
+              var cleanups = [];
+              if ('caches' in window) {
+                cleanups.push(
+                  caches.keys().then(function (ks) {
+                    return Promise.all(ks.filter(function (k) { return k !== 'reminders-cache'; }).map(function (k) { return caches.delete(k); }));
+                  })
+                );
+              }
+              if ('serviceWorker' in navigator) {
+                cleanups.push(
+                  navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                  })
+                );
+              }
+              Promise.all(cleanups).finally(function () {
+                window.location.reload();
+              });
+            }
+          } catch (e) {}
+        }, 7000);
+      }
     })();
   </script>
   </body>

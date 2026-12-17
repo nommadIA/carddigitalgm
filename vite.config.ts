@@ -165,18 +165,20 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
-      target: 'esnext',
-      minify: 'esbuild',
+      target: ["es2020", "safari15"],
+      minify: "esbuild",
       cssMinify: true,
+      cssCodeSplit: true,
       rollupOptions: {
         output: {
           manualChunks: {
-            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-            'vendor-motion': ['framer-motion'],
-            'vendor-icons': ['lucide-react'],
-            'vendor-supabase': ['@supabase/supabase-js'],
-            'vendor-charts': ['recharts'],
-            'vendor-pdf': ['jspdf', 'jspdf-autotable', 'pdf-lib', 'html2canvas'],
+            "vendor-react": ["react", "react-dom", "react-router-dom"],
+            "vendor-motion": ["framer-motion"],
+            "vendor-icons": ["lucide-react"],
+            "vendor-supabase": ["@supabase/supabase-js"],
+            "vendor-firebase": ["firebase/app", "firebase/messaging"],
+            "vendor-charts": ["recharts"],
+            "vendor-pdf": ["jspdf", "jspdf-autotable", "pdf-lib", "html2canvas"],
           },
         },
       },

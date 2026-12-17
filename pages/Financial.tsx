@@ -21,7 +21,7 @@ import {
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
-import { TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
+import { BannerSlotIcon, TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
 
 const cardBase =
   "gm-bg-glass-card relative rounded-[24px] border border-white/[0.08] bg-[#131419] text-[#F5F5F7] shadow-[0_12px_30px_rgba(0,0,0,0.28)] overflow-hidden transition-all";
@@ -491,8 +491,13 @@ export default function Financial() {
           <TopBannerBackground slotId="hero_financial" />
           <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5 sm:gap-5 w-full">
             <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 min-w-0 pr-7 sm:pr-0">
-              <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-                <Wallet size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+              <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0 overflow-hidden">
+                <BannerSlotIcon
+                  slotId="hero_financial"
+                  fallback={
+                    <Wallet size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+                  }
+                />
               </div>
               <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
                 <h1 className="truncate max-w-full">
@@ -599,13 +604,13 @@ export default function Financial() {
             <button
               type="button"
               onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1))}
-              className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               title="Mês anterior"
               aria-label="Mês anterior"
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft size={16} className="text-white/80" />
             </button>
-            <div className="px-2 flex items-center gap-1.5 font-bold text-[13px] text-white min-w-0 justify-center">
+            <div className="px-2 flex items-center gap-1.5 font-bold text-[13px] text-white min-w-0 justify-center tracking-[-0.01em]">
               <Calendar size={14} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
               <span className="capitalize truncate">{monthLabel}</span>
             </div>
@@ -613,11 +618,11 @@ export default function Financial() {
               <button
                 type="button"
                 onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1))}
-                className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-[11px] bg-white/[0.04] hover:bg-white/[0.08] text-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 title="Próximo mês"
                 aria-label="Próximo mês"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={16} className="text-white/80" />
               </button>
               <button
                 type="button"
@@ -629,34 +634,34 @@ export default function Financial() {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-2">
             <button
               type="button"
               onClick={() => handleShare(resumo, monthLabel, transactions)}
-              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              className="gm-grid-action-btn gm-fin-mobile-btn gm-fin-mobile-btn--neutral h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white/85 text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
               title="Compartilhar Relatório"
             >
-              <Share2 size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <Share2 size={15} className="text-white/75 shrink-0" />
               <span className="leading-none whitespace-nowrap">Enviar</span>
             </button>
 
             <button
               type="button"
               onClick={() => handlePDF(transactions, monthLabel)}
-              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              className="gm-grid-action-btn gm-fin-mobile-btn gm-fin-mobile-btn--neutral h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white/85 text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
               title="Exportar PDF"
             >
-              <FileText size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <FileText size={15} className="text-white/75 shrink-0" />
               <span className="leading-none whitespace-nowrap">PDF</span>
             </button>
 
             <button
               type="button"
               onClick={openHistory}
-              className="gm-grid-action-btn gm-fin-mobile-btn h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              className="gm-grid-action-btn gm-fin-mobile-btn gm-fin-mobile-btn--neutral h-[52px] rounded-[14px] bg-[#111216] border border-[var(--color-border-default)] text-white/85 text-[11px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
               title="Histórico de Relatórios"
             >
-              <History size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <History size={15} className="text-white/75 shrink-0" />
               <span className="leading-none whitespace-nowrap">Histórico</span>
             </button>
 
@@ -678,27 +683,27 @@ export default function Financial() {
           </div>
         ) : (
           <>
-            {/* SEÇÃO 1: RESUMO DO MÊS */}
-            <section className="space-y-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
-                  <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
+            {/* SEÇÃO 1: RESUMO DO MÊS — EFEITO CASCATA NO MOBILE */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3 px-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-[3px] h-4 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
+                  <h2 className="gm-section-heading text-[15px] sm:text-[16.5px] font-bold text-white tracking-[-0.018em]">
                     Resumo do mês
                   </h2>
                 </div>
-                <span className="text-[12px] font-semibold text-white/55 capitalize">{monthLabel}</span>
+                <span className="text-[11.5px] sm:text-[12px] font-medium text-white/50 capitalize">{monthLabel}</span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="gm-fin-cascade-stack grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
                 {/* KPI 1: Entradas */}
-                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-emerald-500/45`}>
+                <div className={`${cardBase} gm-fin-cascade-card gm-fin-cascade-card--1 p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4 hover:border-emerald-500/45`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[12.5px] font-semibold text-white/65 block">
+                      <span className="text-[12px] sm:text-[12.5px] font-semibold text-white/60 block tracking-[-0.01em]">
                         Entradas
                       </span>
-                      <div className="text-[clamp(1.6rem,2.4vw,2rem)] font-extrabold text-emerald-500 dark:text-emerald-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
+                      <div className="text-[clamp(1.5rem,6vw,2rem)] font-extrabold text-emerald-500 dark:text-emerald-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
                         <AnimatedNumber
                           value={resumo.entradas}
                           currency
@@ -707,26 +712,26 @@ export default function Financial() {
                         />
                       </div>
                     </div>
-                    <div className="w-11 h-11 rounded-[14px] bg-emerald-500/12 border border-emerald-500/28 text-emerald-500 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      <TrendingUp size={20} />
+                    <div className="gm-fin-kpi-icon gm-fin-kpi-icon--emerald w-10 h-10 sm:w-11 sm:h-11 rounded-[13px] sm:rounded-[14px] bg-emerald-500/12 border border-emerald-500/28 text-emerald-500 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <TrendingUp size={19} className="text-emerald-500 dark:text-emerald-400" />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
-                    <span className="text-white/55 font-medium">Receitas recebidas</span>
-                    <span className="font-bold text-emerald-500 dark:text-emerald-400 tabular-nums">
+                  <div className="flex items-center justify-between pt-2.5 sm:pt-3 border-t border-white/[0.06] text-[11.5px] sm:text-[12px]">
+                    <span className="text-white/50 font-medium">Receitas recebidas</span>
+                    <span className="font-semibold text-emerald-500/90 dark:text-emerald-400/90 tabular-nums">
                       {receitasList.length} {receitasList.length === 1 ? "registro" : "registros"}
                     </span>
                   </div>
                 </div>
 
                 {/* KPI 2: Saídas */}
-                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-rose-500/45`}>
+                <div className={`${cardBase} gm-fin-cascade-card gm-fin-cascade-card--2 p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4 hover:border-rose-500/45`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[12.5px] font-semibold text-white/65 block">
+                      <span className="text-[12px] sm:text-[12.5px] font-semibold text-white/60 block tracking-[-0.01em]">
                         Saídas
                       </span>
-                      <div className="text-[clamp(1.6rem,2.4vw,2rem)] font-extrabold text-rose-500 dark:text-rose-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
+                      <div className="text-[clamp(1.5rem,6vw,2rem)] font-extrabold text-rose-500 dark:text-rose-400 mt-1.5 tracking-[-0.03em] leading-none tabular-nums">
                         <AnimatedNumber
                           value={resumo.saidas}
                           currency
@@ -735,13 +740,13 @@ export default function Financial() {
                         />
                       </div>
                     </div>
-                    <div className="w-11 h-11 rounded-[14px] bg-rose-500/12 border border-rose-500/28 text-rose-500 dark:text-rose-400 flex items-center justify-center shrink-0">
-                      <TrendingDown size={20} />
+                    <div className="gm-fin-kpi-icon gm-fin-kpi-icon--rose w-10 h-10 sm:w-11 sm:h-11 rounded-[13px] sm:rounded-[14px] bg-rose-500/12 border border-rose-500/28 text-rose-500 dark:text-rose-400 flex items-center justify-center shrink-0">
+                      <TrendingDown size={19} className="text-rose-500 dark:text-rose-400" />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
-                    <span className="text-white/55 font-medium">Despesas lançadas</span>
-                    <span className="font-bold text-rose-500 dark:text-rose-400 tabular-nums">
+                  <div className="flex items-center justify-between pt-2.5 sm:pt-3 border-t border-white/[0.06] text-[11.5px] sm:text-[12px]">
+                    <span className="text-white/50 font-medium">Despesas lançadas</span>
+                    <span className="font-semibold text-rose-500/90 dark:text-rose-400/90 tabular-nums">
                       {despesasList.length} {despesasList.length === 1 ? "registro" : "registros"}
                     </span>
                   </div>
@@ -749,7 +754,7 @@ export default function Financial() {
 
                 {/* KPI 3: Saldo Acumulado */}
                 <div
-                  className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4 ${
+                  className={`${cardBase} gm-fin-cascade-card gm-fin-cascade-card--3 p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4 ${
                     resumo.acumulado >= 0
                       ? "border-[var(--gm-primary,#FE540B)]/30 hover:border-[var(--gm-primary,#FE540B)]/55"
                       : "border-rose-500/30 hover:border-rose-500/55"
@@ -757,11 +762,11 @@ export default function Financial() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[12.5px] font-semibold text-white/75 block">
+                      <span className="text-[12px] sm:text-[12.5px] font-semibold text-white/65 block tracking-[-0.01em]">
                         Saldo Acumulado
                       </span>
                       <div
-                        className={`text-[clamp(1.6rem,2.4vw,2rem)] font-extrabold mt-1.5 tracking-[-0.03em] leading-none tabular-nums ${
+                        className={`text-[clamp(1.5rem,6vw,2rem)] font-extrabold mt-1.5 tracking-[-0.03em] leading-none tabular-nums ${
                           resumo.acumulado >= 0
                             ? "text-[var(--gm-primary,#FE540B)]"
                             : "text-rose-500 dark:text-rose-400"
@@ -776,60 +781,67 @@ export default function Financial() {
                       </div>
                     </div>
                     <div
-                      className={`w-11 h-11 rounded-[14px] border flex items-center justify-center shrink-0 ${
+                      className={`gm-fin-kpi-icon w-10 h-10 sm:w-11 sm:h-11 rounded-[13px] sm:rounded-[14px] border flex items-center justify-center shrink-0 ${
                         resumo.acumulado >= 0
-                          ? "bg-[var(--gm-primary,#FE540B)]/14 border-[var(--gm-primary,#FE540B)]/32 text-[var(--gm-primary,#FE540B)]"
-                          : "bg-rose-500/12 border-rose-500/28 text-rose-500 dark:text-rose-400"
+                          ? "gm-fin-kpi-icon--accent bg-[var(--gm-primary,#FE540B)]/14 border-[var(--gm-primary,#FE540B)]/32 text-[var(--gm-primary,#FE540B)]"
+                          : "gm-fin-kpi-icon--rose bg-rose-500/12 border-rose-500/28 text-rose-500 dark:text-rose-400"
                       }`}
                     >
-                      <Wallet size={20} />
+                      <Wallet
+                        size={19}
+                        className={
+                          resumo.acumulado >= 0
+                            ? "text-[var(--gm-primary,#FE540B)]"
+                            : "text-rose-500 dark:text-rose-400"
+                        }
+                      />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-[12px]">
-                    <span className="text-white/55 font-medium">Resultado líquido</span>
+                  <div className="flex items-center justify-between pt-2.5 sm:pt-3 border-t border-white/[0.06] text-[11.5px] sm:text-[12px]">
+                    <span className="text-white/50 font-medium">Resultado líquido</span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      className={`font-semibold tracking-[-0.01em] ${
                         resumo.acumulado >= 0
-                          ? "bg-[var(--gm-primary,#FE540B)]/14 text-[var(--gm-primary,#FE540B)]"
-                          : "bg-rose-500/14 text-rose-500 dark:text-rose-400"
+                          ? "text-[var(--gm-primary,#FE540B)]"
+                          : "text-rose-500 dark:text-rose-400"
                       }`}
                     >
-                      {resumo.acumulado >= 0 ? "Positivo" : "Negativo"}
+                      {resumo.acumulado >= 0 ? "Saldo positivo" : "Saldo negativo"}
                     </span>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* SEÇÃO 2: GRÁFICOS */}
-            <section className="space-y-3.5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
-                <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
+            {/* SEÇÃO 2: GRÁFICOS — EFEITO CASCATA NO MOBILE */}
+            <section className="space-y-3">
+              <div className="flex items-center gap-2 px-0.5">
+                <span className="w-[3px] h-4 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
+                <h2 className="gm-section-heading text-[15px] sm:text-[16.5px] font-bold text-white tracking-[-0.018em]">
                   Gráficos e evolução
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="gm-fin-report-cascade grid grid-cols-1 lg:grid-cols-2 gap-3.5 lg:gap-4">
                 {/* Gráfico 1: Fluxo Diário */}
-                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4`}>
+                <div className={`${cardBase} gm-fin-report-card gm-fin-report-card--1 p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <span className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-white/50 block">
-                        Fluxo Diário
+                      <span className="text-[11px] font-semibold text-white/48 block">
+                        Fluxo diário
                       </span>
-                      <h3 className="text-[17px] font-bold text-white mt-0.5 tracking-[-0.02em]">
+                      <h3 className="text-[15.5px] sm:text-[17px] font-bold text-white mt-0.5 tracking-[-0.02em]">
                         Entradas x Saídas
                       </h3>
                     </div>
-                    <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/28 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
-                      <BarChart3 size={18} />
+                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-[11px] sm:rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/25 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                      <BarChart3 size={17} className="text-[var(--gm-primary,#FE540B)]" />
                     </div>
                   </div>
                   <div>
-                    <ChartBox height={300}>
-                      <SafeResponsive height={300}>
-                        <BarChart data={rows} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+                    <ChartBox height={270}>
+                      <SafeResponsive height={270}>
+                        <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
                           <XAxis dataKey="day" stroke={chartAxisColor} fontSize={11} tickLine={false} axisLine={false} dy={10} />
                           <YAxis
@@ -837,7 +849,7 @@ export default function Financial() {
                             fontSize={11}
                             tickLine={false}
                             axisLine={false}
-                            width={64}
+                            width={58}
                             tickFormatter={formatAxisCurrency}
                           />
                           <Tooltip
@@ -845,7 +857,7 @@ export default function Financial() {
                             contentStyle={chartTooltipStyle}
                             cursor={{ fill: chartCursorFill }}
                           />
-                          <Legend wrapperStyle={{ paddingTop: "18px", fontSize: "12.5px", fontWeight: 600 }} />
+                          <Legend wrapperStyle={{ paddingTop: "14px", fontSize: "12px", fontWeight: 600 }} />
                           <Bar name="Receita" dataKey="entradas" fill="#10B981" radius={[6, 6, 0, 0]} barSize={12} />
                           <Bar name="Despesa" dataKey="saidas" fill="#F43F5E" radius={[6, 6, 0, 0]} barSize={12} />
                         </BarChart>
@@ -855,24 +867,24 @@ export default function Financial() {
                 </div>
 
                 {/* Gráfico 2: Evolução do Saldo */}
-                <div className={`${cardBase} p-5 sm:p-6 flex flex-col justify-between gap-4`}>
+                <div className={`${cardBase} gm-fin-report-card gm-fin-report-card--2 p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <span className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-white/50 block">
-                        Evolução
+                      <span className="text-[11px] font-semibold text-white/48 block">
+                        Evolução mensal
                       </span>
-                      <h3 className="text-[17px] font-bold text-white mt-0.5 tracking-[-0.02em]">
+                      <h3 className="text-[15.5px] sm:text-[17px] font-bold text-white mt-0.5 tracking-[-0.02em]">
                         Saldo Acumulado
                       </h3>
                     </div>
-                    <div className="w-10 h-10 rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/28 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
-                      <TrendingUp size={18} />
+                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-[11px] sm:rounded-[12px] bg-[var(--gm-primary,#FE540B)]/12 border border-[var(--gm-primary,#FE540B)]/25 text-[var(--gm-primary,#FE540B)] flex items-center justify-center shrink-0">
+                      <TrendingUp size={17} className="text-[var(--gm-primary,#FE540B)]" />
                     </div>
                   </div>
                   <div>
-                    <ChartBox height={300}>
-                      <SafeResponsive height={300}>
-                        <LineChart data={rows} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+                    <ChartBox height={270}>
+                      <SafeResponsive height={270}>
+                        <LineChart data={rows} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
                           <XAxis dataKey="day" stroke={chartAxisColor} fontSize={11} tickLine={false} axisLine={false} dy={10} />
                           <YAxis
@@ -880,14 +892,14 @@ export default function Financial() {
                             fontSize={11}
                             tickLine={false}
                             axisLine={false}
-                            width={68}
+                            width={62}
                             tickFormatter={formatAxisCurrency}
                           />
                           <Tooltip
                             formatter={(val: any) => CURRENCY_FORMATTER.format(Number(val) || 0)}
                             contentStyle={chartTooltipStyle}
                           />
-                          <Legend wrapperStyle={{ paddingTop: "18px", fontSize: "12.5px", fontWeight: 600 }} />
+                          <Legend wrapperStyle={{ paddingTop: "14px", fontSize: "12px", fontWeight: 600 }} />
                           <Line
                             name="Saldo"
                             type="monotone"
@@ -906,27 +918,32 @@ export default function Financial() {
             </section>
 
             {/* SEÇÃO 3: EXTRATO DETALHADO */}
-            <section className="space-y-3.5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-[3.5px] h-5 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
-                <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-white tracking-[-0.015em]">
-                  Extrato detalhado
-                </h2>
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-[3px] h-4 rounded-full bg-[var(--gm-primary,#FE540B)]" aria-hidden="true" />
+                  <h2 className="gm-section-heading text-[15px] sm:text-[16.5px] font-bold text-white tracking-[-0.018em]">
+                    Extrato detalhado
+                  </h2>
+                </div>
+                <span className="text-[11.5px] font-semibold text-white/50 tabular-nums">
+                  {transactions.length} {transactions.length === 1 ? "registro" : "registros"}
+                </span>
               </div>
 
-              <div className={cardBase}>
+              <div className={`${cardBase} gm-fin-statement-card`}>
                 {/* Header do Extrato */}
-                <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 py-3.5 sm:py-5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
                   <div>
-                    <h3 className="text-[16.5px] sm:text-[17.5px] font-bold text-white tracking-[-0.015em]">
+                    <h3 className="text-[15.5px] sm:text-[17.5px] font-bold text-white tracking-[-0.015em]">
                       Relatório Detalhado
                     </h3>
-                    <p className="text-[12.5px] text-white/55 mt-0.5 capitalize">
+                    <p className="text-[12px] text-white/50 mt-0.5 capitalize">
                       Movimentações de {monthLabel}
                     </p>
                   </div>
-                  <div className="px-3.5 py-1.5 rounded-full border border-[var(--gm-primary,#FE540B)]/30 text-[var(--gm-primary,#FE540B)] text-[12px] font-bold bg-[var(--gm-primary,#FE540B)]/12 inline-flex items-center gap-1.5 tabular-nums">
-                    <FileText size={14} />
+                  <div className="hidden sm:inline-flex px-3.5 py-1.5 rounded-full border border-[var(--gm-primary,#FE540B)]/28 text-[var(--gm-primary,#FE540B)] text-[12px] font-bold bg-[var(--gm-primary,#FE540B)]/10 items-center gap-1.5 tabular-nums">
+                    <FileText size={14} className="text-[var(--gm-primary,#FE540B)]" />
                     <span>
                       {transactions.length} {transactions.length === 1 ? "registro" : "registros"}
                     </span>
@@ -936,12 +953,12 @@ export default function Financial() {
                 {/* Lista de Lançamentos */}
                 <div className="overflow-x-auto">
                   {transactions.length === 0 ? (
-                    <div className="text-center py-12 px-6 text-[14px] text-white/50">
+                    <div className="text-center py-10 px-5 text-[13.5px] text-white/50">
                       Sem movimentações registradas em {monthLabel}.
                     </div>
                   ) : (
                     <div className="text-sm">
-                      <div className="grid grid-cols-[100px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-3 sm:gap-4 px-5 sm:px-6 py-3 border-b border-white/[0.08] font-bold text-[11px] text-white/50 uppercase tracking-[0.1em] bg-[#16171E]">
+                      <div className="grid grid-cols-[84px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-2.5 sm:gap-4 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-white/[0.08] font-semibold text-[11px] text-white/48 tracking-[0.04em] bg-[#16171E]">
                         <div>Data</div>
                         <div>Descrição</div>
                         <div className="text-right">Valor</div>

@@ -39,7 +39,7 @@ import { AnimatedNumber } from "../components/ui/AnimatedNumber";
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
-import { TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
+import { BannerSlotIcon, TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
 import { pushToast } from "../store/toast";
 
 const CURRENCY_FORMATTER = new Intl.NumberFormat("pt-BR", {
@@ -930,8 +930,13 @@ export default function Expenses() {
           <TopBannerBackground slotId="hero_expenses" />
           <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5 sm:gap-5 w-full">
             <div className="gm-hero-brand-row flex items-center gap-3 sm:gap-5 min-w-0 pr-7 sm:pr-0">
-              <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0">
-                <Receipt size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+              <div className="gm-hero-icon-box w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0 overflow-hidden">
+                <BannerSlotIcon
+                  slotId="hero_expenses"
+                  fallback={
+                    <Receipt size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
+                  }
+                />
               </div>
               <div className="min-w-0 flex-1 flex flex-col items-start justify-center text-left">
                 <h1 className="truncate max-w-full">Despesas</h1>

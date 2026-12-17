@@ -188,3 +188,45 @@ export const TopBannerBackground: React.FC<TopBannerBackgroundProps> = ({
     </>
   );
 };
+
+interface BannerSlotIconProps {
+  slotId: BannerSlotId;
+  fallback: React.ReactNode;
+  alt?: string;
+  className?: string;
+}
+
+export const BannerSlotIcon: React.FC<BannerSlotIconProps> = ({
+  slotId,
+  fallback,
+  alt = "",
+  className = "",
+}) => {
+  const { banners } = useGlobalBanners();
+  const iconCfg = banners.slots[slotId]?.icon;
+  const iconUrl = iconCfg?.url || null;
+  const iconFit = iconCfg?.fit === "cover" ? "cover" : "contain";
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (iconUrl) preloadBannerUrl(iconUrl);
+  }, [iconUrl]);
+
+  if (!iconUrl || failedUrl === iconUrl) {
+    return <>{fallback}</>;
+  }
+
+  return (
+    <img
+      src={iconUrl}
+      alt={alt}
+      loading="eager"
+      decoding="sync"
+      referrerPolicy="no-referrer"
+      onError={() => setFailedUrl(iconUrl)}
+      className={`gm-banner-custom-icon w-full h-full select-none pointer-events-none rounded-[inherit] ${
+        iconFit === "cover" ? "object-cover" : "object-contain p-1.5"
+      } ${className}`}
+    />
+  );
+};
