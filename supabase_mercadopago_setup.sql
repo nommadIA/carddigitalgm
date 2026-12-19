@@ -36,6 +36,9 @@ CREATE INDEX IF NOT EXISTS idx_mp_orders_status ON public.mp_orders (status);
 CREATE INDEX IF NOT EXISTS idx_mp_orders_created_at ON public.mp_orders (created_at DESC);
 
 ALTER TABLE public.mp_orders ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.mp_orders FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.mp_orders TO authenticated, service_role;
+
 
 DROP POLICY IF EXISTS "Users can view own mp_orders" ON public.mp_orders;
 CREATE POLICY "Users can view own mp_orders"
@@ -47,7 +50,8 @@ CREATE POLICY "Users can view own mp_orders"
     OR lower(auth.jwt() ->> 'email') IN (
       'gmedificacao@gmail.com',
       'carddigitalgm@gmail.com',
-      'gmcomunicacao@gmail.com'
+      'gmcomunicacao@gmail.com',
+      'admin@carddigital.com'
     )
   );
 
@@ -60,13 +64,15 @@ CREATE POLICY "Admin master can manage all mp_orders"
     lower(auth.jwt() ->> 'email') IN (
       'gmedificacao@gmail.com',
       'carddigitalgm@gmail.com',
-      'gmcomunicacao@gmail.com'
+      'gmcomunicacao@gmail.com',
+      'admin@carddigital.com'
     )
   )
   WITH CHECK (
     lower(auth.jwt() ->> 'email') IN (
       'gmedificacao@gmail.com',
       'carddigitalgm@gmail.com',
-      'gmcomunicacao@gmail.com'
+      'gmcomunicacao@gmail.com',
+      'admin@carddigital.com'
     )
   );
