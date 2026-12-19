@@ -519,4 +519,136 @@ $function$;
 revoke all on function public.hard_delete_client(uuid, text) from public, anon;
 grant execute on function public.hard_delete_client(uuid, text) to authenticated, service_role;
 
+
+-- Remaining SECURITY DEFINER helpers that could read or mutate another tenant.
+create or replace function public.calc_budget_total_final(p_budget_id uuid)
+returns numeric
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  v_tenant_id uuid;
+  v_subtotal numeric;
+  v_discount_value numeric;
+  v_discount_type text;
+  v_total numeric;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  select tenant_id, coalesce(discount_value, 0), discount_type
+    into v_tenant_id, v_discount_value, v_discount_type
+  from public.budgets
+  where id = p_budget_id
+  for update;
+
+  if v_tenant_id is null or not public.is_tenant_member(v_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  select coalesce(sum(coalesce(unit_price,0) * coalesce(quantity,1)),0)
+    into v_subtotal
+  from public.budget_items
+  where budget_id = p_budget_id
+    and deleted_at is null;
+
+  if v_discount_type = 'percent' then
+    v_total := greatest(0, v_subtotal - (v_subtotal * (v_discount_value / 100)));
+  else
+    v_total := greatest(0, v_subtotal - v_discount_value);
+  end if;
+
+  update public.budgets
+  set total_final = v_total, updated_at = now()
+  where id = p_budget_id and tenant_id = v_tenant_id;
+
+  return v_total;
+end;
+$function$;
+
+revoke all on function public.calc_budget_total_final(uuid) from public, anon;
+grant execute on function public.calc_budget_total_final(uuid) to authenticated, service_role;
+
+create or replace function public.dashboard_overview(p_tenant_id uuid)
+returns json
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare result json;
+begin
+  if auth.uid() is null or not public.is_tenant_member(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  select json_build_object(
+    'total_clients', (select count(*) from public.clients where tenant_id = p_tenant_id),
+    'total_budgets', (select count(*) from public.budgets where tenant_id = p_tenant_id),
+    'total_expenses', (select count(*) from public.expenses where tenant_id = p_tenant_id),
+    'total_budget_value', (select coalesce(sum(total_amount),0) from public.budgets where tenant_id = p_tenant_id),
+    'total_expense_value', (select coalesce(sum(amount),0) from public.expenses where tenant_id = p_tenant_id),
+    'budgets_pending', (select count(*) from public.budgets where tenant_id = p_tenant_id and status = 'pending'),
+    'budgets_approved', (select count(*) from public.budgets where tenant_id = p_tenant_id and status = 'approved'),
+    'expenses_this_month', (select coalesce(sum(amount),0) from public.expenses where tenant_id = p_tenant_id and date_trunc('month', created_at) = date_trunc('month', now())),
+    'revenue_this_month', (select coalesce(sum(total_amount),0) from public.budgets where tenant_id = p_tenant_id and status = 'approved' and date_trunc('month', created_at) = date_trunc('month', now())),
+    'last_5_budgets', (
+      select json_agg(b) from (
+        select id, title, total_amount, status, created_at
+        from public.budgets
+        where tenant_id = p_tenant_id
+        order by created_at desc
+        limit 5
+      ) b
+    )
+  ) into result;
+
+  return result;
+end;
+$function$;
+
+revoke all on function public.dashboard_overview(uuid) from public, anon;
+grant execute on function public.dashboard_overview(uuid) to authenticated, service_role;
+
+create or replace function public.ensure_market_wallet(p_tenant_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_member(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  insert into public.market_wallet (tenant_id, balance)
+  values (p_tenant_id, 0)
+  on conflict (tenant_id) do nothing;
+end;
+$function$;
+
+revoke all on function public.ensure_market_wallet(uuid) from public, anon;
+grant execute on function public.ensure_market_wallet(uuid) to authenticated, service_role;
+
+create or replace function public.set_app_pin(new_pin text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if new_pin is null or length(new_pin) < 4 then
+    raise exception 'pin_too_short';
+  end if;
+
+  insert into public.app_security(user_id, pin_hash, updated_at)
+  values (auth.uid(), extensions.crypt(new_pin, extensions.gen_salt('bf')), now())
+  on conflict (user_id)
+  do update set pin_hash = excluded.pin_hash, updated_at = now();
+end;
+$function$;
+
+revoke all on function public.set_app_pin(text) from public, anon;
+grant execute on function public.set_app_pin(text) to authenticated, service_role;
+
 commit;
