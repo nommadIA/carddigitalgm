@@ -31,3 +31,12 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           node -e 'const a=require("./npm-audit.json"); console.log("Vulnerability summary:", JSON.stringify(a.metadata?.vulnerabilities || {})); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name + " | " + v.severity + " | direct=" + v.isDirect + " | fix=" + JSON.stringify(v.fixAvailable));'
+      - name: Package complete source for Google AI Studio
+        run: git archive --format=zip --output=CardDigital-GM-Google-AI-Studio.zip HEAD
+      - name: Upload complete app ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardDigital-GM-Google-AI-Studio
+          path: CardDigital-GM-Google-AI-Studio.zip
+          if-no-files-found: error
+          retention-days: 14
