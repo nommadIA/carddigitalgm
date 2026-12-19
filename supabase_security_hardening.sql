@@ -366,7 +366,230 @@ begin
   end if;
 end $$;
 
--- 9) Dados de segurança: nunca disponibilizar hashes de PIN/senha ao navegador.
+-- 9) Storage: leitura pública dos arquivos publicados; escrita somente pelo dono
+-- da pasta ou por membro do tenant. Remove policies antigas com WITH CHECK (true).
+alter table storage.objects enable row level security;
+
+drop policy if exists "Tenant assets are public" on storage.objects;
+drop policy if exists "Tenant assets can be uploaded" on storage.objects;
+drop policy if exists "Tenant assets can be updated" on storage.objects;
+drop policy if exists "Branding images are public" on storage.objects;
+drop policy if exists "Users can upload branding images" on storage.objects;
+drop policy if exists "Users can update their branding images" on storage.objects;
+drop policy if exists "Timbrados are public" on storage.objects;
+drop policy if exists "Users can upload timbrados" on storage.objects;
+drop policy if exists "Users can update their timbrados" on storage.objects;
+drop policy if exists gm_public_assets_read on storage.objects;
+drop policy if exists gm_tenant_assets_insert on storage.objects;
+drop policy if exists gm_tenant_assets_update on storage.objects;
+drop policy if exists gm_tenant_assets_delete on storage.objects;
+drop policy if exists gm_user_assets_insert on storage.objects;
+drop policy if exists gm_user_assets_update on storage.objects;
+drop policy if exists gm_user_assets_delete on storage.objects;
+
+create policy gm_public_assets_read on storage.objects
+for select to anon, authenticated
+using (bucket_id in ('tenant-assets','branding','timbrados'));
+
+create policy gm_tenant_assets_insert on storage.objects
+for insert to authenticated
+with check (
+  bucket_id = 'tenant-assets'
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
+);
+
+create policy gm_tenant_assets_update on storage.objects
+for update to authenticated
+using (
+  bucket_id = 'tenant-assets'
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
+)
+with check (
+  bucket_id = 'tenant-assets'
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
+);
+
+create policy gm_tenant_assets_delete on storage.objects
+for delete to authenticated
+using (
+  bucket_id = 'tenant-assets'
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
+);
+
+create policy gm_user_assets_insert on storage.objects
+for insert to authenticated
+with check (
+  bucket_id in ('branding','timbrados')
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+);
+
+create policy gm_user_assets_update on storage.objects
+for update to authenticated
+using (
+  bucket_id in ('branding','timbrados')
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+)
+with check (
+  bucket_id in ('branding','timbrados')
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+);
+
+create policy gm_user_assets_delete on storage.objects
+for delete to authenticated
+using (
+  bucket_id in ('branding','timbrados')
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+do $$
+begin
+  if to_regclass('public.app_security') is not null then
+    alter table public.app_security enable row level security;
+    revoke all on public.app_security from anon, authenticated;
+  end if;
+end $$;
+
+commit;
+
+-- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
+-- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
+-- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
+
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+);
+
+-- 10) Dados de segurança: nunca disponibilizar hashes de PIN/senha ao navegador.
 do $$
 begin
   if to_regclass('public.app_security') is not null then
