@@ -510,10 +510,12 @@ async function activateUserSubscriptionServerSide(
     .join(" · ");
 
   const cfg = getSupabaseServerConfig(bearerHeader);
-  if (!cfg) return { activatedAt, expiresAt };
+  if (!cfg || !cfg.isServiceRole) {
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY ausente: ativação segura indisponível.");
+  }
 
-  // 1. Upsert na tabela public.subscriptions
-  try {
+  // 1. Atualiza subscriptions; qualquer falha interrompe a confirmação.
+  {
     const findRes = await fetch(
       `${cfg.url}/rest/v1/subscriptions?select=id&user_email=ilike.${encodeURIComponent(cleanEmail)}&limit=1`,
       {
@@ -524,7 +526,8 @@ async function activateUserSubscriptionServerSide(
         },
       }
     );
-    const existingRows: any[] = findRes.ok ? await findRes.json().catch(() => []) : [];
+    if (!findRes.ok) throw new Error(`Falha ao consultar assinatura: ${findRes.status}`);
+    const existingRows: any[] = await findRes.json();
     const existingId = existingRows?.[0]?.id;
 
     const subPayload: Record<string, any> = {
@@ -549,7 +552,7 @@ async function activateUserSubscriptionServerSide(
     }
 
     if (existingId) {
-      await fetch(`${cfg.url}/rest/v1/subscriptions?id=eq.${encodeURIComponent(existingId)}`, {
+      const saveRes = await fetch(`${cfg.url}/rest/v1/subscriptions?id=eq.${encodeURIComponent(existingId)}`, {
         method: "PATCH",
         headers: {
           apikey: cfg.apiKey,
@@ -559,8 +562,9 @@ async function activateUserSubscriptionServerSide(
         },
         body: JSON.stringify(subPayload),
       });
+      if (!saveRes.ok) throw new Error(`Falha ao atualizar assinatura: ${saveRes.status}`);
     } else {
-      await fetch(`${cfg.url}/rest/v1/subscriptions`, {
+      const saveRes = await fetch(`${cfg.url}/rest/v1/subscriptions`, {
         method: "POST",
         headers: {
           apikey: cfg.apiKey,
@@ -570,13 +574,12 @@ async function activateUserSubscriptionServerSide(
         },
         body: JSON.stringify(subPayload),
       });
+      if (!saveRes.ok) throw new Error(`Falha ao criar assinatura: ${saveRes.status}`);
     }
-  } catch {
-    // non-fatal
   }
 
   // 2. Atualiza users_registry no registro master app_settings (Painel ADM /admin/usuarios)
-  try {
+  {
     const getRes = await fetch(
       `${cfg.url}/rest/v1/app_settings?select=id,app_plans_config&id=eq.${encodeURIComponent(MASTER_RECORD_ID)}&limit=1`,
       {
@@ -587,8 +590,10 @@ async function activateUserSubscriptionServerSide(
         },
       }
     );
-    const rows: any[] = getRes.ok ? await getRes.json().catch(() => []) : [];
+    if (!getRes.ok) throw new Error(`Falha ao consultar cadastro master: ${getRes.status}`);
+    const rows: any[] = await getRes.json();
     const masterRow = rows?.[0];
+    if (!masterRow) throw new Error("Registro master app_settings não encontrado.");
     if (masterRow) {
       const existingPlans =
         masterRow.app_plans_config && typeof masterRow.app_plans_config === "object"
@@ -636,7 +641,7 @@ async function activateUserSubscriptionServerSide(
         users_registry_updated_at: activatedAt,
       };
 
-      await fetch(
+      const registrySaveRes = await fetch(
         `${cfg.url}/rest/v1/app_settings?id=eq.${encodeURIComponent(MASTER_RECORD_ID)}`,
         {
           method: "PATCH",
@@ -652,9 +657,8 @@ async function activateUserSubscriptionServerSide(
           }),
         }
       );
+      if (!registrySaveRes.ok) throw new Error(`Falha ao atualizar users_registry: ${registrySaveRes.status}`);
     }
-  } catch {
-    // non-fatal
   }
 
   return { activatedAt, expiresAt };
