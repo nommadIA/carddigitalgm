@@ -207,6 +207,125 @@ alter function public.is_tenant_member(uuid) set search_path = '';
 alter function public.is_tenant_admin(uuid) set search_path = '';
 alter function public.is_master_admin() set search_path = '';
 
+-- Harden legacy dashboard and wallet RPCs before exposing them to authenticated users.
+create or replace function public.calc_budget_total_final(p_budget_id uuid)
+returns numeric
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_tenant_id uuid;
+  v_subtotal numeric;
+  v_discount_value numeric;
+  v_discount_type text;
+  v_total numeric;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  select b.tenant_id, b.discount_value, b.discount_type
+    into v_tenant_id, v_discount_value, v_discount_type
+  from public.budgets b
+  where b.id = p_budget_id
+  for update;
+
+  if v_tenant_id is null or not public.is_tenant_member(v_tenant_id) then
+    raise exception 'budget_not_found_or_not_allowed';
+  end if;
+
+  select coalesce(sum(coalesce(bi.unit_price, 0) * coalesce(bi.quantity, 1)), 0)
+    into v_subtotal
+  from public.budget_items bi
+  where bi.budget_id = p_budget_id
+    and bi.deleted_at is null;
+
+  if v_discount_type = 'percent' then
+    v_total := greatest(0, v_subtotal - (v_subtotal * (coalesce(v_discount_value, 0) / 100)));
+  else
+    v_total := greatest(0, v_subtotal - coalesce(v_discount_value, 0));
+  end if;
+
+  update public.budgets
+     set total_final = v_total, updated_at = now()
+   where id = p_budget_id and tenant_id = v_tenant_id;
+
+  return v_total;
+end;
+$function$;
+
+create or replace function public.ensure_market_wallet(p_tenant_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_member(p_tenant_id) then
+    raise exception 'tenant_access_denied';
+  end if;
+
+  insert into public.market_wallet (tenant_id, user_id, balance)
+  values (p_tenant_id, auth.uid(), 0)
+  on conflict (tenant_id, user_id) do nothing;
+end;
+$function$;
+
+alter function public.dashboard_summary(uuid) set search_path = '';
+revoke all on function public.calc_budget_total_final(uuid) from public, anon;
+grant execute on function public.calc_budget_total_final(uuid) to authenticated, service_role;
+revoke all on function public.ensure_market_wallet(uuid) from public, anon;
+grant execute on function public.ensure_market_wallet(uuid) to authenticated, service_role;
+revoke all on function public.dashboard_summary(uuid) from public, anon;
+grant execute on function public.dashboard_summary(uuid) to authenticated, service_role;
+
+-- Legacy dashboard_overview had no tenant membership check; replace it before granting access.
+create or replace function public.dashboard_overview(p_tenant_id uuid)
+returns json
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  result json;
+begin
+  if auth.uid() is null or not public.is_tenant_member(p_tenant_id) then
+    raise exception 'tenant_access_denied';
+  end if;
+
+  select json_build_object(
+    'total_clients', (select count(*) from public.clients where tenant_id = p_tenant_id),
+    'total_budgets', (select count(*) from public.budgets where tenant_id = p_tenant_id),
+    'total_expenses', (select count(*) from public.expenses where tenant_id = p_tenant_id),
+    'total_budget_value', (select coalesce(sum(total_amount), 0) from public.budgets where tenant_id = p_tenant_id),
+    'total_expense_value', (select coalesce(sum(amount), 0) from public.expenses where tenant_id = p_tenant_id),
+    'budgets_pending', (select count(*) from public.budgets where tenant_id = p_tenant_id and status = 'pending'),
+    'budgets_approved', (select count(*) from public.budgets where tenant_id = p_tenant_id and status = 'approved'),
+    'expenses_this_month', (
+      select coalesce(sum(amount), 0) from public.expenses
+      where tenant_id = p_tenant_id
+        and date_trunc('month', created_at) = date_trunc('month', now())
+    ),
+    'revenue_this_month', (
+      select coalesce(sum(total_amount), 0) from public.budgets
+      where tenant_id = p_tenant_id and status = 'approved'
+        and date_trunc('month', created_at) = date_trunc('month', now())
+    ),
+    'last_5_budgets', (
+      select json_agg(b) from (
+        select id, title, total_amount, status, created_at
+        from public.budgets where tenant_id = p_tenant_id
+        order by created_at desc limit 5
+      ) b
+    )
+  ) into result;
+
+  return result;
+end;
+$function$;
+
+revoke all on function public.dashboard_overview(uuid) from public, anon;
+grant execute on function public.dashboard_overview(uuid) to authenticated, service_role;
+
 -- These helpers are called from tenant-scoped RLS policies. Revoking PUBLIC
 -- also removes inherited EXECUTE from authenticated, so grant them explicitly.
 grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
