@@ -1310,7 +1310,7 @@ export async function processMercadoPagoWebhook(params: {
   xRequestId?: string | null;
 }): Promise<{ ok: boolean; statusCode: number; detail: string }> {
   const mp = getMercadoPagoConfig();
-  if (!mp.configured || !isMercadoPagoModeSafeForContext(mp.mode)) {
+  if (!mp.configured || !isMercadoPagoModeSafeForContext(mp.mode, mp.accessToken)) {
     return { ok: false, statusCode: 503, detail: "mercadopago_not_configured_or_mode_mismatch" };
   }
 
