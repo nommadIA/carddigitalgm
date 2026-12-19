@@ -506,6 +506,7 @@ async function activateUserSubscriptionServerSide(
     `R$ ${order.amount.toFixed(2).replace(".", ",")}`,
     order.payment_method ? `(${order.payment_method})` : "",
     order.mp_payment_id ? `#${order.mp_payment_id}` : order.mp_preapproval_id ? `#${order.mp_preapproval_id}` : "",
+    `Pedido ${order.id}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -518,7 +519,7 @@ async function activateUserSubscriptionServerSide(
   // 1. Atualiza subscriptions; qualquer falha interrompe a confirmação.
   {
     const findRes = await fetch(
-      `${cfg.url}/rest/v1/subscriptions?select=id,expires_at&user_email=ilike.${encodeURIComponent(cleanEmail)}&limit=1`,
+      `${cfg.url}/rest/v1/subscriptions?select=id,expires_at,notes&user_email=ilike.${encodeURIComponent(cleanEmail)}&limit=1`,
       {
         headers: {
           apikey: cfg.apiKey,
@@ -531,10 +532,16 @@ async function activateUserSubscriptionServerSide(
     const existingRows: any[] = await findRes.json();
     const existingId = existingRows?.[0]?.id;
     const currentExpiry = existingRows?.[0]?.expires_at ? new Date(existingRows[0].expires_at) : null;
-    const extensionBase = currentExpiry && Number.isFinite(currentExpiry.getTime()) && currentExpiry > now
-      ? currentExpiry
-      : now;
-    expiresAt = new Date(extensionBase.getTime() + order.period_days * 86400000).toISOString();
+    const alreadyApplied = String(existingRows?.[0]?.notes || "").includes(`Pedido ${order.id}`);
+    if (alreadyApplied && currentExpiry && Number.isFinite(currentExpiry.getTime())) {
+      // Webhook repetido após uma gravação parcial: não estender o mesmo pedido duas vezes.
+      expiresAt = currentExpiry.toISOString();
+    } else {
+      const extensionBase = currentExpiry && Number.isFinite(currentExpiry.getTime()) && currentExpiry > now
+        ? currentExpiry
+        : now;
+      expiresAt = new Date(extensionBase.getTime() + order.period_days * 86400000).toISOString();
+    }
 
     const subPayload: Record<string, any> = {
       user_email: cleanEmail,
