@@ -12,8 +12,8 @@ As correções estão isoladas em `correcao-mercadopago-atualizada`. A branch `m
 4. Confirme que `public.subscriptions` possui as colunas `tenant_id`, `user_id`, `user_email`, `user_name`, `phone`, `plan_id`, `status`, `gateway`, `starts_at`, `expires_at`, `requested_plan_id`, `requested_at`, `notes` e `updated_at`. `supabase_plans_setup.sql` cria/atualiza essas colunas com policies restritas.
 5. Execute `supabase_mercadopago_setup.sql` caso `public.mp_orders` ainda não exista.
 6. Execute `supabase_mercadopago_activation_rpc.sql`. Ele cria a tabela de idempotência, verifica/cria o índice único por e-mail e instala a RPC transacional. Se houver e-mails duplicados em `subscriptions`, saneie-os antes de repetir.
-7. Para banco existente, execute `supabase_security_hardening.sql` por inteiro, após backup e homologação. Ele substitui policies abertas, restringe acesso multi-tenant, cria a view pública de bio e instala RPCs de lixeira com PIN por tenant. Não execute só trechos.
-8. Após o hardening, configure novamente o PIN de exclusão definitiva no app. O PIN antigo da tabela legada `app_security` deixa de ser utilizado; cada tenant passa a ter seu próprio hash em `tenant_security`.
+7. Para banco existente, execute `supabase_security_hardening.sql` por inteiro, após backup e homologação. Ele substitui policies abertas, restringe acesso multi-tenant, cria a view pública de bio e instala RPCs auxiliares de exclusão com escopo de tenant. Não execute só trechos.
+8. O PIN de dispositivo foi separado por usuário e passou a ser armazenado como hash PBKDF2; o antigo PIN global em `localStorage` não é mais aceito. Cada usuário deverá configurar novamente o PIN em Segurança do Dispositivo. A recuperação agora depende do link oficial `PASSWORD_RECOVERY` do Supabase, sem código de emergência gerado no navegador.
 9. No Netlify, confirme:
    - `MERCADOPAGO_ACCESS_TOKEN` (Access Token de teste no ambiente de teste).
    - `MERCADOPAGO_WEBHOOK_SECRET` (segredo do mesmo ambiente).
@@ -35,7 +35,7 @@ As correções estão isoladas em `correcao-mercadopago-atualizada`. A branch `m
 - Remoção do bypass administrativo baseado em `localStorage`; o painel Master exige sessão Supabase válida.
 - `PublicBio` consulta `public_bio_settings`, uma view com campos públicos permitidos; a tabela privada `app_settings` não fica exposta a visitantes.
 - Policies RLS substituídas por acesso vinculado a tenant; uploads em Storage exigem vínculo com o tenant ou propriedade da pasta.
-- RPCs de exclusão definitiva recebem o tenant ativo, validam membership e usam PIN com hash individual por tenant.
+- RPCs auxiliares de exclusão definitiva recebem o tenant ativo e validam membership; as telas atuais de clientes/orçamentos/despesas continuam usando exclusão direta protegida por RLS.
 - Remoção da senha padrão conhecida do script `db_setup.sql`.
 - `.env` removido da branch e arquivos locais de ambiente adicionados ao `.gitignore`.
 
@@ -50,7 +50,7 @@ As correções estão isoladas em `correcao-mercadopago-atualizada`. A branch `m
 - Testar dois usuários em tenants diferentes: um não pode ler/alterar registros do outro.
 - Testar bio pública sem login: apenas dados publicados devem aparecer.
 - Testar upload e exclusão de arquivos em tenants distintos.
-- Testar PIN de exclusão, exclusão individual e esvaziamento da lixeira no tenant ativo.
+- Testar o PIN de dispositivo, a recuperação por e-mail e as exclusões individuais/esvaziamento da lixeira no tenant ativo.
 
 ## Alertas de segurança
 
