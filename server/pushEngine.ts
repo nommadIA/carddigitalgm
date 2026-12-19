@@ -8,8 +8,10 @@ import {
   type ServerSyncedReminder,
 } from "./pushReminderEvaluator";
 
-import webpush from "web-push";
+import { createRequire } from "node:module";
 
+const require = createRequire(import.meta.url);
+const webpush = require("web-push") as typeof import("web-push");
 export interface StoredPushSubscription {
   endpoint: string;
   p256dh: string;
