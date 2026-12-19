@@ -809,7 +809,7 @@ export async function createMercadoPagoCheckout(params: {
   }
   const memberships: any[] = await membershipRes.json().catch(() => []);
   const tenantOwnerRes = await fetch(
-    `${serverCfg.url}/rest/v1/tenants?select=id& id=eq.${encodeURIComponent(params.tenantId)}&created_by=eq.${encodeURIComponent(params.caller.id)}&limit=1`.replace("& id=", "&id="),
+    `${serverCfg.url}/rest/v1/tenants?select=id&id=eq.${encodeURIComponent(params.tenantId)}&created_by=eq.${encodeURIComponent(params.caller.id)}&limit=1`,
     { headers: { apikey: serverCfg.apiKey, Authorization: serverCfg.bearer, Accept: "application/json" } }
   );
   if (!tenantOwnerRes.ok) {
