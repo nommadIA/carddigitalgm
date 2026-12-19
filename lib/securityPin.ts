@@ -79,6 +79,7 @@ export async function requestPinResetLink(email: string): Promise<PinResetReques
   }
 
   try {
+    clearPinResetData(clean);
     const redirectTo = `${window.location.origin}/?reset_pin=true`;
     const { error } = await supabase.auth.resetPasswordForEmail(clean, { redirectTo });
     if (error) {
