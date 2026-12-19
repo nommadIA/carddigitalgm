@@ -91,7 +91,8 @@ ON storage.objects FOR SELECT TO anon, authenticated
 USING (bucket_id = 'tenant-assets');
 
 -- Permite ao usuário logado enviar imagens somente para a pasta da sua conta individual
-CREATE POLICY IF NOT EXISTS "Usuario pode subir imagens na sua pasta individual"
+DROP POLICY IF EXISTS "Usuario pode subir imagens na sua pasta individual" ON storage.objects;
+CREATE POLICY "Usuario pode subir imagens na sua pasta individual"
 ON storage.objects FOR INSERT
 TO authenticated
 WITH CHECK (
