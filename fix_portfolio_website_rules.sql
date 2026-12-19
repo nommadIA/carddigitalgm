@@ -16,14 +16,15 @@ begin
     where conname = 'app_settings_tenant_id_key'
       and conrelid = 'public.app_settings'::regclass
   ) then
-    delete from public.app_settings a
-    where a.tenant_id is not null
-      and a.id not in (
-        select distinct on (tenant_id) id
-        from public.app_settings
-        where tenant_id is not null
-        order by tenant_id, updated_at desc nulls last, created_at desc nulls last
-      );
+    if exists (
+      select tenant_id
+      from public.app_settings
+      where tenant_id is not null
+      group by tenant_id
+      having count(*) > 1
+    ) then
+      raise exception 'Há tenant_id duplicado em app_settings. Revise os registros manualmente antes de criar a restrição única; nenhum dado foi removido.';
+    end if;
     alter table public.app_settings
       add constraint app_settings_tenant_id_key unique (tenant_id);
   end if;
