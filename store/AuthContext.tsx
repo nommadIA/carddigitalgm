@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, PropsWithChildren } from 'react';
 import { supabase, purgeSupabaseAuthStorage } from '../lib/supabase';
 import { UserProfile } from '../types';
-import { ADMIN_EMAIL, isUserAdminEmail } from '../constants';
+import { isUserAdminEmail } from '../constants';
 import { fetchSettingsSupabase, applySettingsToDOM, DEFAULT_SETTINGS } from '../lib/settings';
 import {
   markNewDeviceLoginSession,
@@ -14,15 +14,6 @@ import { syncUserSubscriptionFromCloud } from '../lib/subscriptionPlans';
 export const MASTER_ADMIN_EMAIL = "gmedificacao@gmail.com";
 export const MASTER_TENANT_ID = "6f4ee596-eb5e-415f-9189-d571ad85ed95";
 
-export const MASTER_ADMIN_PROFILE: UserProfile = {
-  id: MASTER_TENANT_ID,
-  email: MASTER_ADMIN_EMAIL,
-  full_name: "GM edificação (Master ADM)",
-  avatar_url: "https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/logo.jpg?t=1790426179060",
-  is_admin: true,
-  role: 'admin'
-};
-
 interface AuthContextType {
   user: UserProfile | null;
   tenantId: string | null;
@@ -32,7 +23,6 @@ interface AuthContextType {
   signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (email: string, password: string, fullName: string) => Promise<void>;
   signInWithPassword: (email: string, password: string) => Promise<void>;
-  loginAsMasterAdmin: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -64,17 +54,6 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
 
     try {
       if (!sessionUser?.email) {
-        if (localStorage.getItem("gm_master_admin_session") === "true") {
-          lastUserIdRef.current = MASTER_TENANT_ID;
-          setUser(MASTER_ADMIN_PROFILE);
-          setTenantId(MASTER_TENANT_ID);
-          setIsAdmin(true);
-          localStorage.setItem("tenant_id", MASTER_TENANT_ID);
-          fetchSettingsSupabase(MASTER_TENANT_ID).then((s) => {
-            if (s) applySettingsToDOM(s, true, MASTER_TENANT_ID);
-          }).catch(() => {});
-          return;
-        }
         lastUserIdRef.current = null;
         setUser(null);
         setTenantId(null);
@@ -195,17 +174,6 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
   useEffect(() => {
     let mounted = true;
 
-    // 1. Verificação instantânea do localStorage (Master ADM) para carregar sem delay
-    try {
-      if (localStorage.getItem("gm_master_admin_session") === "true") {
-        lastUserIdRef.current = MASTER_TENANT_ID;
-        setUser(MASTER_ADMIN_PROFILE);
-        setTenantId(MASTER_TENANT_ID);
-        setIsAdmin(true);
-        markChecked();
-      }
-    } catch {}
-
     // 2. Chamada explícita a getSession (imprescindível no Supabase v2 para não travar em tela preta)
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (mounted) {
@@ -279,22 +247,6 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
       options: { data: { full_name: fullName } }
     });
     if (error) throw error;
-  };
-
-  const loginAsMasterAdmin = async () => {
-    markNewDeviceLoginSession();
-    localStorage.setItem("gm_master_admin_session", "true");
-    localStorage.setItem("tenant_id", MASTER_TENANT_ID);
-    localStorage.setItem("gm_last_email", MASTER_ADMIN_EMAIL);
-    localStorage.setItem("gm.last_email", MASTER_ADMIN_EMAIL);
-    setUser(MASTER_ADMIN_PROFILE);
-    setTenantId(MASTER_TENANT_ID);
-    setIsAdmin(true);
-    setChecked(true);
-    try {
-      const s = await fetchSettingsSupabase(MASTER_TENANT_ID);
-      if (s) applySettingsToDOM(s, true, MASTER_TENANT_ID);
-    } catch {}
   };
 
   const performSignOut = async (skipCloudRemoval = false) => {
