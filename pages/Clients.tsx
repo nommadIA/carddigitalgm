@@ -580,7 +580,8 @@ export default function Clients() {
     }
     if (!deleteConfirmId) return;
     try {
-      await supabase.from("clients").delete().eq("id", deleteConfirmId);
+      const { error } = await supabase.from("clients").delete().eq("id", deleteConfirmId);
+      if (error) throw error;
       setDeleteConfirmId(null);
       load();
     } catch (e: any) {
