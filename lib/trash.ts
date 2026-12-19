@@ -2,6 +2,14 @@ import { supabase } from "./supabase";
 
 type TableName = "clients" | "budgets" | "expenses" | "shopping_items";
 
+function getActiveTenantId(): string {
+  const tenantId = typeof localStorage !== "undefined" ? localStorage.getItem("tenant_id") : null;
+  if (!tenantId || tenantId === "global") {
+    throw new Error("Não foi possível identificar o espaço de trabalho ativo.");
+  }
+  return tenantId;
+}
+
 async function requireUser() {
   const { data, error } = await supabase.auth.getUser();
   if (error) throw error;
@@ -53,6 +61,7 @@ export async function hardDeleteClient(id: string, password: string) {
   const { data, error } = await supabase.rpc("hard_delete_client", {
     p_client_id: id,
     p_password: password,
+    p_tenant_id: getActiveTenantId(),
   });
 
   if (error) throw error;
@@ -65,6 +74,7 @@ export async function hardDeleteBudget(id: string, password: string) {
   const { data, error } = await supabase.rpc("hard_delete_budget", {
     p_budget_id: id,
     p_password: password,
+    p_tenant_id: getActiveTenantId(),
   });
 
   if (error) throw error;
@@ -77,6 +87,7 @@ export async function hardDeleteExpense(id: string, password: string) {
   const { data, error } = await supabase.rpc("hard_delete_expense", {
     p_expense_id: id,
     p_password: password,
+    p_tenant_id: getActiveTenantId(),
   });
 
   if (error) throw error;
@@ -88,6 +99,7 @@ export async function setSecurityPassword(novaSenhaDigitada: string) {
 
   const { error } = await supabase.rpc("set_delete_password", {
     new_pass: novaSenhaDigitada,
+    p_tenant_id: getActiveTenantId(),
   });
 
   if (error) throw error;
@@ -99,6 +111,7 @@ export async function hardDeleteTrash(senhaDigitada: string) {
 
   const { data, error } = await supabase.rpc("hard_delete_trash", {
     pin: senhaDigitada,
+    p_tenant_id: getActiveTenantId(),
   });
 
   if (error) throw error;
@@ -108,7 +121,7 @@ export async function hardDeleteTrash(senhaDigitada: string) {
 // Esvazia só lixeira de clientes
 export async function hardDeleteClientsTrash(pass: string) {
   await requireUser();
-  const { data, error } = await supabase.rpc("hard_delete_clients_trash", { pin: pass });
+  const { data, error } = await supabase.rpc("hard_delete_clients_trash", { pin: pass, p_tenant_id: getActiveTenantId() });
   if (error) throw error;
   if (data !== "ok") throw new Error("Erro ao esvaziar lixeira de clientes.");
 }
