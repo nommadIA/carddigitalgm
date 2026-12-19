@@ -95,11 +95,28 @@ export default async (req: Request): Promise<Response> => {
     // 1. GET /api/mercadopago/status
     if (subPath === "/status" && req.method === "GET") {
       const cfg = getMercadoPagoConfig();
+      const supabaseUrlConfigured = Boolean(
+        process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+      );
+      const supabaseServiceRoleConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+      const checks = {
+        token: cfg.configured,
+        webhookSecret: Boolean(cfg.webhookSecret),
+        supabaseUrl: supabaseUrlConfigured,
+        supabaseServiceRole: supabaseServiceRoleConfigured,
+      };
+      const missing = Object.entries(checks)
+        .filter(([, configured]) => !configured)
+        .map(([key]) => key);
       return json(req, {
         ok: true,
-        configured: cfg.configured,
+        configured: missing.length === 0,
         mode: cfg.mode,
-        webhookSecretConfigured: Boolean(cfg.webhookSecret),
+        tokenConfigured: checks.token,
+        webhookSecretConfigured: checks.webhookSecret,
+        supabaseUrlConfigured: checks.supabaseUrl,
+        supabaseServiceRoleConfigured: checks.supabaseServiceRole,
+        missing,
       });
     }
 
