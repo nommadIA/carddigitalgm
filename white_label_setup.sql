@@ -12,7 +12,7 @@ declare t text;
 begin
   foreach t in array array[
     'budget_actions','budget_notifications','fcm_tokens',
-    'market_recent_items','push_send_log','market_transactions'
+    'market_recent_items','push_send_log'
   ] loop
     if to_regclass(format('public.%I', t)) is not null
        and not exists (
@@ -61,7 +61,7 @@ do $$
 declare t text; p record;
 begin
   foreach t in array array[
-    'budget_actions','budget_notifications','market_recent_items','market_transactions'
+    'budget_actions','budget_notifications','market_recent_items'
   ] loop
     if to_regclass(format('public.%I', t)) is not null
        and exists (
