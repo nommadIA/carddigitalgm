@@ -103,14 +103,11 @@ export async function setSecurityPassword(novaSenhaDigitada: string) {
 // Esvazia a lixeira somente da empresa ativa.
 export async function hardDeleteTrash(senhaDigitada: string) {
   const tenantId = await requireTenantContext();
-  const operations = [
-    supabase.rpc("hard_delete_clients_trash", { p_tenant_id: tenantId, pin: senhaDigitada }),
-    supabase.rpc("hard_delete_budgets_trash", { p_tenant_id: tenantId, pin: senhaDigitada }),
-    supabase.rpc("hard_delete_expenses_trash", { p_tenant_id: tenantId, pin: senhaDigitada }),
-  ];
-  const results = await Promise.all(operations);
-  const failed = results.find((result) => result.error);
-  if (failed?.error) throw failed.error;
+  const { error } = await supabase.rpc("hard_delete_tenant_trash", {
+    p_tenant_id: tenantId,
+    pin: senhaDigitada,
+  });
+  if (error) throw error;
 }
 
 // Esvazia só lixeira de clientes da empresa ativa.
