@@ -97,6 +97,12 @@ revoke all on function public.public_budget_decision(uuid, text, text, text, tex
 grant execute on function public.get_public_budget(uuid) to anon, authenticated, service_role;
 grant execute on function public.public_budget_decision(uuid, text, text, text, text) to anon, authenticated, service_role;
 
+-- These helpers are called from tenant-scoped RLS policies. Revoking PUBLIC
+-- also removes inherited EXECUTE from authenticated, so grant them explicitly.
+grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
+grant execute on function public.is_tenant_admin(uuid) to authenticated, service_role;
+grant execute on function public.is_master_admin() to authenticated, service_role;
+
 -- Administrative/schema-management functions are server-side only.
 revoke all on function public.admin_delete_user(uuid) from public, anon, authenticated;
 grant execute on function public.admin_delete_user(uuid) to service_role;
