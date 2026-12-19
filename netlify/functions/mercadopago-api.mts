@@ -225,13 +225,35 @@ export default async (req: Request): Promise<Response> => {
 
     // 5. POST /api/mercadopago/webhook
     if (subPath === "/webhook" && (req.method === "POST" || req.method === "GET")) {
-      const body = req.method === "POST" ? await readBodyJson(req).catch(() => ({})) : {};
+      let body: Record<string, any> = {};
+      let bodyParseFailed = false;
+      if (req.method === "POST") {
+        try {
+          body = await readBodyJson(req);
+        } catch {
+          bodyParseFailed = true;
+        }
+      }
       const result = await processMercadoPagoWebhook({
         body,
         queryParams: url.searchParams,
         xSignature: req.headers.get("x-signature"),
         xRequestId: req.headers.get("x-request-id"),
       });
+      // Diagnóstico sem dados sensíveis: nunca registrar assinatura, segredo,
+      // token, ID do recurso ou conteúdo do pagamento.
+      console.info("[MP webhook diagnostic]", JSON.stringify({
+        method: req.method,
+        bodyParseFailed,
+        hasQueryDataId: url.searchParams.has("data.id") || url.searchParams.has("id"),
+        hasQueryType: url.searchParams.has("type") || url.searchParams.has("topic"),
+        hasBodyDataId: Boolean(body?.data?.id),
+        hasBodyType: Boolean(body?.type || body?.topic),
+        hasXSignature: Boolean(req.headers.get("x-signature")),
+        hasXRequestId: Boolean(req.headers.get("x-request-id")),
+        statusCode: result.statusCode,
+        detail: typeof result.detail === "string" ? result.detail : "not_provided",
+      }));
       return json(req, result, result.statusCode);
     }
 
