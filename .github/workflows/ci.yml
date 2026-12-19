@@ -41,7 +41,7 @@ jobs:
             git add package-lock.json
             git commit -m "chore: apply compatible npm security updates [skip ci]"
             git fetch origin "${GITHUB_HEAD_REF}"
-            git rebase "origin/${GITHUB_HEAD_REF}"
+            git rebase FETCH_HEAD
             git push origin "HEAD:${GITHUB_HEAD_REF}"
           fi
       - name: Install dependencies
