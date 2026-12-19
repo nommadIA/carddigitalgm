@@ -15,7 +15,6 @@
     "@google/genai": "^1.42.0",
     "@supabase/supabase-js": "^2.93.3",
     "@tanstack/react-virtual": "^3.14.9",
-    "@types/web-push": "^3.6.4",
     "browser-image-compression": "^2.0.2",
     "clsx": "^2.1.1",
     "firebase": "^12.9.0",
@@ -46,6 +45,7 @@
     "@vitejs/plugin-react": "^5.0.0",
     "tailwindcss": "^4.2.2",
     "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "@types/web-push": "^3.6.4"
   }
 }
