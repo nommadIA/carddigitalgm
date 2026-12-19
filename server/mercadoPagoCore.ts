@@ -705,6 +705,94 @@ async function activateUserSubscriptionServerSide(
 }
 
 /**
+ * Revoga o acesso associado a um pedido estornado/contestado.
+ * Só altera a assinatura se ela ainda estiver vinculada ao pedido reembolsado,
+ * evitando cancelar uma renovação posterior legítima.
+ */
+async function revokeUserSubscriptionServerSide(order: MpOrderRecord): Promise<void> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg || !cfg.isServiceRole) {
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY ausente: revogação segura indisponível.");
+  }
+
+  const cleanEmail = order.user_email.trim().toLowerCase();
+  const nowIso = new Date().toISOString();
+  const findRes = await fetch(
+    `${cfg.url}/rest/v1/subscriptions?select=id,notes&user_email=ilike.${encodeURIComponent(cleanEmail)}&limit=1`,
+    { headers: { apikey: cfg.apiKey, Authorization: cfg.bearer, Accept: "application/json" } }
+  );
+  if (!findRes.ok) throw new Error(`Falha ao consultar assinatura para estorno: ${findRes.status}`);
+  const rows: any[] = await findRes.json();
+  const subscription = rows?.[0];
+  const orderMarker = `Pedido ${order.id}`;
+
+  if (subscription?.id && String(subscription.notes || "").includes(orderMarker)) {
+    const patchRes = await fetch(
+      `${cfg.url}/rest/v1/subscriptions?id=eq.${encodeURIComponent(subscription.id)}`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({
+          status: "cancelado",
+          expires_at: nowIso,
+          updated_at: nowIso,
+          notes: `${String(subscription.notes || "")} · Estorno/chargeback do pedido ${order.id}`,
+        }),
+      }
+    );
+    if (!patchRes.ok) throw new Error(`Falha ao revogar assinatura após estorno: ${patchRes.status}`);
+  }
+
+  const masterRes = await fetch(
+    `${cfg.url}/rest/v1/app_settings?select=id,app_plans_config&id=eq.${encodeURIComponent(MASTER_RECORD_ID)}&limit=1`,
+    { headers: { apikey: cfg.apiKey, Authorization: cfg.bearer, Accept: "application/json" } }
+  );
+  if (!masterRes.ok) throw new Error(`Falha ao consultar cadastro master para estorno: ${masterRes.status}`);
+  const masterRows: any[] = await masterRes.json();
+  const masterRow = masterRows?.[0];
+  if (!masterRow) throw new Error("Registro master app_settings não encontrado para estorno.");
+
+  const plans = masterRow.app_plans_config && typeof masterRow.app_plans_config === "object"
+    ? masterRow.app_plans_config : {};
+  const registry: any[] = Array.isArray(plans.users_registry) ? [...plans.users_registry] : [];
+  const index = registry.findIndex((u: any) =>
+    String(u?.email || "").trim().toLowerCase() === cleanEmail &&
+    String(u?.notes || "").includes(orderMarker)
+  );
+  if (index >= 0) {
+    registry[index] = {
+      ...registry[index],
+      status: "cancelado",
+      daysRemaining: 0,
+      expiresAt: nowIso,
+      notes: `${String(registry[index].notes || "")} · Estorno/chargeback do pedido ${order.id}`,
+    };
+    const saveRes = await fetch(
+      `${cfg.url}/rest/v1/app_settings?id=eq.${encodeURIComponent(MASTER_RECORD_ID)}`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({
+          app_plans_config: { ...plans, users_registry: registry, users_registry_updated_at: nowIso },
+          updated_at: nowIso,
+        }),
+      }
+    );
+    if (!saveRes.ok) throw new Error(`Falha ao revogar acesso no cadastro master: ${saveRes.status}`);
+  }
+}
+
+/**
  * Registra notificação no banco (user_notifications) e dispara Web Push real
  * para todos os dispositivos do destinatário (mesmo com o app fechado).
  */
@@ -1195,6 +1283,10 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
     admin_notified_approved: order.admin_notified_approved || shouldNotifyApproved,
     updated_at: new Date().toISOString(),
   };
+
+  if (shouldNotifyRefund) {
+    await revokeUserSubscriptionServerSide(updatedOrder);
+  }
 
   await upsertOrderRecord(updatedOrder, params.bearerHeader);
 
