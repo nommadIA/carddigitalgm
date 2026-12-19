@@ -1,0 +1,261 @@
+-- CardDigital GM: hardening app_settings and privileged SECURITY DEFINER RPCs.
+-- Review-only migration. Do not apply to production until the PR is reviewed and tested.
+
+begin;
+
+-- app_settings contains tenant-specific business data. Remove every legacy policy
+-- (several permissive policies used to OR together and bypass tenant isolation).
+do $$
+declare p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'app_settings'
+  loop
+    execute format('drop policy if exists %I on public.app_settings', p.policyname);
+  end loop;
+end $$;
+
+alter table public.app_settings enable row level security;
+
+create policy app_settings_select_member
+on public.app_settings for select to authenticated
+using (
+  (owner = (select auth.uid()))
+  or (tenant_id is not null and public.is_tenant_member(tenant_id))
+);
+
+create policy app_settings_insert_admin
+on public.app_settings for insert to authenticated
+with check (
+  (owner = (select auth.uid()) and tenant_id is null)
+  or (tenant_id is not null and public.is_tenant_admin(tenant_id))
+);
+
+create policy app_settings_update_member
+on public.app_settings for update to authenticated
+using (
+  (owner = (select auth.uid()))
+  or (tenant_id is not null and public.is_tenant_member(tenant_id))
+)
+with check (
+  (owner = (select auth.uid()))
+  or (tenant_id is not null and public.is_tenant_member(tenant_id))
+);
+
+create policy app_settings_delete_admin
+on public.app_settings for delete to authenticated
+using (
+  (tenant_id is not null and public.is_tenant_admin(tenant_id))
+  or (tenant_id is null and owner = (select auth.uid()) and public.is_master_admin())
+);
+
+revoke all on table public.app_settings from public, anon;
+revoke all on table public.app_settings from authenticated;
+grant select, insert, update, delete on table public.app_settings to authenticated;
+grant all on table public.app_settings to service_role;
+
+-- Public website bio remains available only through the intentionally filtered view.
+-- Do not grant anon direct access to the underlying app_settings table.
+revoke all on table public.public_bio_settings from public;
+grant select on table public.public_bio_settings to anon, authenticated, service_role;
+
+-- Remove anonymous execution from SECURITY DEFINER functions by default.
+-- Public budget sharing is the only intentional anonymous RPC pair retained here.
+do $$
+declare f record;
+begin
+  for f in
+    select p.oid::regprocedure as signature
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prosecdef
+      and p.proname not in ('get_public_budget', 'public_budget_decision')
+  loop
+    execute format('revoke execute on function %s from public, anon', f.signature);
+  end loop;
+end $$;
+
+grant execute on function public.get_public_budget(uuid) to anon, authenticated;
+grant execute on function public.public_budget_decision(uuid, text, text, text, text) to anon, authenticated;
+
+-- Administrative/schema-management functions are server-side only.
+revoke all on function public.admin_delete_user(uuid) from public, anon, authenticated;
+grant execute on function public.admin_delete_user(uuid) to service_role;
+
+revoke all on function public.set_global_app_password(text) from public, anon, authenticated;
+grant execute on function public.set_global_app_password(text) to service_role;
+
+revoke all on function public.hard_delete_trash_global(text) from public, anon, authenticated;
+grant execute on function public.hard_delete_trash_global(text) to service_role;
+
+revoke all on function public._drop_policy_if_exists(regclass, text) from public, anon, authenticated;
+grant execute on function public._drop_policy_if_exists(regclass, text) to service_role;
+
+revoke all on function public.apply_tenant_rls(regclass) from public, anon, authenticated;
+grant execute on function public.apply_tenant_rls(regclass) to service_role;
+
+-- These legacy overloads operate globally across tenants. Keep them server-side only.
+revoke all on function public.hard_delete_trash(text) from public, anon, authenticated;
+grant execute on function public.hard_delete_trash(text) to service_role;
+
+revoke all on function public.hard_delete_budgets_trash(text) from public, anon, authenticated;
+grant execute on function public.hard_delete_budgets_trash(text) to service_role;
+
+-- The global deletion-password setter must never be callable by arbitrary users.
+create or replace function public.set_delete_password(new_pass text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+declare
+  last_change timestamptz;
+begin
+  if auth.uid() is null or not public.is_master_admin() then
+    raise exception 'not_allowed';
+  end if;
+
+  if new_pass is null or length(new_pass) < 6 then
+    raise exception 'password_too_short';
+  end if;
+
+  select updated_at into last_change
+  from public.app_security
+  where id = 1;
+
+  if last_change is not null and now() - last_change < interval '60 seconds' then
+    raise exception 'password_change_too_soon';
+  end if;
+
+  update public.app_security
+  set pin_hash = extensions.crypt(new_pass, extensions.gen_salt('bf')),
+      password_hash = extensions.crypt(new_pass, extensions.gen_salt('bf')),
+      updated_at = now()
+  where id = 1;
+
+  perform public.audit_log(
+    'set_delete_password',
+    'app_security',
+    jsonb_build_object('cooldown_seconds', 60)
+  );
+end;
+$function$;
+
+revoke all on function public.set_delete_password(text) from public, anon;
+grant execute on function public.set_delete_password(text) to authenticated, service_role;
+
+-- The single-budget destructive RPC previously deleted by ID alone, without
+-- checking authentication, tenant ownership, or trash state.
+create or replace function public.hard_delete_budget(
+  p_budget_id uuid,
+  p_password text default null
+)
+returns text
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  v_tenant_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated';
+  end if;
+
+  select b.tenant_id
+    into v_tenant_id
+  from public.budgets b
+  where b.id = p_budget_id
+    and (
+      b.deleted_at is not null
+      or coalesce(b.is_deleted, false) = true
+      or lower(coalesce(b.status, '')) = 'lixeira'
+    )
+  for update;
+
+  if v_tenant_id is null then
+    raise exception 'budget_not_found_or_not_in_trash';
+  end if;
+
+  if not public.is_tenant_admin(v_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  if not public.verify_delete_password(coalesce(p_password, '')) then
+    raise exception 'invalid_app_password';
+  end if;
+
+  delete from public.budget_items
+  where budget_id = p_budget_id
+    and tenant_id = v_tenant_id;
+
+  delete from public.budgets
+  where id = p_budget_id
+    and tenant_id = v_tenant_id;
+
+  return 'ok';
+end;
+$function$;
+
+revoke all on function public.hard_delete_budget(uuid, text) from public, anon;
+grant execute on function public.hard_delete_budget(uuid, text) to authenticated, service_role;
+
+-- Tenant-scoped trash RPCs must require membership-admin authority in addition
+-- to the tenant PIN. The old one-argument global overloads remain service-only.
+create or replace function public.hard_delete_clients_trash(p_tenant_id uuid, pin text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  if not public.verify_tenant_delete_password(p_tenant_id, pin) then
+    raise exception 'invalid_app_password';
+  end if;
+
+  delete from public.clients
+  where tenant_id = p_tenant_id
+    and (is_deleted = true or status = 'lixeira');
+end;
+$function$;
+
+create or replace function public.hard_delete_budgets_trash(p_tenant_id uuid, pin text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  if not public.verify_tenant_delete_password(p_tenant_id, pin) then
+    raise exception 'invalid_app_password';
+  end if;
+
+  delete from public.budget_items bi
+  using public.budgets b
+  where bi.budget_id = b.id
+    and b.tenant_id = p_tenant_id
+    and (b.is_deleted = true or b.status = 'lixeira');
+
+  delete from public.budgets
+  where tenant_id = p_tenant_id
+    and (is_deleted = true or status = 'lixeira');
+end;
+$function$;
+
+revoke all on function public.hard_delete_clients_trash(uuid, text) from public, anon;
+grant execute on function public.hard_delete_clients_trash(uuid, text) to authenticated, service_role;
+
+revoke all on function public.hard_delete_budgets_trash(uuid, text) from public, anon;
+grant execute on function public.hard_delete_budgets_trash(uuid, text) to authenticated, service_role;
+
+commit;
