@@ -64,7 +64,6 @@ const ADMIN_EMAILS = new Set([
 ]);
 
 const MASTER_TENANT_ID = "6f4ee596-eb5e-415f-9189-d571ad85ed95";
-const MASTER_RECORD_ID = "dd5ab0ff-3e7c-4031-9b14-c6a6eb66922f";
 
 const PLAN_LABELS: Record<MpPlanId, { name: string; defaultMonthly: number; tagline: string }> = {
   basico: {
@@ -489,7 +488,7 @@ export async function listAllOrdersForAdmin(
 /**
  * Ativa automaticamente o plano do assinante em:
  *  1. public.subscriptions
- *  2. app_settings (MASTER_RECORD_ID / MASTER_TENANT_ID -> app_plans_config.users_registry)
+ *  2. app_settings do tenant master (app_plans_config.users_registry)
  */
 async function activateUserSubscriptionServerSide(
   order: MpOrderRecord,
