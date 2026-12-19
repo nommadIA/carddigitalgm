@@ -839,112 +839,67 @@ export async function createMercadoPagoCheckout(params: {
 
   let checkoutUrl: string | null = null;
   let preferenceId: string | null = null;
-  let preapprovalId: string | null = null;
 
-  if (params.billingType === "recurring") {
-    // Assinatura recorrente automática no cartão (/preapproval)
-    const frequency = params.periodDays === 365 ? 12 : 1;
-    const preapprovalBody = {
-      reason: itemTitle,
-      external_reference: orderId,
-      payer_email: params.caller.email,
-      auto_recurring: {
-        frequency,
-        frequency_type: "months",
-        transaction_amount: totalAmount,
+  // Somente Checkout Pro avulso está habilitado nesta versão.
+  const prefBody = {
+    items: [
+      {
+        id: `${params.planId}_${params.periodDays}d`,
+        title: itemTitle,
+        description: `Acesso ao Plano ${planName} por ${params.periodDays} dias no aplicativo CardDigital GM`,
+        quantity: 1,
         currency_id: "BRL",
+        unit_price: totalAmount,
       },
-      back_url: `${returnBase}&mp_status=recurring_return`,
-      status: "pending",
-    };
+    ],
+    payer: {
+      name: params.caller.fullName,
+      email: params.caller.email,
+    },
+    external_reference: orderId,
+    statement_descriptor: "CARDDIGITAL GM",
+    notification_url: webhookUrl,
+    back_urls: {
+      success: `${returnBase}&mp_status=approved`,
+      pending: `${returnBase}&mp_status=pending`,
+      failure: `${returnBase}&mp_status=failure`,
+    },
+    auto_return: "approved",
+    metadata: {
+      order_id: orderId,
+      plan_id: params.planId,
+      period_days: params.periodDays,
+      user_email: params.caller.email,
+      user_id: params.caller.id,
+      tenant_id: params.tenantId || "",
+    },
+  };
 
-    const mpRes = await fetch("https://api.mercadopago.com/preapproval", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${mp.accessToken}`,
-        "Content-Type": "application/json",
-        "X-Idempotency-Key": orderId,
-      },
-      body: JSON.stringify(preapprovalBody),
-    });
+  const mpRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${mp.accessToken}`,
+      "Content-Type": "application/json",
+      "X-Idempotency-Key": orderId,
+    },
+    body: JSON.stringify(prefBody),
+  });
 
-    const mpJson: any = await mpRes.json().catch(() => ({}));
-    if (!mpRes.ok || (!mpJson?.init_point && !mpJson?.sandbox_init_point)) {
-      const mpErrMsg =
-        mpJson?.message ||
-        mpJson?.cause?.[0]?.description ||
-        "Não foi possível iniciar a assinatura recorrente no Mercado Pago.";
-      return { ok: false, statusCode: 502, error: String(mpErrMsg) };
-    }
-
-    preapprovalId = String(mpJson.id || "");
-    checkoutUrl = String(
-      mp.mode === "sandbox" && mpJson.sandbox_init_point
-        ? mpJson.sandbox_init_point
-        : mpJson.init_point
-    );
-  } else {
-    // Pagamento avulso via Checkout Pro (Pix, Cartão de Crédito, Boleto)
-    const prefBody = {
-      items: [
-        {
-          id: `${params.planId}_${params.periodDays}d`,
-          title: itemTitle,
-          description: `Acesso ao Plano ${planName} por ${params.periodDays} dias no aplicativo CardDigital GM`,
-          quantity: 1,
-          currency_id: "BRL",
-          unit_price: totalAmount,
-        },
-      ],
-      payer: {
-        name: params.caller.fullName,
-        email: params.caller.email,
-      },
-      external_reference: orderId,
-      statement_descriptor: "CARDDIGITAL GM",
-      notification_url: webhookUrl,
-      back_urls: {
-        success: `${returnBase}&mp_status=approved`,
-        pending: `${returnBase}&mp_status=pending`,
-        failure: `${returnBase}&mp_status=failure`,
-      },
-      auto_return: "approved",
-      metadata: {
-        order_id: orderId,
-        plan_id: params.planId,
-        period_days: params.periodDays,
-        user_email: params.caller.email,
-        user_id: params.caller.id,
-        tenant_id: params.tenantId || "",
-      },
-    };
-
-    const mpRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${mp.accessToken}`,
-        "Content-Type": "application/json",
-        "X-Idempotency-Key": orderId,
-      },
-      body: JSON.stringify(prefBody),
-    });
-
-    const mpJson: any = await mpRes.json().catch(() => ({}));
-    if (!mpRes.ok || (!mpJson?.init_point && !mpJson?.sandbox_init_point)) {
-      const mpErrMsg =
-        mpJson?.message ||
-        mpJson?.cause?.[0]?.description ||
-        "Não foi possível criar o checkout no Mercado Pago.";
-      return { ok: false, statusCode: 502, error: String(mpErrMsg) };
-    }
-
-    preferenceId = String(mpJson.id || "");
-    checkoutUrl = String(
-      mp.mode === "sandbox" && mpJson.sandbox_init_point
-        ? mpJson.sandbox_init_point
-        : mpJson.init_point
-    );
+  const mpJson: any = await mpRes.json().catch(() => ({}));
+  if (!mpRes.ok || (!mpJson?.init_point && !mpJson?.sandbox_init_point)) {
+    const mpErrMsg =
+      mpJson?.message ||
+      mpJson?.cause?.[0]?.description ||
+      "Não foi possível criar o checkout no Mercado Pago.";
+    return { ok: false, statusCode: 502, error: String(mpErrMsg) };
   }
+
+  preferenceId = String(mpJson.id || "");
+  checkoutUrl = String(
+    mp.mode === "sandbox" && mpJson.sandbox_init_point
+      ? mpJson.sandbox_init_point
+      : mpJson.init_point
+  );
 
   const order: MpOrderRecord = {
     id: orderId,
@@ -960,11 +915,11 @@ export async function createMercadoPagoCheckout(params: {
     amount: totalAmount,
     status: "pending",
     mp_preference_id: preferenceId,
-    mp_preapproval_id: preapprovalId,
+    mp_preapproval_id: null,
     mp_payment_id: null,
     mp_status: "pending",
     mp_status_detail: "awaiting_payment",
-    payment_method: params.billingType === "recurring" ? "Cartão Recorrente" : null,
+    payment_method: null,
     checkout_url: checkoutUrl,
     activated_at: null,
     expires_at: null,
