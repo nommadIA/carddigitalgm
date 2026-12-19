@@ -809,6 +809,9 @@ export async function createMercadoPagoCheckout(params: {
   if (!mp.configured || !mp.webhookSecret) {
     return { ok: false, statusCode: 503, error: "Mercado Pago ou segredo de webhook não configurado no servidor." };
   }
+  if (getEnv("CONTEXT") === "deploy-preview" && mp.mode !== "sandbox") {
+    return { ok: false, statusCode: 503, error: "Prévia bloqueada para pagamentos reais. Configure um Access Token TEST- no contexto Deploy Preview do Netlify." };
+  }
   if (params.billingType !== "one_time") {
     return { ok: false, statusCode: 400, error: "Assinaturas recorrentes estão temporariamente indisponíveis até a validação de cobranças e renovações." };
   }
