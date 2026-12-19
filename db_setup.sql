@@ -559,9 +559,7 @@ create table if not exists public.app_security (
   pin_hash text
 );
 
-insert into public.app_security (id, password_hash, pin_hash)
-values (1, crypt('NovaSenha@123', gen_salt('bf')), crypt('NovaSenha@123', gen_salt('bf')))
-on conflict (id) do nothing;
+-- Não cria PIN/senha padrão conhecida; configure uma senha individual após a instalação.
 
 grant select on public.app_security to authenticated;
 
@@ -816,20 +814,18 @@ CREATE INDEX IF NOT EXISTS subscriptions_tenant_id_idx
 
 
 -- ============================================================================
--- HARDENING FINAL: aplica políticas de tenant e view pública segura.
--- Execute este bloco por último, após criar as tabelas necessárias.
--- ============================================================================
+-- HARDENING FINAL: migração de segurança aplicada ao setup legado.
 
 -- ============================================================================
--- CARDDIGITAL GM — HARDENING DE SEGURANÇA SUPABASE (RLS)
--- Execute SOMENTE após backup e revisão em ambiente de teste.
+-- CARDDIGITAL GM — HARDENING DE SEGURANÇA SUPABASE
+-- Execute após backup e em homologação antes de produção.
 -- Substitui policies permissivas dos scripts legados por isolamento multi-tenant.
--- Não altera dados existentes.
+-- Inclui view pública de bio e RPCs de exclusão definitiva com PIN por tenant.
 -- ============================================================================
 
 begin;
 
--- 1) Funções auxiliares: nunca considerar visitante anônimo como membro.
+-- 1) Helpers: visitantes anônimos nunca são membros nem administradores.
 create or replace function public.is_tenant_member(p_tenant_id uuid)
 returns boolean
 language sql
@@ -840,10 +836,8 @@ as $$
   select auth.uid() is not null
      and p_tenant_id is not null
      and exists (
-       select 1
-       from public.tenant_memberships m
-       where m.tenant_id = p_tenant_id
-         and m.user_id = auth.uid()
+       select 1 from public.tenant_memberships m
+       where m.tenant_id = p_tenant_id and m.user_id = auth.uid()
      );
 $$;
 
@@ -855,7 +849,7 @@ security definer
 set search_path = ''
 as $$
   select auth.uid() is not null
-     and lower(coalesce(auth.jwt() ->> 'email', '')) in (
+     and lower(coalesce(auth.jwt() ->> 'email','')) in (
        'gmedificacao@gmail.com',
        'carddigitalgm@gmail.com',
        'gmcomunicacao@gmail.com',
@@ -864,11 +858,54 @@ as $$
 $$;
 
 revoke all on function public.is_tenant_member(uuid) from public, anon;
-grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
 revoke all on function public.is_master_admin() from public, anon;
+grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
 grant execute on function public.is_master_admin() to authenticated, service_role;
 
--- 2) Tenants e vínculos: o usuário só enxerga seus próprios vínculos/tenants.
+create or replace function public.get_my_tenants()
+returns table (tenant_id uuid, tenant_name text, role text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select t.id, t.name, m.role
+  from public.tenants t
+  join public.tenant_memberships m on m.tenant_id = t.id
+  where auth.uid() is not null and m.user_id = auth.uid();
+$$;
+
+create or replace function public.create_tenant(p_name text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant_id uuid;
+  v_name text := nullif(trim(p_name), '');
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if v_name is null or length(v_name) > 120 then raise exception 'invalid_tenant_name'; end if;
+
+  insert into public.tenants (name) values (v_name) returning id into v_tenant_id;
+  insert into public.tenant_memberships (tenant_id, user_id, role)
+  values (v_tenant_id, auth.uid(), 'owner');
+
+  if to_regclass('public.market_wallet') is not null then
+    execute 'insert into public.market_wallet (tenant_id, balance) values ($1, 0) on conflict do nothing'
+      using v_tenant_id;
+  end if;
+  return v_tenant_id;
+end;
+$$;
+
+revoke all on function public.get_my_tenants() from public, anon;
+revoke all on function public.create_tenant(text) from public, anon;
+grant execute on function public.get_my_tenants() to authenticated, service_role;
+grant execute on function public.create_tenant(text) to authenticated, service_role;
+
+-- 2) Tenants e vínculos: leitura somente do próprio vínculo.
 alter table public.tenants enable row level security;
 alter table public.tenant_memberships enable row level security;
 
@@ -882,8 +919,7 @@ begin
 end $$;
 
 revoke all on public.tenants, public.tenant_memberships from anon;
-revoke insert, update, delete on public.tenants from authenticated;
-revoke insert, update, delete on public.tenant_memberships from authenticated;
+revoke insert, update, delete on public.tenants, public.tenant_memberships from authenticated;
 grant select on public.tenants, public.tenant_memberships to authenticated;
 
 create policy tenants_select_member on public.tenants
@@ -894,7 +930,10 @@ create policy memberships_select_self on public.tenant_memberships
 for select to authenticated
 using (user_id = auth.uid() or public.is_master_admin());
 
--- 3) Configurações: acesso limitado ao tenant, proprietário autenticado ou master.
+alter table public.app_settings add column if not exists website_logo_url text;
+alter table public.subscriptions add column if not exists user_id uuid;
+
+-- 3) app_settings é privada; a bio pública usa somente a view abaixo.
 alter table public.app_settings enable row level security;
 do $$
 declare p record;
@@ -908,11 +947,7 @@ grant select, insert, update, delete on public.app_settings to authenticated;
 
 create policy app_settings_select_scoped on public.app_settings
 for select to authenticated
-using (
-  public.is_master_admin()
-  or (owner = auth.uid())
-  or public.is_tenant_member(tenant_id)
-);
+using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id));
 
 create policy app_settings_insert_scoped on public.app_settings
 for insert to authenticated
@@ -924,11 +959,7 @@ with check (
 
 create policy app_settings_update_scoped on public.app_settings
 for update to authenticated
-using (
-  public.is_master_admin()
-  or owner = auth.uid()
-  or public.is_tenant_member(tenant_id)
-)
+using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id))
 with check (
   public.is_master_admin()
   or (owner = auth.uid() and (tenant_id is null or public.is_tenant_member(tenant_id)))
@@ -939,8 +970,6 @@ create policy app_settings_delete_scoped on public.app_settings
 for delete to authenticated
 using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id));
 
--- A bio pública não deve consultar app_settings diretamente: a tabela contém
--- dados administrativos, registros de pedidos e configurações privadas.
 create or replace view public.public_bio_settings
 with (security_barrier = true)
 as
@@ -958,22 +987,16 @@ select
   pix_type,
   coalesce(bio_config, '{}'::jsonb)
     - array[
-        'mp_orders',
-        'mp_orders_updated_at',
-        'plans_config',
-        'users_registry',
-        'users_registry_updated_at',
-        'orders',
-        'orders_updated_at',
-        'admin_notes',
-        'private_data'
+        'mp_orders','mp_orders_updated_at','plans_config',
+        'users_registry','users_registry_updated_at',
+        'orders','orders_updated_at','admin_notes','private_data'
       ]::text[] as bio_config
 from public.app_settings;
 
 revoke all on public.public_bio_settings from public;
 grant select on public.public_bio_settings to anon, authenticated;
 
--- 4) Tabelas operacionais com tenant_id: CRUD apenas por membro do tenant.
+-- 4) Tabelas operacionais: CRUD somente para membro do tenant.
 do $$
 declare
   t text;
@@ -1014,7 +1037,7 @@ begin
   end loop;
 end $$;
 
--- 5) Itens de orçamento: autorização herdada do orçamento pai.
+-- 5) budget_items herda autorização do orçamento pai.
 do $$
 declare p record;
 begin
@@ -1061,9 +1084,7 @@ begin
   end if;
 end $$;
 
--- 6) Assinaturas: usuários leem apenas o próprio registro.
--- Usuário comum só pode criar/atualizar seu período de teste/solicitação;
--- ativação, renovação, status ativo e alteração de plano ficam com o Master/RPC.
+-- 6) Assinaturas: leitura própria; só Master/RPC ativa e renova planos.
 alter table public.subscriptions enable row level security;
 do $$
 declare p record;
@@ -1122,8 +1143,7 @@ with check (
 create policy subscriptions_delete_admin_only on public.subscriptions
 for delete to authenticated using (public.is_master_admin());
 
--- 7) Notificações: leitura do próprio e-mail; notificações gerais do tenant
--- somente quando user_email for NULL. O backend Service Role mantém envio.
+-- 7) Notificações: cada usuário lê as próprias; atualização limitada a read.
 do $$
 declare p record;
 begin
@@ -1131,9 +1151,8 @@ begin
     alter table public.user_notifications enable row level security;
     for p in select policyname from pg_policies where schemaname='public' and tablename='user_notifications'
     loop execute format('drop policy if exists %I on public.user_notifications', p.policyname); end loop;
-    revoke all on public.user_notifications from anon;
-    revoke all on public.user_notifications from authenticated;
-    grant select on public.user_notifications to authenticated;
+    revoke all on public.user_notifications from anon, authenticated;
+    grant select, insert on public.user_notifications to authenticated;
     grant update (read) on public.user_notifications to authenticated;
 
     create policy user_notifications_select_scoped on public.user_notifications
@@ -1142,6 +1161,8 @@ begin
       or lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
       or (user_email is null and public.is_tenant_member(tenant_id))
     );
+    create policy user_notifications_insert_admin on public.user_notifications
+    for insert to authenticated with check (public.is_master_admin());
     create policy user_notifications_update_own_read on public.user_notifications
     for update to authenticated
     using (
@@ -1155,7 +1176,7 @@ begin
   end if;
 end $$;
 
--- 8) Catálogo global e banners: leitura pública, escrita administrativa.
+-- 8) Catálogo e banners: leitura pública, escrita Master.
 do $$
 declare p record;
 begin
@@ -1188,8 +1209,7 @@ begin
   end if;
 end $$;
 
--- 9) Storage: leitura pública dos arquivos publicados; escrita somente pelo dono
--- da pasta ou por membro do tenant. Remove policies antigas com WITH CHECK (true).
+-- 9) Storage: arquivos publicados podem ser lidos; upload exige dono/membro.
 alter table storage.objects enable row level security;
 
 drop policy if exists "Tenant assets are public" on storage.objects;
@@ -1218,21 +1238,8 @@ for insert to authenticated
 with check (
   bucket_id = 'tenant-assets'
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then public.is_master_admin()
         or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
     else false
@@ -1244,21 +1251,8 @@ for update to authenticated
 using (
   bucket_id = 'tenant-assets'
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then public.is_master_admin()
         or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
     else false
@@ -1267,21 +1261,8 @@ commit;
 with check (
   bucket_id = 'tenant-assets'
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then public.is_master_admin()
         or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
     else false
@@ -1293,21 +1274,8 @@ for delete to authenticated
 using (
   bucket_id = 'tenant-assets'
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then public.is_master_admin()
         or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
     else false
@@ -1319,21 +1287,8 @@ for insert to authenticated
 with check (
   bucket_id in ('branding','timbrados')
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then auth.uid() = ((storage.foldername(name))[1])::uuid
     else false
   end
@@ -1344,21 +1299,8 @@ for update to authenticated
 using (
   bucket_id in ('branding','timbrados')
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then auth.uid() = ((storage.foldername(name))[1])::uuid
     else false
   end
@@ -1366,21 +1308,8 @@ commit;
 with check (
   bucket_id in ('branding','timbrados')
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then auth.uid() = ((storage.foldername(name))[1])::uuid
     else false
   end
@@ -1391,27 +1320,211 @@ for delete to authenticated
 using (
   bucket_id in ('branding','timbrados')
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-do $$
-begin
-  if to_regclass('public.app_security') is not null then
-    alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
-  end if;
-end $$;
-
-commit;
-
--- Após aplicar, teste login, criação de tenant, leitura/gravação das configurações,
--- CRUD de clientes/orçamentos/despesas/notas, notificações e planos em conta de teste.
--- Service Role do backend continua bypassando RLS conforme o comportamento do Supabase.
-
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
       then auth.uid() = ((storage.foldername(name))[1])::uuid
     else false
   end
 );
 
--- 10) Dados de segurança: nunca disponibilizar hashes de PIN/senha ao navegador.
+-- 10) PIN de exclusão por tenant. Não usa senha padrão compartilhada.
+create table if not exists public.tenant_security (
+  tenant_id uuid primary key references public.tenants(id) on delete cascade,
+  pin_hash text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.tenant_security enable row level security;
+revoke all on public.tenant_security from public, anon, authenticated;
+
+create or replace function public.set_delete_password(new_pass text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_tenant_id uuid;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if new_pass is null or length(trim(new_pass)) < 4 or length(trim(new_pass)) > 128 then
+    raise exception 'invalid_password_length';
+  end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then
+    raise exception 'tenant_access_denied';
+  end if;
+  insert into public.tenant_security (tenant_id, pin_hash, updated_at)
+  values (v_tenant_id, crypt(trim(new_pass), gen_salt('bf')), now())
+  on conflict (tenant_id) do update
+    set pin_hash = excluded.pin_hash, updated_at = excluded.updated_at;
+  return 'ok';
+end;
+$$;
+
+create or replace function public.hard_delete_client(p_client_id uuid, p_password text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_tenant_id uuid; v_hash text;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  delete from public.clients where id = p_client_id and tenant_id = v_tenant_id;
+  if not found then raise exception 'record_not_found_or_forbidden'; end if;
+  return 'ok';
+end;
+$$;
+
+create or replace function public.hard_delete_budget(p_budget_id uuid, p_password text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_tenant_id uuid; v_hash text;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  delete from public.budgets where id = p_budget_id and tenant_id = v_tenant_id;
+  if not found then raise exception 'record_not_found_or_forbidden'; end if;
+  return 'ok';
+end;
+$$;
+
+create or replace function public.hard_delete_expense(p_expense_id uuid, p_password text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_tenant_id uuid; v_hash text;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  delete from public.expenses where id = p_expense_id and tenant_id = v_tenant_id;
+  if not found then raise exception 'record_not_found_or_forbidden'; end if;
+  return 'ok';
+end;
+$$;
+
+create or replace function public.hard_delete_clients_trash(pin text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_tenant_id uuid; v_hash text;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  delete from public.clients where tenant_id = v_tenant_id and deleted_at is not null;
+  return 'ok';
+end;
+$$;
+
+create or replace function public.hard_delete_budgets_trash(pin text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_tenant_id uuid; v_hash text;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  delete from public.budgets where tenant_id = v_tenant_id and deleted_at is not null;
+  return 'ok';
+end;
+$$;
+
+create or replace function public.hard_delete_expenses_trash(pin text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_tenant_id uuid; v_hash text;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  delete from public.expenses where tenant_id = v_tenant_id and deleted_at is not null;
+  return 'ok';
+end;
+$$;
+
+create or replace function public.hard_delete_trash(pin text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_tenant_id uuid; v_hash text;
+begin
+  if auth.uid() is null then raise exception 'authentication_required'; end if;
+  if public.is_master_admin() then
+    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
+  else
+    select m.tenant_id into v_tenant_id from public.tenant_memberships m
+    where m.user_id = auth.uid() order by m.created_at asc limit 1;
+  end if;
+  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  delete from public.clients where tenant_id = v_tenant_id and deleted_at is not null;
+  delete from public.budgets where tenant_id = v_tenant_id and deleted_at is not null;
+  delete from public.expenses where tenant_id = v_tenant_id and deleted_at is not null;
+  if to_regclass('public.shopping_items') is not null then
+    execute 'delete from public.shopping_items where tenant_id = $1 and deleted_at is not null' using v_tenant_id;
+  end if;
+  return 'ok';
+end;
+$$;
+
+revoke all on function public.set_delete_password(text) from public, anon;
+revoke all on function public.hard_delete_client(uuid, text) from public, anon;
+revoke all on function public.hard_delete_budget(uuid, text) from public, anon;
+revoke all on function public.hard_delete_expense(uuid, text) from public, anon;
+revoke all on function public.hard_delete_clients_trash(text) from public, anon;
+revoke all on function public.hard_delete_budgets_trash(text) from public, anon;
+revoke all on function public.hard_delete_expenses_trash(text) from public, anon;
+revoke all on function public.hard_delete_trash(text) from public, anon;
+
+grant execute on function public.set_delete_password(text) to authenticated;
+grant execute on function public.hard_delete_client(uuid, text) to authenticated;
+grant execute on function public.hard_delete_budget(uuid, text) to authenticated;
+grant execute on function public.hard_delete_expense(uuid, text) to authenticated;
+grant execute on function public.hard_delete_clients_trash(text) to authenticated;
+grant execute on function public.hard_delete_budgets_trash(text) to authenticated;
+grant execute on function public.hard_delete_expenses_trash(text) to authenticated;
+grant execute on function public.hard_delete_trash(text) to authenticated;
+
+-- 11) Dados de segurança: nunca disponibilizar hashes de PIN/senha ao navegador.
 do $$
 begin
   if to_regclass('public.app_security') is not null then
