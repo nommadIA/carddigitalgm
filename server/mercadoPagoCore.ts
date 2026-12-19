@@ -869,6 +869,37 @@ export async function createMercadoPagoCheckout(params: {
   let checkoutUrl: string | null = null;
   let preferenceId: string | null = null;
 
+  // Persist the order before creating the external preference. If the API times out,
+  // the attempt remains visible and cannot become an untracked paid checkout.
+  let order: MpOrderRecord = {
+    id: orderId,
+    user_id: params.caller.id,
+    tenant_id: params.tenantId || null,
+    user_email: params.caller.email,
+    user_name: params.caller.fullName,
+    whatsapp: sanitizeWhatsapp(params.whatsapp),
+    plan_id: params.planId,
+    plan_name: planName,
+    period_days: params.periodDays,
+    billing_type: params.billingType,
+    amount: totalAmount,
+    status: "pending",
+    mp_preference_id: null,
+    mp_preapproval_id: null,
+    mp_payment_id: null,
+    mp_status: "pending",
+    mp_status_detail: "creating_preference",
+    payment_method: null,
+    checkout_url: null,
+    activated_at: null,
+    expires_at: null,
+    admin_notified_created: true,
+    admin_notified_approved: false,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  await upsertOrderRecord(order, params.bearerHeader);
+
   // Somente Checkout Pro avulso está habilitado nesta versão.
   const prefBody = {
     items: [
@@ -919,11 +950,20 @@ export async function createMercadoPagoCheckout(params: {
 
   const mpJson: any = await mpRes.json().catch(() => ({}));
   if (!mpRes.ok || (!mpJson?.init_point && !mpJson?.sandbox_init_point)) {
-    const mpErrMsg =
+    const mpErrMsg = String(
       mpJson?.message ||
       mpJson?.cause?.[0]?.description ||
-      "Não foi possível criar o checkout no Mercado Pago.";
-    return { ok: false, statusCode: 502, error: String(mpErrMsg) };
+      "Não foi possível criar o checkout no Mercado Pago."
+    );
+    order = {
+      ...order,
+      status: "cancelled",
+      mp_status: "preference_creation_failed",
+      mp_status_detail: mpErrMsg.slice(0, 500),
+      updated_at: new Date().toISOString(),
+    };
+    await upsertOrderRecord(order, params.bearerHeader);
+    return { ok: false, statusCode: 502, error: mpErrMsg };
   }
 
   preferenceId = String(mpJson.id || "");
@@ -932,35 +972,14 @@ export async function createMercadoPagoCheckout(params: {
       ? mpJson.sandbox_init_point
       : mpJson.init_point
   );
-
-  const order: MpOrderRecord = {
-    id: orderId,
-    user_id: params.caller.id,
-    tenant_id: params.tenantId || null,
-    user_email: params.caller.email,
-    user_name: params.caller.fullName,
-    whatsapp: sanitizeWhatsapp(params.whatsapp),
-    plan_id: params.planId,
-    plan_name: planName,
-    period_days: params.periodDays,
-    billing_type: params.billingType,
-    amount: totalAmount,
-    status: "pending",
+  order = {
+    ...order,
     mp_preference_id: preferenceId,
-    mp_preapproval_id: null,
-    mp_payment_id: null,
+    checkout_url: checkoutUrl,
     mp_status: "pending",
     mp_status_detail: "awaiting_payment",
-    payment_method: null,
-    checkout_url: checkoutUrl,
-    activated_at: null,
-    expires_at: null,
-    admin_notified_created: true,
-    admin_notified_approved: false,
-    created_at: nowIso,
-    updated_at: nowIso,
+    updated_at: new Date().toISOString(),
   };
-
   await upsertOrderRecord(order, params.bearerHeader);
 
   // Notifica o ADM Master que um usuário iniciou um checkout no Mercado Pago
