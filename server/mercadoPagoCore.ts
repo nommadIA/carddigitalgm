@@ -800,14 +800,6 @@ export async function createMercadoPagoCheckout(params: {
   if (!params.tenantId || !/^[0-9a-f-]{36}$/i.test(params.tenantId)) {
     return { ok: false, statusCode: 400, error: "Conta/empresa inválida para iniciar o pagamento." };
   }
-  const membershipRes = await fetch(
-    `${serverCfg.url}/rest/v1/tenant_memberships?select=role&tenant_id=eq.${encodeURIComponent(params.tenantId)}&user_id=eq.${encodeURIComponent(params.caller.id)}&limit=1`,
-    { headers: { apikey: serverCfg.apiKey, Authorization: serverCfg.bearer, Accept: "application/json" } }
-  );
-  if (!membershipRes.ok) {
-    return { ok: false, statusCode: 503, error: "Não foi possível validar o vínculo da conta." };
-  }
-  const memberships: any[] = await membershipRes.json().catch(() => []);
   const tenantOwnerRes = await fetch(
     `${serverCfg.url}/rest/v1/tenants?select=id&id=eq.${encodeURIComponent(params.tenantId)}&created_by=eq.${encodeURIComponent(params.caller.id)}&limit=1`,
     { headers: { apikey: serverCfg.apiKey, Authorization: serverCfg.bearer, Accept: "application/json" } }
@@ -816,8 +808,8 @@ export async function createMercadoPagoCheckout(params: {
     return { ok: false, statusCode: 503, error: "Não foi possível confirmar a titularidade da conta." };
   }
   const tenantOwnerRows: any[] = await tenantOwnerRes.json().catch(() => []);
-  if (!memberships.some(m => m.role === "owner") || tenantOwnerRows.length === 0) {
-    return { ok: false, statusCode: 403, error: "Somente o proprietário titular da conta pode contratar um plano." };
+  if (tenantOwnerRows.length === 0) {
+    return { ok: false, statusCode: 403, error: "Somente o criador/proprietário da conta pode contratar um plano." };
   }
 
   const { totalAmount, planName } = await fetchAuthoritativePlanAmount(
