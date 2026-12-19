@@ -124,7 +124,7 @@ declare
   p record;
   tables text[] := array[
     'clients','budgets','expenses','notes','market_items','market_wallet',
-    'market_transactions','finance_monthly_archives','finance_reports'
+    'shopping_items','market_transactions','finance_monthly_archives','finance_reports'
   ];
 begin
   foreach t in array tables loop
@@ -276,6 +276,7 @@ begin
     for p in select policyname from pg_policies where schemaname='public' and tablename='user_notifications'
     loop execute format('drop policy if exists %I on public.user_notifications', p.policyname); end loop;
     revoke all on public.user_notifications from anon;
+    revoke insert, update, delete on public.user_notifications from authenticated;
     grant select on public.user_notifications to authenticated;
     grant update (read) on public.user_notifications to authenticated;
 
