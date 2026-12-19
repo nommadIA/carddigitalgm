@@ -466,7 +466,58 @@ begin
 end;
 $function$;
 
-revoke all on function public.hard_delete_expense(uuid) from public, anon;
-grant execute on function public.hard_delete_expense(uuid) to authenticated, service_role;
+revoke all on function public.hard_delete_expense(uuid) from public, anon, authenticated;
+grant execute on function public.hard_delete_expense(uuid) to service_role;
+
+
+-- Client hard-delete: replace the master-email-only legacy routine with a
+-- tenant-scoped owner/admin check and the acting admin's own deletion password.
+create or replace function public.hard_delete_client(p_client_id uuid, p_password text)
+returns text
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+declare
+  v_tenant_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  select c.tenant_id into v_tenant_id
+  from public.clients c
+  where c.id = p_client_id
+    and c.deleted_at is not null
+  for update;
+
+  if v_tenant_id is null then
+    raise exception 'client_not_found_or_not_in_trash';
+  end if;
+
+  if not public.is_tenant_admin(v_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  if not public.verify_tenant_delete_password(v_tenant_id, p_password) then
+    raise exception 'invalid_app_password';
+  end if;
+
+  delete from public.budget_items bi
+  using public.budgets b
+  where bi.budget_id = b.id
+    and b.client_id = p_client_id
+    and b.tenant_id = v_tenant_id;
+
+  delete from public.budgets
+  where client_id = p_client_id and tenant_id = v_tenant_id;
+
+  delete from public.clients
+  where id = p_client_id and tenant_id = v_tenant_id;
+
+  return 'ok';
+end;
+$function$;
+
+revoke all on function public.hard_delete_client(uuid, text) from public, anon;
+grant execute on function public.hard_delete_client(uuid, text) to authenticated, service_role;
 
 commit;
