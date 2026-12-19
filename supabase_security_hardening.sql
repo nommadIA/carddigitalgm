@@ -134,7 +134,6 @@ select
   avatar_url,
   pix_key,
   pix_type,
-  button_style,
   coalesce(bio_config, '{}'::jsonb)
     - array[
         'mp_orders',
@@ -147,8 +146,7 @@ select
         'admin_notes',
         'private_data'
       ]::text[] as bio_config
-from public.app_settings
-where tenant_id is not null;
+from public.app_settings;
 
 revoke all on public.public_bio_settings from public;
 grant select on public.public_bio_settings to anon, authenticated;
