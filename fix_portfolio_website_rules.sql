@@ -123,15 +123,13 @@ select
   avatar_url,
   pix_key,
   pix_type,
-  button_style,
   coalesce(bio_config, '{}'::jsonb)
     - array[
         'mp_orders','mp_orders_updated_at','plans_config',
         'users_registry','users_registry_updated_at',
         'orders','orders_updated_at','admin_notes','private_data'
       ]::text[] as bio_config
-from public.app_settings
-where tenant_id is not null;
+from public.app_settings;
 
 revoke all on public.public_bio_settings from public;
 grant select on public.public_bio_settings to anon, authenticated;
@@ -155,8 +153,30 @@ for insert to authenticated
 with check (
   bucket_id = 'tenant-assets'
   and auth.uid() is not null
+  and case
+    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+);
+
+create policy "Allow auth update tenant-assets" on storage.objects
+for update to authenticated
+using (
+  bucket_id = 'tenant-assets'
+  and auth.uid() is not null
   and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
   and public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+)
+with check (
+  bucket_id = 'tenant-assets'
+  and auth.uid() is not null
+  and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+  and public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+);
+
+commit;
+
+      then public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
 );
 
 create policy "Allow auth update tenant-assets" on storage.objects
