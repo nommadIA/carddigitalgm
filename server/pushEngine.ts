@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from "http";
-import { createRequire } from "module";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -9,8 +8,7 @@ import {
   type ServerSyncedReminder,
 } from "./pushReminderEvaluator";
 
-const require = createRequire(import.meta.url);
-const webpush = require("web-push") as typeof import("web-push");
+import webpush from "web-push";
 
 export interface StoredPushSubscription {
   endpoint: string;
