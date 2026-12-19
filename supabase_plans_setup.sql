@@ -249,12 +249,15 @@ create index if not exists user_notifications_email_created_idx
 
 alter table public.user_notifications enable row level security;
 revoke all on public.user_notifications from anon, authenticated;
-grant select on public.user_notifications to authenticated;
+grant select, insert on public.user_notifications to authenticated;
 grant update (read) on public.user_notifications to authenticated, service_role;
 
 drop policy if exists "user_notifications_allow" on public.user_notifications;
 drop policy if exists user_notifications_select_scoped on public.user_notifications;
 drop policy if exists user_notifications_update_own_read on public.user_notifications;
+
+create policy user_notifications_insert_admin on public.user_notifications
+for insert to authenticated with check (public.is_master_admin());
 
 create policy user_notifications_select_scoped on public.user_notifications
 for select to authenticated
