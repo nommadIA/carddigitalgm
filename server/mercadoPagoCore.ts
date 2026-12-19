@@ -61,6 +61,7 @@ const ADMIN_EMAILS = new Set([
   "gmedificacao@gmail.com",
   "carddigitalgm@gmail.com",
   "gmcomunicacao@gmail.com",
+  "admin@carddigital.com",
 ]);
 
 const MASTER_TENANT_ID = "6f4ee596-eb5e-415f-9189-d571ad85ed95";
