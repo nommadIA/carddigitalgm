@@ -1452,10 +1452,18 @@ export async function processMercadoPagoWebhook(params: {
     if (!externalRef) {
       return { ok: true, statusCode: 200, detail: "no_external_reference" };
     }
-    await verifyAndSyncMercadoPagoOrder({
+    const syncResult = await verifyAndSyncMercadoPagoOrder({
       orderId: externalRef,
       paymentIdHint: dataId,
     });
+    if (!syncResult.ok) {
+      // Retorna erro transitório para o Mercado Pago tentar novamente.
+      return {
+        ok: false,
+        statusCode: syncResult.statusCode >= 500 ? syncResult.statusCode : 500,
+        detail: "payment_sync_failed",
+      };
+    }
     return { ok: true, statusCode: 200, detail: `processed_payment_${dataId}` };
   }
 
@@ -1473,10 +1481,17 @@ export async function processMercadoPagoWebhook(params: {
     if (!externalRef) {
       return { ok: true, statusCode: 200, detail: "no_external_reference" };
     }
-    await verifyAndSyncMercadoPagoOrder({
+    const syncResult = await verifyAndSyncMercadoPagoOrder({
       orderId: externalRef,
       preapprovalIdHint: dataId,
     });
+    if (!syncResult.ok) {
+      return {
+        ok: false,
+        statusCode: syncResult.statusCode >= 500 ? syncResult.statusCode : 500,
+        detail: "preapproval_sync_failed",
+      };
+    }
     return { ok: true, statusCode: 200, detail: `processed_preapproval_${dataId}` };
   }
 
