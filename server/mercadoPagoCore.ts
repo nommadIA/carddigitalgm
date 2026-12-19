@@ -302,25 +302,27 @@ async function upsertOrderRecord(
   bearerHeader?: string | null
 ): Promise<void> {
   const cfg = getSupabaseServerConfig(bearerHeader);
-  if (!cfg) return;
-
-  // 1. Tenta salvar na tabela dedicada public.mp_orders
-  try {
-    await fetch(`${cfg.url}/rest/v1/mp_orders?on_conflict=id`, {
-      method: "POST",
-      headers: {
-        apikey: cfg.apiKey,
-        Authorization: cfg.bearer,
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates,return=minimal",
-      },
-      body: JSON.stringify(order),
-    });
-  } catch {
-    // Tabela pode ainda não ter sido criada — segue para espelho resiliente
+  if (!cfg?.isServiceRole) {
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY ausente: persistência segura do pedido indisponível.");
   }
 
-  // 2. Espelho resiliente no registro master de app_settings (bio_config.mp_orders)
+  // mp_orders é a fonte oficial: se falhar, não devolver checkout ao cliente.
+  const orderRes = await fetch(`${cfg.url}/rest/v1/mp_orders?on_conflict=id`, {
+    method: "POST",
+    headers: {
+      apikey: cfg.apiKey,
+      Authorization: cfg.bearer,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify(order),
+  });
+  if (!orderRes.ok) {
+    const detail = await orderRes.text().catch(() => "");
+    throw new Error(`Falha ao persistir pedido Mercado Pago (${orderRes.status}): ${detail.slice(0, 400)}`);
+  }
+
+  // 2. Espelho legado no app_settings; mp_orders permanece como fonte oficial.
   try {
     const getRes = await fetch(
       `${cfg.url}/rest/v1/app_settings?select=id,bio_config&tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}&limit=1`,
@@ -785,13 +787,29 @@ export async function createMercadoPagoCheckout(params: {
   bearerHeader?: string | null;
 }): Promise<{ ok: boolean; order?: MpOrderRecord; error?: string; statusCode: number }> {
   const mp = getMercadoPagoConfig();
-  if (!mp.configured) {
-    return {
-      ok: false,
-      statusCode: 503,
-      error:
-        "Mercado Pago ainda não configurado no servidor. Adicione MERCADOPAGO_ACCESS_TOKEN nas variáveis de ambiente do Netlify.",
-    };
+  if (!mp.configured || !mp.webhookSecret) {
+    return { ok: false, statusCode: 503, error: "Mercado Pago ou segredo de webhook não configurado no servidor." };
+  }
+  if (params.billingType !== "one_time") {
+    return { ok: false, statusCode: 400, error: "Assinaturas recorrentes estão temporariamente indisponíveis até a validação de cobranças e renovações." };
+  }
+  const serverCfg = getSupabaseServerConfig(params.bearerHeader);
+  if (!serverCfg?.isServiceRole) {
+    return { ok: false, statusCode: 503, error: "Credencial segura do servidor indisponível para criar pedidos." };
+  }
+  if (!params.tenantId || !/^[0-9a-f-]{36}$/i.test(params.tenantId)) {
+    return { ok: false, statusCode: 400, error: "Conta/empresa inválida para iniciar o pagamento." };
+  }
+  const membershipRes = await fetch(
+    `${serverCfg.url}/rest/v1/tenant_memberships?select=role&tenant_id=eq.${encodeURIComponent(params.tenantId)}&user_id=eq.${encodeURIComponent(params.caller.id)}&limit=1`,
+    { headers: { apikey: serverCfg.apiKey, Authorization: serverCfg.bearer, Accept: "application/json" } }
+  );
+  if (!membershipRes.ok) {
+    return { ok: false, statusCode: 503, error: "Não foi possível validar o vínculo da conta." };
+  }
+  const memberships: any[] = await membershipRes.json().catch(() => []);
+  if (!memberships.some(m => m.role === "owner" || m.role === "admin")) {
+    return { ok: false, statusCode: 403, error: "Somente proprietário ou administrador da conta pode contratar um plano." };
   }
 
   const { totalAmount, planName } = await fetchAuthoritativePlanAmount(
@@ -1033,8 +1051,9 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
           mpStatus = String(preData.status || "pending").toLowerCase();
           mpStatusDetail = String(preData.reason || "subscription");
           paymentMethod = "Assinatura Automática · Cartão";
+          // "authorized" apenas autoriza a cobrança recorrente; não comprova pagamento.
           if (mpStatus === "authorized") {
-            nextStatus = "approved";
+            nextStatus = "pending";
           } else if (mpStatus === "cancelled") {
             nextStatus = "cancelled";
           }
@@ -1069,8 +1088,11 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
         const searchData: any = await searchRes.json().catch(() => null);
         const results: any[] = Array.isArray(searchData?.results) ? searchData.results : [];
         matchedPayment =
-          results.find((p) => String(p?.status || "").toLowerCase() === "approved") ||
-          results[0] ||
+          results.find((p) =>
+            String(p?.external_reference || "") === order.id &&
+            String(p?.status || "").toLowerCase() === "approved"
+          ) ||
+          results.find((p) => String(p?.external_reference || "") === order.id) ||
           null;
       }
     }
@@ -1081,8 +1103,20 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
       mpStatusDetail = String(matchedPayment.status_detail || "");
       paymentMethod = mapPaymentMethodLabel(matchedPayment);
 
-      if (mpStatus === "approved") {
+      const paidAmount = Number(matchedPayment.transaction_amount);
+      const paidCurrency = String(matchedPayment.currency_id || "").toUpperCase();
+      const amountMatches = Number.isFinite(paidAmount) &&
+        Math.round(paidAmount * 100) === Math.round(Number(order.amount) * 100);
+      if (mpStatus === "approved" && paidCurrency === "BRL" && amountMatches) {
         nextStatus = "approved";
+      } else if (mpStatus === "approved") {
+        return {
+          ok: false,
+          statusCode: 409,
+          order,
+          approved: false,
+          error: "Pagamento aprovado pelo gateway, mas valor ou moeda não corresponde ao pedido.",
+        };
       } else if (mpStatus === "rejected") {
         nextStatus = "rejected";
       } else if (mpStatus === "cancelled") {
@@ -1185,9 +1219,8 @@ export function verifyMercadoPagoWebhookSignature(params: {
 }): boolean {
   const { webhookSecret } = getMercadoPagoConfig();
   if (!webhookSecret) {
-    // Se o segredo de webhook ainda não foi configurado, a segurança continua garantida
-    // pois sempre reconsultamos o pagamento diretamente na API oficial do Mercado Pago.
-    return true;
+    // Falha fechada: nunca aceitar webhook sem segredo configurado.
+    return false;
   }
 
   const sigHeader = String(params.xSignature || "").trim();
