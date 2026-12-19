@@ -1,151 +1,126 @@
--- =========================================================================================
--- CORREÇÃO DEFINITIVA DE PERMISSÕES: TENANT_MEMBERSHIPS, BUDGETS E TABELAS SUPABASE
--- Elimina permanentemente o erro 42501 (permission denied for table tenant_memberships)
--- =========================================================================================
+-- ============================================================================
+-- CARDDIGITAL GM — CORREÇÃO SEGURA DE TENANTS / MEMBERSHIPS
+-- Corrige o erro 42501 sem liberar acesso anônimo ou dados de outros tenants.
+-- Execute após backup. Não concede GRANT ALL a anon/authenticated.
+-- ============================================================================
 
--- 1. Garante permissão de uso no schema public
-GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+begin;
 
--- 2. Garante que as tabelas existem
-CREATE TABLE IF NOT EXISTS public.tenants (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name text NOT NULL,
-  created_at timestamptz DEFAULT now()
+grant usage on schema public to anon, authenticated, service_role;
+
+create table if not exists public.tenants (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz default now()
 );
 
-CREATE TABLE IF NOT EXISTS public.tenant_memberships (
-  tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE,
-  user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,
-  role text DEFAULT 'owner',
-  created_at timestamptz DEFAULT now(),
-  PRIMARY KEY (tenant_id, user_id)
+create table if not exists public.tenant_memberships (
+  tenant_id uuid references public.tenants(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
+  role text default 'owner',
+  created_at timestamptz default now(),
+  primary key (tenant_id, user_id)
 );
 
--- 3. Concessão explícita de permissões (PostgreSQL 42501 fix)
-GRANT ALL ON TABLE public.tenants TO authenticated, anon, service_role;
-GRANT ALL ON TABLE public.tenant_memberships TO authenticated, anon, service_role;
+alter table public.tenants enable row level security;
+alter table public.tenant_memberships enable row level security;
 
--- Concede também nas tabelas principais para garantir leitura sem bloqueios
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'budgets') THEN
-    GRANT ALL ON TABLE public.budgets TO authenticated, anon, service_role;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'budget_items') THEN
-    GRANT ALL ON TABLE public.budget_items TO authenticated, anon, service_role;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'shopping_items') THEN
-    GRANT ALL ON TABLE public.shopping_items TO authenticated, anon, service_role;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'clients') THEN
-    GRANT ALL ON TABLE public.clients TO authenticated, anon, service_role;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'expenses') THEN
-    GRANT ALL ON TABLE public.expenses TO authenticated, anon, service_role;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'notes') THEN
-    GRANT ALL ON TABLE public.notes TO authenticated, anon, service_role;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'app_settings') THEN
-    GRANT ALL ON TABLE public.app_settings TO authenticated, anon, service_role;
-  END IF;
-END $$;
+do $$
+declare p record;
+begin
+  for p in select policyname from pg_policies where schemaname='public' and tablename='tenants'
+  loop execute format('drop policy if exists %I on public.tenants', p.policyname); end loop;
+  for p in select policyname from pg_policies where schemaname='public' and tablename='tenant_memberships'
+  loop execute format('drop policy if exists %I on public.tenant_memberships', p.policyname); end loop;
+end $$;
 
--- 4. Habilitar RLS
-ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tenant_memberships ENABLE ROW LEVEL SECURITY;
+revoke all on public.tenants, public.tenant_memberships from anon;
+revoke insert, update, delete on public.tenants, public.tenant_memberships from authenticated;
+grant select on public.tenants, public.tenant_memberships to authenticated;
 
--- 5. Políticas de RLS não-recursivas para tenant_memberships
-DROP POLICY IF EXISTS "Users can view their memberships" ON public.tenant_memberships;
-DROP POLICY IF EXISTS "allow_select_tenant_memberships" ON public.tenant_memberships;
-CREATE POLICY "allow_select_tenant_memberships" ON public.tenant_memberships
-  FOR SELECT TO authenticated, anon
-  USING (true);
+create policy tenants_select_own on public.tenants
+for select to authenticated
+using (
+  exists (
+    select 1 from public.tenant_memberships m
+    where m.tenant_id = tenants.id and m.user_id = auth.uid()
+  )
+  or lower(coalesce(auth.jwt() ->> 'email','')) = 'gmedificacao@gmail.com'
+);
 
-DROP POLICY IF EXISTS "Users can insert their memberships" ON public.tenant_memberships;
-DROP POLICY IF EXISTS "allow_insert_tenant_memberships" ON public.tenant_memberships;
-CREATE POLICY "allow_insert_tenant_memberships" ON public.tenant_memberships
-  FOR ALL TO authenticated, service_role
-  USING (true)
-  WITH CHECK (true);
+create policy memberships_select_own on public.tenant_memberships
+for select to authenticated
+using (
+  user_id = auth.uid()
+  or lower(coalesce(auth.jwt() ->> 'email','')) = 'gmedificacao@gmail.com'
+);
 
--- 6. Políticas de RLS para tenants
-DROP POLICY IF EXISTS "Users can view tenants they belong to" ON public.tenants;
-DROP POLICY IF EXISTS "allow_select_tenants" ON public.tenants;
-CREATE POLICY "allow_select_tenants" ON public.tenants
-  FOR SELECT TO authenticated, anon
-  USING (true);
-
--- 7. Função is_tenant_member em PLPGSQL SECURITY DEFINER (Impede o bug de inlining do Postgres!)
-CREATE OR REPLACE FUNCTION public.is_tenant_member(p_tenant_id uuid)
-RETURNS boolean
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-BEGIN
-  IF p_tenant_id IS NULL THEN
-    RETURN FALSE;
-  END IF;
-
-  RETURN EXISTS (
-    SELECT 1
-    FROM public.tenant_memberships m
-    WHERE m.tenant_id = p_tenant_id
-      AND (m.user_id = auth.uid() OR auth.uid() IS NULL)
-  );
-END;
+create or replace function public.is_tenant_member(p_tenant_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid() is not null
+     and p_tenant_id is not null
+     and exists (
+       select 1 from public.tenant_memberships m
+       where m.tenant_id = p_tenant_id and m.user_id = auth.uid()
+     );
 $$;
 
--- 8. Função get_my_tenants em PLPGSQL SECURITY DEFINER
-CREATE OR REPLACE FUNCTION public.get_my_tenants()
-RETURNS TABLE (
-  tenant_id uuid,
-  tenant_name text,
-  role text
-)
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-BEGIN
-  RETURN QUERY
-  SELECT t.id, t.name, COALESCE(m.role, 'owner')
-  FROM public.tenants t
-  LEFT JOIN public.tenant_memberships m ON m.tenant_id = t.id AND m.user_id = auth.uid()
-  WHERE m.user_id = auth.uid() OR auth.uid() IS NULL;
-END;
+create or replace function public.get_my_tenants()
+returns table (tenant_id uuid, tenant_name text, role text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select t.id, t.name, m.role
+  from public.tenants t
+  join public.tenant_memberships m on m.tenant_id = t.id
+  where auth.uid() is not null and m.user_id = auth.uid();
 $$;
 
--- 9. Função create_tenant em PLPGSQL SECURITY DEFINER
-CREATE OR REPLACE FUNCTION public.create_tenant(p_name text)
-RETURNS uuid
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
+create or replace function public.create_tenant(p_name text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
   v_tenant_id uuid;
-BEGIN
-  INSERT INTO public.tenants (name) VALUES (p_name)
-  RETURNING id INTO v_tenant_id;
+  v_name text := nullif(trim(p_name), '');
+begin
+  if auth.uid() is null then
+    raise exception 'authentication_required';
+  end if;
+  if v_name is null or length(v_name) > 120 then
+    raise exception 'invalid_tenant_name';
+  end if;
 
-  INSERT INTO public.tenant_memberships (tenant_id, user_id, role)
-  VALUES (v_tenant_id, auth.uid(), 'owner')
-  ON CONFLICT DO NOTHING;
+  insert into public.tenants (name)
+  values (v_name)
+  returning id into v_tenant_id;
 
-  -- Inicializa wallet zerada se a tabela existir
-  BEGIN
-    INSERT INTO public.market_wallet (tenant_id, balance) VALUES (v_tenant_id, 0);
-  EXCEPTION WHEN OTHERS THEN
-    -- ignora se market_wallet ainda não existir
-  END;
+  insert into public.tenant_memberships (tenant_id, user_id, role)
+  values (v_tenant_id, auth.uid(), 'owner');
 
-  RETURN v_tenant_id;
-END;
+  if to_regclass('public.market_wallet') is not null then
+    execute 'insert into public.market_wallet (tenant_id, balance) values ($1, 0) on conflict do nothing'
+      using v_tenant_id;
+  end if;
+
+  return v_tenant_id;
+end;
 $$;
 
--- 10. Conceder permissão de execução nas funções RPC
-GRANT EXECUTE ON FUNCTION public.is_tenant_member(uuid) TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.get_my_tenants() TO authenticated, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.create_tenant(text) TO authenticated, service_role;
+revoke all on function public.is_tenant_member(uuid) from public, anon;
+revoke all on function public.get_my_tenants() from public, anon;
+revoke all on function public.create_tenant(text) from public, anon;
+grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
+grant execute on function public.get_my_tenants() to authenticated, service_role;
+grant execute on function public.create_tenant(text) to authenticated, service_role;
+
+commit;
