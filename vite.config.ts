@@ -233,7 +233,7 @@ export default defineConfig(({ mode }) => {
             "vendor-supabase": ["@supabase/supabase-js"],
             "vendor-firebase": ["firebase/app", "firebase/messaging"],
             "vendor-charts": ["recharts"],
-            "vendor-pdf": ["jspdf", "jspdf-autotable", "pdf-lib", "html2canvas"],
+            "vendor-pdf": ["jspdf", "pdf-lib", "html2canvas"],
           },
         },
       },
