@@ -920,7 +920,7 @@ export default function PlanCheckoutModal({
                         Forma de pagamento
                       </h3>
                       <p className="text-[12px] text-white/55 mt-0.5">
-                        Escolha a modalidade ideal para concluir sua assinatura
+                        Pague com Pix, cartão ou boleto.
                       </p>
                     </div>
 
@@ -961,56 +961,6 @@ export default function PlanCheckoutModal({
                   {!showManualPix ? (
                     <>
                       <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Tipo de cobrança">
-                        {/* Opção 1: Renovação automática · Cartão */}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={billingType === "recurring"}
-                          onClick={() => setBillingType("recurring")}
-                          className={`group w-full text-left p-4 rounded-[14px] border transition-all cursor-pointer flex items-start gap-3.5 ${
-                            billingType === "recurring"
-                              ? "border-[var(--gm-primary,#FE540B)] bg-[var(--gm-primary,#FE540B)]/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                              : "border-white/[0.08] bg-[#0B0E14] hover:border-white/[0.18]"
-                          }`}
-                        >
-                          <span
-                            className={`mt-0.5 w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                              billingType === "recurring"
-                                ? "border-[var(--gm-primary,#FE540B)]"
-                                : "border-white/30 group-hover:border-white/50"
-                            }`}
-                          >
-                            {billingType === "recurring" && (
-                              <span className="w-2.5 h-2.5 rounded-full bg-[var(--gm-primary,#FE540B)]" />
-                            )}
-                          </span>
-
-                          <div className="flex-1 min-w-0 flex flex-col gap-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <CreditCard
-                                  size={15}
-                                  className={
-                                    billingType === "recurring"
-                                      ? "text-[var(--gm-primary,#FE540B)] shrink-0"
-                                      : "text-white/55 shrink-0"
-                                  }
-                                />
-                                <span className="text-[14px] font-bold text-white truncate">
-                                  Renovação automática · Cartão
-                                </span>
-                              </div>
-                              <span className="text-[11px] font-bold text-[var(--gm-primary,#FE540B)] whitespace-nowrap shrink-0">
-                                Prático
-                              </span>
-                            </div>
-                            <p className="text-[12.5px] text-white/60 leading-relaxed">
-                              Cobrança recorrente no cartão de crédito via Mercado Pago. Mantém seu
-                              acesso contínuo sem precisar renovar manualmente.
-                            </p>
-                          </div>
-                        </button>
-
                         {/* Opção 2: Pagamento avulso · Pix ou Cartão */}
                         <button
                           type="button"
