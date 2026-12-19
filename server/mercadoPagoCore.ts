@@ -735,10 +735,12 @@ async function sendSystemAndPushNotification(params: {
   const vapidSubject = getEnv("VAPID_SUBJECT") || "mailto:suporte@carddigitalgm.com.br";
   if (!vapidPublic || !vapidPrivate) return;
 
+  // Carrega web-push somente quando uma notificação realmente precisa ser enviada.
+  // A variável fica no escopo da função para ser usada no envio das assinaturas.
+  const webpush = await import("web-push").catch(() => null);
+  if (!webpush) return;
+
   try {
-    // Carrega web-push somente quando uma notificação realmente precisa ser enviada.
-    // O endpoint de diagnóstico/checkout não deve inicializar esta dependência ESM.
-    const webpush = await import("web-push");
     webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
   } catch {
     // already configured or invalid
