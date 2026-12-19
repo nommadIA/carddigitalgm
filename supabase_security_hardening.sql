@@ -117,6 +117,42 @@ create policy app_settings_delete_scoped on public.app_settings
 for delete to authenticated
 using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id));
 
+-- A bio pública não deve consultar app_settings diretamente: a tabela contém
+-- dados administrativos, registros de pedidos e configurações privadas.
+create or replace view public.public_bio_settings
+with (security_barrier = true)
+as
+select
+  id,
+  tenant_id,
+  company_name,
+  brand_primary,
+  brand_accent,
+  brand_bg,
+  company_logo_url,
+  website_logo_url,
+  avatar_url,
+  pix_key,
+  pix_type,
+  button_style,
+  coalesce(bio_config, '{}'::jsonb)
+    - array[
+        'mp_orders',
+        'mp_orders_updated_at',
+        'plans_config',
+        'users_registry',
+        'users_registry_updated_at',
+        'orders',
+        'orders_updated_at',
+        'admin_notes',
+        'private_data'
+      ]::text[] as bio_config
+from public.app_settings
+where tenant_id is not null;
+
+revoke all on public.public_bio_settings from public;
+grant select on public.public_bio_settings to anon, authenticated;
+
 -- 4) Tabelas operacionais com tenant_id: CRUD apenas por membro do tenant.
 do $$
 declare
