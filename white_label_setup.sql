@@ -177,6 +177,20 @@ on conflict (id) do nothing;
 drop policy if exists storage_isolation_select on storage.objects;
 drop policy if exists storage_isolation_insert on storage.objects;
 
+drop policy if exists "Tenant assets can be uploaded" on storage.objects;
+drop policy if exists "Tenant assets can be updated" on storage.objects;
+drop policy if exists "Users can upload branding images" on storage.objects;
+drop policy if exists "Users can update their branding images" on storage.objects;
+drop policy if exists "Users can upload timbrados" on storage.objects;
+drop policy if exists "Users can update their timbrados" on storage.objects;
+drop policy if exists white_label_public_assets_read on storage.objects;
+drop policy if exists white_label_tenant_assets_insert on storage.objects;
+drop policy if exists white_label_tenant_assets_update on storage.objects;
+drop policy if exists white_label_tenant_assets_delete on storage.objects;
+drop policy if exists white_label_user_assets_insert on storage.objects;
+drop policy if exists white_label_user_assets_update on storage.objects;
+drop policy if exists white_label_user_assets_delete on storage.objects;
+
 create policy white_label_public_assets_read on storage.objects
 for select to anon, authenticated
 using (bucket_id in ('branding','tenant-assets','timbrados','avatars'));
@@ -197,6 +211,76 @@ with check (
 create policy white_label_user_assets_insert on storage.objects
 for insert to authenticated
 with check (
+  bucket_id in ('branding','timbrados','avatars')
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+);
+
+
+create policy white_label_tenant_assets_update on storage.objects
+for update to authenticated
+using (
+  bucket_id = 'tenant-assets'
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
+)
+with check (
+  bucket_id = 'tenant-assets'
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
+);
+
+create policy white_label_tenant_assets_delete on storage.objects
+for delete to authenticated
+using (
+  bucket_id = 'tenant-assets'
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
+);
+
+create policy white_label_user_assets_update on storage.objects
+for update to authenticated
+using (
+  bucket_id in ('branding','timbrados','avatars')
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+)
+with check (
+  bucket_id in ('branding','timbrados','avatars')
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+);
+
+create policy white_label_user_assets_delete on storage.objects
+for delete to authenticated
+using (
   bucket_id in ('branding','timbrados','avatars')
   and case
     when length((storage.foldername(name))[1]) = 36
