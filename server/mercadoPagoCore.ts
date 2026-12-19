@@ -112,11 +112,15 @@ export function getMercadoPagoConfig(): {
   };
 }
 
-function isMercadoPagoModeSafeForContext(mode: "live" | "sandbox" | "unconfigured"): boolean {
+function isMercadoPagoModeSafeForContext(
+  mode: "live" | "sandbox" | "unconfigured",
+  accessToken: string
+): boolean {
   const context = getEnv("CONTEXT");
-  if (context === "deploy-preview") return mode === "sandbox";
-  if (context === "production") return mode === "live";
-  return mode !== "unconfigured";
+  const isTestToken = accessToken.startsWith("TEST-");
+  if (context === "deploy-preview") return mode === "sandbox" && isTestToken;
+  if (context === "production") return mode === "live" && !isTestToken;
+  return mode !== "unconfigured" && Boolean(accessToken);
 }
 
 function getSupabaseServerConfig(bearerHeader?: string | null): {
@@ -827,7 +831,7 @@ export async function createMercadoPagoCheckout(params: {
   if (!mp.configured || !mp.webhookSecret) {
     return { ok: false, statusCode: 503, error: "Mercado Pago ou segredo de webhook não configurado no servidor." };
   }
-  if (!isMercadoPagoModeSafeForContext(mp.mode)) {
+  if (!isMercadoPagoModeSafeForContext(mp.mode, mp.accessToken)) {
     return {
       ok: false,
       statusCode: 503,
