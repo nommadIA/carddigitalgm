@@ -865,6 +865,9 @@ export async function createMercadoPagoCheckout(params: {
     },
     external_reference: orderId,
     statement_descriptor: "CARDDIGITAL GM",
+    payment_methods: {
+      installments: 12,
+    },
     notification_url: webhookUrl,
     back_urls: {
       success: `${returnBase}&mp_status=approved`,
