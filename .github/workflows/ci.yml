@@ -34,7 +34,7 @@ jobs:
           fi
       - name: Apply compatible npm security fixes
         run: |
-          npm audit fix --package-lock-only --ignore-scripts --no-fund --no-audit
+          npm audit fix --package-lock-only --ignore-scripts --no-fund --no-audit || true
           if ! git diff --quiet -- package-lock.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
