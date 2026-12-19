@@ -160,12 +160,17 @@ CREATE INDEX IF NOT EXISTS user_notifications_email_created_idx
 
 ALTER TABLE public.user_notifications ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.user_notifications FROM anon, authenticated;
-GRANT SELECT ON public.user_notifications TO authenticated;
+GRANT SELECT, INSERT ON public.user_notifications TO authenticated;
 GRANT UPDATE (read) ON public.user_notifications TO authenticated;
 
 DROP POLICY IF EXISTS "user_notifications_allow" ON public.user_notifications;
 DROP POLICY IF EXISTS user_notifications_select_scoped ON public.user_notifications;
 DROP POLICY IF EXISTS user_notifications_update_own_read ON public.user_notifications;
+
+CREATE POLICY user_notifications_insert_admin
+  ON public.user_notifications
+  FOR INSERT TO authenticated
+  WITH CHECK (public.is_master_admin());
 
 CREATE POLICY user_notifications_select_scoped
   ON public.user_notifications
