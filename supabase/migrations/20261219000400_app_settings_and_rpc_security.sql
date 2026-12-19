@@ -47,15 +47,15 @@ with check (
   or (tenant_id is not null and public.is_tenant_admin(tenant_id))
 );
 
-create policy app_settings_update_member
+create policy app_settings_update_admin
 on public.app_settings for update to authenticated
 using (
   (tenant_id is null and owner = (select auth.uid()))
-  or (tenant_id is not null and public.is_tenant_member(tenant_id))
+  or (tenant_id is not null and public.is_tenant_admin(tenant_id))
 )
 with check (
   (tenant_id is null and owner = (select auth.uid()))
-  or (tenant_id is not null and public.is_tenant_member(tenant_id))
+  or (tenant_id is not null and public.is_tenant_admin(tenant_id))
 );
 
 create policy app_settings_delete_admin
