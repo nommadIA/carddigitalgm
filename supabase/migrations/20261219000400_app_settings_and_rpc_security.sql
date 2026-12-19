@@ -103,48 +103,71 @@ grant execute on function public.hard_delete_trash(text) to service_role;
 revoke all on function public.hard_delete_budgets_trash(text) from public, anon, authenticated;
 grant execute on function public.hard_delete_budgets_trash(text) to service_role;
 
--- The global deletion-password setter must never be callable by arbitrary users.
+-- Deletion passwords are per-user. A tenant admin can set only their own hash.
 create or replace function public.set_delete_password(new_pass text)
 returns void
 language plpgsql
 security definer
 set search_path = pg_catalog, public, extensions
 as $function$
-declare
-  last_change timestamptz;
 begin
-  if auth.uid() is null or not public.is_master_admin() then
-    raise exception 'not_allowed';
-  end if;
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if new_pass is null or length(new_pass) < 6 then raise exception 'password_too_short'; end if;
 
-  if new_pass is null or length(new_pass) < 6 then
-    raise exception 'password_too_short';
-  end if;
+  insert into public.app_security(user_id, password_hash, updated_at)
+  values (auth.uid(), extensions.crypt(new_pass, extensions.gen_salt('bf')), now())
+  on conflict (user_id)
+  do update set password_hash = excluded.password_hash, updated_at = now();
 
-  select updated_at into last_change
-  from public.app_security
-  where id = 1;
-
-  if last_change is not null and now() - last_change < interval '60 seconds' then
-    raise exception 'password_change_too_soon';
-  end if;
-
-  update public.app_security
-  set pin_hash = extensions.crypt(new_pass, extensions.gen_salt('bf')),
-      password_hash = extensions.crypt(new_pass, extensions.gen_salt('bf')),
-      updated_at = now()
-  where id = 1;
-
-  perform public.audit_log(
-    'set_delete_password',
-    'app_security',
-    jsonb_build_object('cooldown_seconds', 60)
-  );
+  perform public.audit_log('set_delete_password', 'app_security', jsonb_build_object('scope','user'));
 end;
 $function$;
 
 revoke all on function public.set_delete_password(text) from public, anon;
 grant execute on function public.set_delete_password(text) to authenticated, service_role;
+
+create or replace function public.set_tenant_delete_password(p_tenant_id uuid, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+  if p_password is null or length(p_password) < 6 then raise exception 'password_too_short'; end if;
+
+  insert into public.app_security(user_id, password_hash, updated_at)
+  values (auth.uid(), extensions.crypt(p_password, extensions.gen_salt('bf')), now())
+  on conflict (user_id)
+  do update set password_hash = excluded.password_hash, updated_at = now();
+end;
+$function$;
+
+create or replace function public.verify_tenant_delete_password(p_tenant_id uuid, pass text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+declare v_hash text;
+begin
+  if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then return false; end if;
+
+  select password_hash into v_hash
+  from public.app_security
+  where user_id = auth.uid();
+
+  return coalesce(v_hash is not null and extensions.crypt(pass, v_hash) = v_hash, false);
+end;
+$function$;
+
+revoke all on function public.set_tenant_delete_password(uuid, text) from public, anon;
+grant execute on function public.set_tenant_delete_password(uuid, text) to authenticated, service_role;
+revoke all on function public.verify_tenant_delete_password(uuid, text) from public, anon;
+grant execute on function public.verify_tenant_delete_password(uuid, text) to authenticated, service_role;
 
 -- The single-budget destructive RPC previously deleted by ID alone, without
 -- checking authentication, tenant ownership, or trash state.
@@ -183,7 +206,7 @@ begin
     raise exception 'not_allowed';
   end if;
 
-  if not public.verify_delete_password(coalesce(p_password, '')) then
+  if not public.verify_tenant_delete_password(v_tenant_id, coalesce(p_password, '')) then
     raise exception 'invalid_app_password';
   end if;
 
