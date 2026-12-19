@@ -10,6 +10,7 @@ import {
 } from '../lib/deviceSessions';
 import { registerOrUpdateUser } from '../lib/adminUsersService';
 import { syncUserSubscriptionFromCloud } from '../lib/subscriptionPlans';
+import { markPinRecoveryAuthorized } from '../lib/securityPin';
 
 export const MASTER_ADMIN_EMAIL = "gmedificacao@gmail.com";
 export const MASTER_TENANT_ID = "6f4ee596-eb5e-415f-9189-d571ad85ed95";
@@ -187,6 +188,12 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
     // 3. Ouvinte para eventos de alteração de estado (ignora TOKEN_REFRESHED redundante para evitar recarregamentos em loop)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('reset_pin') === 'true' && session?.user?.email) {
+          markPinRecoveryAuthorized(session.user.email);
+          if (mounted) initializeUser(session.user);
+          return;
+        }
         window.location.replace(`${window.location.origin}/update-password`);
         return;
       }
