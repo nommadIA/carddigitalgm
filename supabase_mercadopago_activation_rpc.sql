@@ -42,8 +42,7 @@ DECLARE
   v_inserted integer;
   v_payment_id text := btrim(coalesce(p_payment_id, ''));
   v_payment_info text;
-  v_sub public.subscriptions%ROWTYPE;
-  v_sub_exists boolean := false;
+  v_existing_order_id uuid;
   v_app_config jsonb;
   v_registry jsonb;
   v_idx integer;
@@ -72,8 +71,17 @@ BEGIN
 
   GET DIAGNOSTICS v_inserted = ROW_COUNT;
 
-  -- O mesmo payment_id nunca renova nem reativa duas vezes.
+  -- Um payment_id não pode ser reutilizado em outro pedido.
   IF v_inserted = 0 THEN
+    SELECT order_id INTO v_existing_order_id
+    FROM public.mp_processed_payments
+    WHERE payment_id = v_payment_id;
+
+    IF v_existing_order_id IS DISTINCT FROM p_order_id THEN
+      RAISE EXCEPTION 'Pagamento já vinculado a outro pedido.';
+    END IF;
+
+    -- Webhook repetido para o mesmo pedido: não renova novamente.
     RETURN QUERY
     SELECT coalesce(v_order.activated_at, v_now),
            coalesce(v_order.expires_at, v_now),
@@ -158,7 +166,7 @@ BEGIN
   -- Atualiza o registro administrativo legado na mesma transação.
   SELECT app_plans_config INTO v_app_config
   FROM public.app_settings
-  WHERE id = 'dd5ab0ff-3e7c-4031-9b14-c6a6eb66922f'::uuid
+  WHERE tenant_id = '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid
   FOR UPDATE;
 
   IF FOUND THEN
@@ -210,7 +218,7 @@ BEGIN
     UPDATE public.app_settings
     SET app_plans_config = jsonb_set(v_app_config, '{users_registry}', v_registry, true),
         updated_at = v_now
-    WHERE id = 'dd5ab0ff-3e7c-4031-9b14-c6a6eb66922f'::uuid;
+    WHERE tenant_id = '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
   END IF;
 
   RETURN QUERY SELECT v_activated, v_expires, true, v_first;
