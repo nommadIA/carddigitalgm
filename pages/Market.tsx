@@ -70,7 +70,7 @@ const SUPERMARKET_FOOD_SUGGESTIONS = [
 ];
 
 const Market = () => {
-  const { tenantId, user } = useAuth();
+  const { tenantId, user, isAdmin } = useAuth();
   const { subscription, canAccess, checkQuota, isExpired } = usePlanAccess();
   const marketAccess = canAccess("market");
   const [lockModal, setLockModal] = useState<{
@@ -259,7 +259,6 @@ const Market = () => {
         .from("market_wallet")
         .select("balance")
         .eq("tenant_id", tenantId)
-        .eq("user_id", user?.id)
         .maybeSingle();
     setWalletBalance(Number(data?.balance ?? 0));
     setLoading(false);
@@ -881,7 +880,6 @@ const Market = () => {
       try {
           const { error } = await supabase.rpc("market_wallet_topup", { 
               p_tenant_id: tenantId, 
-              p_user_id: user?.id,
               p_amount: amt, 
               p_note: "Recarga" 
           });
@@ -902,11 +900,9 @@ const Market = () => {
   const handleResetBalance = async () => {
       setResettingBalance(true);
       try {
-          const { error } = await supabase
-              .from("market_wallet")
-              .update({ balance: 0 })
-              .eq("tenant_id", tenantId)
-              .eq("user_id", user?.id);
+          const { error } = await supabase.rpc("market_wallet_reset", {
+              p_tenant_id: tenantId,
+          });
 
           if (error) throw error;
 
@@ -1081,7 +1077,7 @@ const Market = () => {
                         <div className="text-[clamp(1.75rem,3.2vw,2.25rem)] font-semibold tracking-[-0.03em] tabular-nums text-[var(--gm-primary,#FE540B)]">
                             <AnimatedNumber value={availableBalanceDisplay} currency decimals={2} replayKey={String(showHistory)} />
                         </div>
-                        <div className="flex gap-2">
+                        {isAdmin && <div className="flex gap-2">
                             <button
                               type="button"
                               onClick={() => setTopUpModalOpen(true)}
@@ -1102,7 +1098,7 @@ const Market = () => {
                                     <Trash2 size={16} />
                                 </button>
                             )}
-                        </div>
+                        </div>}
                      </div>
                  </div>
                  <div className="text-center md:text-right bg-[#17171C] px-5 py-4 rounded-[16px] border border-white/[0.08] w-full md:w-auto md:min-w-[200px]">
