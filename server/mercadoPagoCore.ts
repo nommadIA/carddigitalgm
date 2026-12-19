@@ -1200,17 +1200,18 @@ export async function processMercadoPagoWebhook(params: {
       { headers: { Authorization: `Bearer ${mp.accessToken}` } }
     );
     if (!preRes.ok) {
-      return { ok: true, statusCode: 200, detail: "preapproval_lookup_failed" };
+      return { ok: false, statusCode: 502, detail: "preapproval_lookup_failed" };
     }
     const preData: any = await preRes.json().catch(() => null);
     const externalRef = String(preData?.external_reference || "").trim();
     if (!externalRef) {
       return { ok: true, statusCode: 200, detail: "no_external_reference" };
     }
-    await verifyAndSyncMercadoPagoOrder({
+    const sync = await verifyAndSyncMercadoPagoOrder({
       orderId: externalRef,
       preapprovalIdHint: dataId,
     });
+    if (!sync.ok) return { ok: false, statusCode: 502, detail: "preapproval_sync_failed" };
     return { ok: true, statusCode: 200, detail: `processed_preapproval_${dataId}` };
   }
 
