@@ -905,6 +905,21 @@ revoke all on function public.create_tenant(text) from public, anon;
 grant execute on function public.get_my_tenants() to authenticated, service_role;
 grant execute on function public.create_tenant(text) to authenticated, service_role;
 
+-- Migração conservadora de vínculos legados: owner do app_settings vira owner
+-- do tenant, e user_id de subscriptions é preenchido pelo e-mail autenticado.
+insert into public.tenant_memberships (tenant_id, user_id, role)
+select s.tenant_id, s.owner, 'owner'
+from public.app_settings s
+where s.tenant_id is not null and s.owner is not null
+on conflict (tenant_id, user_id) do nothing;
+
+update public.subscriptions s
+set user_id = u.id
+from auth.users u
+where s.user_id is null
+  and s.user_email is not null
+  and lower(s.user_email) = lower(u.email);
+
 -- 2) Tenants e vínculos: leitura somente do próprio vínculo.
 alter table public.tenants enable row level security;
 alter table public.tenant_memberships enable row level security;
