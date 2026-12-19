@@ -21,7 +21,6 @@ import {
   saveSecurityPin,
   requestPinResetLink,
   maskEmail,
-  clearPinResetData,
 } from "../../lib/securityPin";
 import { playUiSound } from "../../lib/uiSound";
 import { readSettingsLocal } from "../../lib/settings";
@@ -516,6 +515,10 @@ export default function PinLockModal({
     setErrorMsg("");
     try {
       const res = await requestPinResetLink(email);
+      if (!res.success) {
+        setErrorMsg(res.message);
+        return;
+      }
       setResetSentSuccess(true);
       setResetStatusMsg(res.message);
       try {
