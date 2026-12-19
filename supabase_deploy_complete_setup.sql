@@ -230,7 +230,26 @@ CREATE POLICY app_global_banners_admin_write
   USING (public.is_master_admin())
   WITH CHECK (public.is_master_admin());
 
--- A bio pública usa uma view com colunas permitidas, nunca a tabela privada.
+ALTER TABLE public.app_settings ADD COLUMN IF NOT EXISTS website_logo_url text;
+
+CREATE OR REPLACE VIEW public.public_bio_settings
+WITH (security_barrier = true)
+AS
+SELECT
+  id, tenant_id, company_name, brand_primary, brand_accent, brand_bg,
+  company_logo_url, website_logo_url, avatar_url, pix_key, pix_type,
+  COALESCE(bio_config, '{}'::jsonb)
+    - ARRAY[
+        'mp_orders','mp_orders_updated_at','plans_config',
+        'users_registry','users_registry_updated_at',
+        'orders','orders_updated_at','admin_notes','private_data'
+      ]::text[] AS bio_config
+FROM public.app_settings;
+
+REVOKE ALL ON public.public_bio_settings FROM PUBLIC;
+GRANT SELECT ON public.public_bio_settings TO anon, authenticated;
+
+
 CREATE OR REPLACE VIEW public.public_bio_settings
 WITH (security_barrier = true)
 AS
