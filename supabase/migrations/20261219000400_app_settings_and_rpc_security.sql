@@ -244,7 +244,7 @@ begin
 
   delete from public.clients
   where tenant_id = p_tenant_id
-    and (is_deleted = true or status = 'lixeira');
+    and deleted_at is not null;
 end;
 $function$;
 
@@ -343,5 +343,43 @@ $function$;
 
 revoke all on function public.hard_delete_expenses_trash(uuid, text) from public, anon;
 grant execute on function public.hard_delete_expenses_trash(uuid, text) to authenticated, service_role;
+
+
+-- Atomic full-trash cleanup: all three tables are cleared in one transaction.
+create or replace function public.hard_delete_tenant_trash(p_tenant_id uuid, pin text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  if not public.verify_tenant_delete_password(p_tenant_id, pin) then
+    raise exception 'invalid_app_password';
+  end if;
+
+  delete from public.budget_items bi
+  using public.budgets b
+  where bi.budget_id = b.id
+    and b.tenant_id = p_tenant_id
+    and (b.deleted_at is not null or b.is_deleted = true or lower(coalesce(b.status,'')) = 'lixeira');
+
+  delete from public.budgets
+  where tenant_id = p_tenant_id
+    and (deleted_at is not null or is_deleted = true or lower(coalesce(status,'')) = 'lixeira');
+
+  delete from public.clients
+  where tenant_id = p_tenant_id and deleted_at is not null;
+
+  delete from public.expenses
+  where tenant_id = p_tenant_id and deleted_at is not null;
+end;
+$function$;
+
+revoke all on function public.hard_delete_tenant_trash(uuid, text) from public, anon;
+grant execute on function public.hard_delete_tenant_trash(uuid, text) to authenticated, service_role;
 
 commit;
