@@ -42,20 +42,134 @@ create unique index if not exists subscriptions_user_email_lower_idx
 create index if not exists subscriptions_tenant_id_idx
   on public.subscriptions (tenant_id);
 
--- 3. Segurança RLS e Permissões de Acesso para Planos e Configurações
+-- 3. Segurança RLS: sessão autenticada, tenant e proprietário.
+create or replace function public.is_tenant_member(p_tenant_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select auth.uid() is not null
+     and p_tenant_id is not null
+     and exists (
+       select 1 from public.tenant_memberships m
+       where m.tenant_id = p_tenant_id and m.user_id = auth.uid()
+     );
+$;
+
+create or replace function public.is_master_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select auth.uid() is not null
+     and lower(coalesce(auth.jwt() ->> 'email','')) in (
+       'gmedificacao@gmail.com',
+       'carddigitalgm@gmail.com',
+       'gmcomunicacao@gmail.com',
+       'admin@carddigital.com'
+     );
+$;
+
+revoke all on function public.is_tenant_member(uuid) from public, anon;
+revoke all on function public.is_master_admin() from public, anon;
+grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
+grant execute on function public.is_master_admin() to authenticated, service_role;
+
 alter table public.subscriptions enable row level security;
-grant select, insert, update, delete on public.subscriptions to authenticated, anon;
+revoke all on public.subscriptions from anon;
+grant select, insert, update, delete on public.subscriptions to authenticated, service_role;
 
 drop policy if exists "subscriptions_allow" on public.subscriptions;
-create policy "subscriptions_allow" on public.subscriptions
-  for all using (true) with check (true);
+drop policy if exists subscriptions_select_scoped on public.subscriptions;
+drop policy if exists subscriptions_insert_scoped on public.subscriptions;
+drop policy if exists subscriptions_update_scoped on public.subscriptions;
+drop policy if exists subscriptions_delete_admin_only on public.subscriptions;
+
+create policy subscriptions_select_scoped on public.subscriptions
+for select to authenticated
+using (
+  public.is_master_admin()
+  or lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+  or public.is_tenant_member(tenant_id)
+);
+
+create policy subscriptions_insert_scoped on public.subscriptions
+for insert to authenticated
+with check (
+  public.is_master_admin()
+  or (
+    lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+    and user_id = auth.uid()
+    and plan_id = 'intermediario'
+    and status = 'teste'
+    and expires_at <= now() + interval '8 days'
+    and (tenant_id is null or public.is_tenant_member(tenant_id))
+  )
+);
+
+create policy subscriptions_update_scoped on public.subscriptions
+for update to authenticated
+using (
+  public.is_master_admin()
+  or (
+    lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+    and user_id = auth.uid()
+    and status in ('teste','solicitou_liberacao')
+  )
+)
+with check (
+  public.is_master_admin()
+  or (
+    lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+    and user_id = auth.uid()
+    and plan_id = 'intermediario'
+    and status in ('teste','solicitou_liberacao')
+    and expires_at <= now() + interval '8 days'
+    and (tenant_id is null or public.is_tenant_member(tenant_id))
+  )
+);
+
+create policy subscriptions_delete_admin_only on public.subscriptions
+for delete to authenticated using (public.is_master_admin());
 
 alter table public.app_settings enable row level security;
-grant select, insert, update, delete on public.app_settings to authenticated, anon;
+revoke all on public.app_settings from anon;
+grant select, insert, update, delete on public.app_settings to authenticated, service_role;
 
 drop policy if exists "settings_allow_all" on public.app_settings;
-create policy "settings_allow_all" on public.app_settings
-  for all using (true) with check (true);
+drop policy if exists settings_select_scoped on public.app_settings;
+drop policy if exists settings_insert_scoped on public.app_settings;
+drop policy if exists settings_update_scoped on public.app_settings;
+drop policy if exists settings_delete_scoped on public.app_settings;
+
+create policy settings_select_scoped on public.app_settings
+for select to authenticated
+using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id));
+
+create policy settings_insert_scoped on public.app_settings
+for insert to authenticated
+with check (
+  public.is_master_admin()
+  or (owner = auth.uid() and (tenant_id is null or public.is_tenant_member(tenant_id)))
+  or public.is_tenant_member(tenant_id)
+);
+
+create policy settings_update_scoped on public.app_settings
+for update to authenticated
+using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id))
+with check (
+  public.is_master_admin()
+  or (owner = auth.uid() and (tenant_id is null or public.is_tenant_member(tenant_id)))
+  or public.is_tenant_member(tenant_id)
+);
+
+create policy settings_delete_scoped on public.app_settings
+for delete to authenticated
+using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id));
 
 -- 4. Garante o registro do Administrador Master com acesso irrestrito
 insert into public.subscriptions (
@@ -114,11 +228,32 @@ create index if not exists user_notifications_email_created_idx
   on public.user_notifications (lower(user_email), created_at desc);
 
 alter table public.user_notifications enable row level security;
-grant select, insert, update, delete on public.user_notifications to authenticated, anon;
+revoke all on public.user_notifications from anon, authenticated;
+grant select on public.user_notifications to authenticated;
+grant update (read) on public.user_notifications to authenticated, service_role;
 
 drop policy if exists "user_notifications_allow" on public.user_notifications;
-create policy "user_notifications_allow" on public.user_notifications
-  for all using (true) with check (true);
+drop policy if exists user_notifications_select_scoped on public.user_notifications;
+drop policy if exists user_notifications_update_own_read on public.user_notifications;
+
+create policy user_notifications_select_scoped on public.user_notifications
+for select to authenticated
+using (
+  public.is_master_admin()
+  or lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+  or (user_email is null and public.is_tenant_member(tenant_id))
+);
+
+create policy user_notifications_update_own_read on public.user_notifications
+for update to authenticated
+using (
+  lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+  or (user_email is null and public.is_tenant_member(tenant_id))
+)
+with check (
+  lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+  or (user_email is null and public.is_tenant_member(tenant_id))
+);
 
 -- Habilita entrega instantânea em tempo real via Supabase Realtime (idempotente)
 do $$
