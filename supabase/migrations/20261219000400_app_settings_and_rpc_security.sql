@@ -70,10 +70,111 @@ revoke all on table public.app_settings from authenticated;
 grant select, insert, update, delete on table public.app_settings to authenticated;
 grant all on table public.app_settings to service_role;
 
--- Public website bio remains available only through the intentionally filtered view.
--- Do not grant anon direct access to the underlying app_settings table.
-revoke all on table public.public_bio_settings from public;
+-- Publish only an explicit, sanitized projection of bio settings.
+-- A SECURITY DEFINER view over app_settings bypasses its RLS and was flagged
+-- by the database advisor. Replace it with a dedicated public-data table.
+drop view if exists public.public_bio_settings;
+
+create table public.public_bio_settings (
+  id uuid primary key,
+  tenant_id uuid,
+  company_name text,
+  brand_primary text,
+  brand_accent text,
+  brand_bg text,
+  company_logo_url text,
+  website_logo_url text,
+  avatar_url text,
+  pix_key text,
+  pix_type text,
+  bio_config jsonb not null default '{}'::jsonb
+);
+
+alter table public.public_bio_settings enable row level security;
+create policy public_bio_settings_read_public
+on public.public_bio_settings
+for select
+to anon, authenticated
+using (true);
+
+revoke all on table public.public_bio_settings from public, anon, authenticated;
 grant select on table public.public_bio_settings to anon, authenticated, service_role;
+
+create or replace function public.sync_public_bio_settings()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if tg_op = 'DELETE' then
+    delete from public.public_bio_settings where id = old.id;
+    return old;
+  end if;
+
+  insert into public.public_bio_settings (
+    id, tenant_id, company_name, brand_primary, brand_accent, brand_bg,
+    company_logo_url, website_logo_url, avatar_url, pix_key, pix_type, bio_config
+  )
+  values (
+    new.id, new.tenant_id, new.company_name, new.brand_primary, new.brand_accent,
+    new.brand_bg, new.company_logo_url, new.website_logo_url, new.avatar_url,
+    new.pix_key, new.pix_type,
+    coalesce(new.bio_config, '{}'::jsonb) - array[
+      'mp_orders', 'mp_orders_updated_at', 'plans_config', 'users_registry',
+      'users_registry_updated_at', 'orders', 'orders_updated_at',
+      'admin_notes', 'private_data'
+    ]::text[]
+  )
+  on conflict (id) do update set
+    tenant_id = excluded.tenant_id,
+    company_name = excluded.company_name,
+    brand_primary = excluded.brand_primary,
+    brand_accent = excluded.brand_accent,
+    brand_bg = excluded.brand_bg,
+    company_logo_url = excluded.company_logo_url,
+    website_logo_url = excluded.website_logo_url,
+    avatar_url = excluded.avatar_url,
+    pix_key = excluded.pix_key,
+    pix_type = excluded.pix_type,
+    bio_config = excluded.bio_config;
+
+  return new;
+end;
+$function$;
+
+revoke all on function public.sync_public_bio_settings() from public, anon, authenticated;
+
+drop trigger if exists trg_sync_public_bio_settings on public.app_settings;
+create trigger trg_sync_public_bio_settings
+after insert or update or delete on public.app_settings
+for each row execute function public.sync_public_bio_settings();
+
+insert into public.public_bio_settings (
+  id, tenant_id, company_name, brand_primary, brand_accent, brand_bg,
+  company_logo_url, website_logo_url, avatar_url, pix_key, pix_type, bio_config
+)
+select
+  id, tenant_id, company_name, brand_primary, brand_accent, brand_bg,
+  company_logo_url, website_logo_url, avatar_url, pix_key, pix_type,
+  coalesce(bio_config, '{}'::jsonb) - array[
+    'mp_orders', 'mp_orders_updated_at', 'plans_config', 'users_registry',
+    'users_registry_updated_at', 'orders', 'orders_updated_at',
+    'admin_notes', 'private_data'
+  ]::text[]
+from public.app_settings
+on conflict (id) do update set
+  tenant_id = excluded.tenant_id,
+  company_name = excluded.company_name,
+  brand_primary = excluded.brand_primary,
+  brand_accent = excluded.brand_accent,
+  brand_bg = excluded.brand_bg,
+  company_logo_url = excluded.company_logo_url,
+  website_logo_url = excluded.website_logo_url,
+  avatar_url = excluded.avatar_url,
+  pix_key = excluded.pix_key,
+  pix_type = excluded.pix_type,
+  bio_config = excluded.bio_config;
 
 -- Remove anonymous execution from SECURITY DEFINER functions by default.
 -- Public budget sharing is the only intentional anonymous RPC pair retained here.
