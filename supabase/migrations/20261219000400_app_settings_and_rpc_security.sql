@@ -110,7 +110,7 @@ create or replace function public.set_delete_password(new_pass text)
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
@@ -132,7 +132,7 @@ create or replace function public.set_tenant_delete_password(p_tenant_id uuid, p
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
@@ -152,7 +152,7 @@ returns boolean
 language plpgsql
 stable
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 declare v_hash text;
 begin
@@ -180,7 +180,7 @@ create or replace function public.hard_delete_budget(
 returns text
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 declare
   v_tenant_id uuid;
@@ -232,7 +232,7 @@ create or replace function public.hard_delete_clients_trash(p_tenant_id uuid, pi
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
@@ -253,7 +253,7 @@ create or replace function public.hard_delete_budgets_trash(p_tenant_id uuid, pi
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
@@ -288,7 +288,7 @@ create or replace function public.hard_delete_expense(p_expense_id uuid, p_passw
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 declare
   v_tenant_id uuid;
@@ -326,7 +326,7 @@ create or replace function public.hard_delete_expenses_trash(p_tenant_id uuid, p
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
@@ -351,7 +351,7 @@ create or replace function public.hard_delete_tenant_trash(p_tenant_id uuid, pin
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
@@ -404,7 +404,7 @@ create or replace function public.market_trash_delete_permanently(p_tenant_id uu
 returns integer
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 declare n integer;
 begin
@@ -427,7 +427,7 @@ create or replace function public.set_current_tenant(tenant_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null or not public.is_tenant_member(tenant_id) then
@@ -445,7 +445,7 @@ create or replace function public.hard_delete_expense(p_expense_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 declare v_tenant_id uuid;
 begin
@@ -475,7 +475,7 @@ create or replace function public.hard_delete_client(p_client_id uuid, p_passwor
 returns text
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 declare
   v_tenant_id uuid;
@@ -525,7 +525,7 @@ create or replace function public.calc_budget_total_final(p_budget_id uuid)
 returns numeric
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 declare
   v_tenant_id uuid;
@@ -573,7 +573,7 @@ create or replace function public.dashboard_overview(p_tenant_id uuid)
 returns json
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 declare result json;
 begin
@@ -613,7 +613,7 @@ create or replace function public.ensure_market_wallet(p_tenant_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null or not public.is_tenant_member(p_tenant_id) then
@@ -633,7 +633,7 @@ create or replace function public.set_app_pin(new_pin text)
 returns void
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
@@ -656,7 +656,7 @@ create or replace function public.verify_app_pin(pin text)
 returns boolean
 language plpgsql
 security definer
-set search_path = pg_catalog, public, extensions
+set search_path = ''
 as $function$
 declare v_hash text;
 begin
@@ -680,7 +680,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
   select auth.uid() is not null
      and public.is_tenant_admin(p_tenant_id)
