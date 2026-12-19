@@ -1,267 +1,253 @@
-// lib/securityPin.ts
-// Gerenciador de segurança por código PIN para proteger o dispositivo e credenciais salvas
+// Proteção local de dispositivo. Não substitui autenticação Supabase.
 import { supabase } from "./supabase";
 
 const PIN_PREFIX = "gm_device_pin_";
 const PIN_ENABLED_PREFIX = "gm_pin_enabled_";
-const SESSION_UNLOCKED_KEY = "gm_pin_session_unlocked";
-const PIN_RESET_TOKEN_PREFIX = "gm_pin_reset_token_";
-const PIN_RESET_CODE_PREFIX = "gm_pin_reset_code_";
+const SESSION_UNLOCKED_PREFIX = "gm_pin_session_unlocked_";
+const RECOVERY_AUTH_KEY = "gm_pin_recovery_authorized";
+const LEGACY_RESET_TOKEN_PREFIX = "gm_pin_reset_token_";
+const LEGACY_RESET_CODE_PREFIX = "gm_pin_reset_code_";
+const PBKDF2_ITERATIONS = 120_000;
 
 function sanitizeEmail(email?: string): string {
-  if (!email) return "default";
-  return email.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+  return email ? email.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_") : "";
+}
+
+function cleanEmail(email?: string): string {
+  return email?.trim().toLowerCase() || "";
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
+}
+
+function fromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+async function derivePinHash(pin: string, salt: Uint8Array): Promise<string> {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Este navegador não oferece criptografia segura para armazenar o PIN.");
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(pin),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    key,
+    256
+  );
+  return toBase64(new Uint8Array(bits));
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return difference === 0;
 }
 
 export function maskEmail(email?: string): string {
   if (!email || !email.includes("@")) return "seu e-mail cadastrado";
   const [userPart, domainPart] = email.trim().toLowerCase().split("@");
-  if (userPart.length <= 3) {
-    return `${userPart.substring(0, 1)}***@${domainPart}`;
-  }
+  if (userPart.length <= 3) return `${userPart.substring(0, 1)}***@${domainPart}`;
   return `${userPart.substring(0, 3)}***@${domainPart}`;
 }
 
 export interface PinResetRequestResult {
   success: boolean;
   message: string;
-  emergencyCode?: string;
 }
 
 /**
- * Dispara o envio do link de redefinição de PIN para o e-mail cadastrado
+ * Envia o link oficial do Supabase Auth. Nenhum código de recuperação é criado
+ * ou exibido no navegador; a autorização vem do evento PASSWORD_RECOVERY.
  */
 export async function requestPinResetLink(email: string): Promise<PinResetRequestResult> {
-  if (!email || !email.includes("@")) {
-    return {
-      success: false,
-      message: "E-mail inválido ou não informado para redefinição.",
-    };
+  const clean = cleanEmail(email);
+  if (!clean || !clean.includes("@")) {
+    return { success: false, message: "E-mail inválido ou não informado para redefinição." };
   }
 
-  const cleanEmail = email.trim().toLowerCase();
-  const token =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : Math.random().toString(36).substring(2) + Date.now().toString(36);
-
-  const emergencyCode = Math.floor(100000 + Math.random() * 900000).toString();
-  const expiresAt = Date.now() + 15 * 60 * 1000; // Válido por 15 minutos
-
   try {
-    // Armazena o token e código temporários com validade de 15 minutos
-    localStorage.setItem(
-      PIN_RESET_TOKEN_PREFIX + sanitizeEmail(cleanEmail),
-      JSON.stringify({ token, expiresAt })
-    );
-    localStorage.setItem(
-      PIN_RESET_CODE_PREFIX + sanitizeEmail(cleanEmail),
-      JSON.stringify({ code: emergencyCode, expiresAt })
-    );
-
-    // Constrói o link direto de redefinição
-    const resetUrl = `${window.location.origin}/?reset_pin=true&email=${encodeURIComponent(
-      cleanEmail
-    )}&token=${token}`;
-
-    // Dispara via Supabase Auth para enviar o e-mail oficial
-    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: resetUrl,
-    });
-
+    const redirectTo = `${window.location.origin}/?reset_pin=true`;
+    const { error } = await supabase.auth.resetPasswordForEmail(clean, { redirectTo });
     if (error) {
-      console.warn("Aviso Supabase Auth resetPasswordForEmail:", error.message);
       return {
-        success: true,
-        message:
-          "Solicitação processada! Você pode usar o código de autorização abaixo ou o link de e-mail.",
-        emergencyCode,
+        success: false,
+        message: "Não foi possível enviar o link. Verifique a configuração de recuperação de senha e tente novamente.",
       };
     }
-
     return {
       success: true,
-      message:
-        "Link de redefinição enviado com sucesso para seu e-mail! Verifique sua caixa de entrada ou spam.",
-      emergencyCode,
+      message: "Link enviado. Abra o e-mail nesta mesma aplicação para cadastrar um novo PIN.",
     };
-  } catch (err: any) {
-    console.error("Erro ao solicitar redefinição de PIN:", err);
+  } catch {
     return {
-      success: true,
-      message: "Código de autorização gerado para esta redefinição.",
-      emergencyCode,
+      success: false,
+      message: "Não foi possível solicitar a redefinição. Verifique sua conexão e tente novamente.",
     };
   }
 }
 
-/**
- * Valida o token recebido pelo link do e-mail
- */
-export function verifyPinResetToken(email: string, token: string): boolean {
+export function markPinRecoveryAuthorized(email: string): void {
   try {
-    const raw = localStorage.getItem(PIN_RESET_TOKEN_PREFIX + sanitizeEmail(email));
-    if (!raw) return false;
-    const data = JSON.parse(raw);
-    if (!data || data.token !== token) return false;
-    if (Date.now() > data.expiresAt) {
-      localStorage.removeItem(PIN_RESET_TOKEN_PREFIX + sanitizeEmail(email));
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Valida o código numérico de emergência de 6 dígitos
- */
-export function verifyEmergencyPinResetCode(email: string, code: string): boolean {
-  try {
-    const cleanCode = code.trim();
-    const raw = localStorage.getItem(PIN_RESET_CODE_PREFIX + sanitizeEmail(email));
-    if (!raw) return false;
-    const data = JSON.parse(raw);
-    if (!data || String(data.code).trim() !== cleanCode) return false;
-    if (Date.now() > data.expiresAt) {
-      localStorage.removeItem(PIN_RESET_CODE_PREFIX + sanitizeEmail(email));
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Limpa os dados de recuperação após uso bem-sucedido
- */
-export function clearPinResetData(email: string) {
-  try {
-    localStorage.removeItem(PIN_RESET_TOKEN_PREFIX + sanitizeEmail(email));
-    localStorage.removeItem(PIN_RESET_CODE_PREFIX + sanitizeEmail(email));
+    const clean = cleanEmail(email);
+    if (!clean) return;
+    sessionStorage.setItem(RECOVERY_AUTH_KEY, JSON.stringify({
+      email: clean,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+    }));
+    window.dispatchEvent(new CustomEvent("gm:pin_recovery_authorized", { detail: { email: clean } }));
   } catch {}
 }
 
-/**
- * Verifica se a proteção por PIN está habilitada para o usuário/dispositivo
- */
-export function isPinSecurityActive(email?: string): boolean {
+export function isPinRecoveryAuthorized(email: string): boolean {
   try {
-    const key = PIN_ENABLED_PREFIX + sanitizeEmail(email);
-    const enabled = localStorage.getItem(key);
-    const pin = getSecurityPin(email);
-    return enabled === "true" && Boolean(pin);
+    const raw = sessionStorage.getItem(RECOVERY_AUTH_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (data?.email !== cleanEmail(email) || Date.now() > Number(data?.expiresAt || 0)) {
+      sessionStorage.removeItem(RECOVERY_AUTH_KEY);
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
 }
 
-/**
- * Habilita ou desabilita o PIN para o usuário/dispositivo
- */
-export function setPinSecurityActive(enabled: boolean, email?: string) {
+/** Remove tokens/códigos locais antigos e a autorização temporária de recuperação. */
+export function clearPinResetData(email: string) {
   try {
-    const key = PIN_ENABLED_PREFIX + sanitizeEmail(email);
-    if (enabled) {
-      localStorage.setItem(key, "true");
-    } else {
-      localStorage.setItem(key, "false");
+    const key = sanitizeEmail(email);
+    if (key) {
+      localStorage.removeItem(LEGACY_RESET_TOKEN_PREFIX + key);
+      localStorage.removeItem(LEGACY_RESET_CODE_PREFIX + key);
     }
-  } catch (e) {
-    console.warn("Erro ao definir status do PIN:", e);
+    sessionStorage.removeItem(RECOVERY_AUTH_KEY);
+  } catch {}
+}
+
+export function isPinSecurityActive(email?: string): boolean {
+  try {
+    const key = sanitizeEmail(email);
+    if (!key) return false;
+    return localStorage.getItem(PIN_ENABLED_PREFIX + key) === "true"
+      && Boolean(localStorage.getItem(PIN_PREFIX + key));
+  } catch {
+    return false;
   }
 }
 
-/**
- * Retorna o PIN armazenado (ou null)
- */
+export function setPinSecurityActive(enabled: boolean, email?: string) {
+  try {
+    const key = sanitizeEmail(email);
+    if (!key) return;
+    localStorage.setItem(PIN_ENABLED_PREFIX + key, enabled ? "true" : "false");
+  } catch {}
+}
+
 export function getSecurityPin(email?: string): string | null {
   try {
-    const key = PIN_PREFIX + sanitizeEmail(email);
-    const stored = localStorage.getItem(key);
-    if (stored) return stored;
-
-    // Fallback para chave geral caso o email não estivesse vinculado
-    return localStorage.getItem(PIN_PREFIX + "default");
+    const key = sanitizeEmail(email);
+    if (!key) return null;
+    return localStorage.getItem(PIN_PREFIX + key);
   } catch {
     return null;
   }
 }
 
-/**
- * Salva o PIN de segurança de 4 dígitos
- */
-export function saveSecurityPin(pin: string, email?: string) {
+/** Armazena somente hash PBKDF2 + salt; nunca grava PIN em texto puro. */
+export async function saveSecurityPin(pin: string, email?: string): Promise<boolean> {
   try {
+    const key = sanitizeEmail(email);
     const cleanPin = pin.trim();
-    const key = PIN_PREFIX + sanitizeEmail(email);
-    localStorage.setItem(key, cleanPin);
-    // Também salva na chave padrão para caso de verificação preliminar no login
-    localStorage.setItem(PIN_PREFIX + "default", cleanPin);
+    if (!key || !/^\d{4}$/.test(cleanPin)) return false;
+
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await derivePinHash(cleanPin, salt);
+    localStorage.setItem(PIN_PREFIX + key, JSON.stringify({
+      version: 2,
+      algorithm: "PBKDF2-SHA256",
+      iterations: PBKDF2_ITERATIONS,
+      salt: toBase64(salt),
+      hash,
+    }));
+    // Remove a antiga chave global compartilhada entre usuários.
+    localStorage.removeItem(PIN_PREFIX + "default");
     setPinSecurityActive(true, email);
-    setSessionUnlocked(true);
-  } catch (e) {
-    console.warn("Erro ao salvar PIN:", e);
+    setSessionUnlocked(true, email);
+    return true;
+  } catch (error) {
+    console.warn("Não foi possível proteger o PIN neste dispositivo:", error);
+    return false;
   }
 }
 
-/**
- * Remove o PIN de segurança
- */
 export function removeSecurityPin(email?: string) {
   try {
-    const key = PIN_PREFIX + sanitizeEmail(email);
-    localStorage.removeItem(key);
+    const key = sanitizeEmail(email);
+    if (!key) return;
+    localStorage.removeItem(PIN_PREFIX + key);
     localStorage.removeItem(PIN_PREFIX + "default");
     setPinSecurityActive(false, email);
-    setSessionUnlocked(false);
-  } catch (e) {
-    console.warn("Erro ao remover PIN:", e);
-  }
+    setSessionUnlocked(false, email);
+  } catch {}
 }
 
-/**
- * Valida se o PIN digitado confere com o salvo
- */
-export function verifySecurityPin(inputPin: string, email?: string): boolean {
-  const saved = getSecurityPin(email);
-  if (!saved) return false;
-  return inputPin.trim() === saved.trim();
-}
+/** Verifica hash PBKDF2; migra PINs antigos por usuário após primeira validação. */
+export async function verifySecurityPin(inputPin: string, email?: string): Promise<boolean> {
+  const stored = getSecurityPin(email);
+  const cleanPin = inputPin.trim();
+  if (!stored || !/^\d{4}$/.test(cleanPin)) return false;
 
-/**
- * Verifica se a sessão atual (nesta aba/execução) já foi desbloqueada pelo PIN
- * Usamos sessionStorage para que, ao desligar o computador ou fechar o navegador,
- * o bloqueio por PIN volte a ser exigido automaticamente!
- */
-export function isSessionUnlocked(): boolean {
   try {
-    return sessionStorage.getItem(SESSION_UNLOCKED_KEY) === "true";
+    const data = JSON.parse(stored);
+    if (data?.version === 2 && data?.salt && data?.hash) {
+      const computed = await derivePinHash(cleanPin, fromBase64(data.salt));
+      return constantTimeEqual(computed, String(data.hash));
+    }
+  } catch {
+    // Valor legado em texto puro: migrar apenas após validar corretamente.
+  }
+
+  if (stored === cleanPin) {
+    await saveSecurityPin(cleanPin, email);
+    return true;
+  }
+  return false;
+}
+
+export function isSessionUnlocked(email?: string): boolean {
+  try {
+    const key = sanitizeEmail(email);
+    if (!key) return false;
+    return sessionStorage.getItem(SESSION_UNLOCKED_PREFIX + key) === "true";
   } catch {
     return false;
   }
 }
 
-/**
- * Marca a sessão atual como desbloqueada ou bloqueada
- */
-export function setSessionUnlocked(unlocked: boolean) {
+export function setSessionUnlocked(unlocked: boolean, email?: string) {
   try {
-    if (unlocked) {
-      sessionStorage.setItem(SESSION_UNLOCKED_KEY, "true");
-    } else {
-      sessionStorage.removeItem(SESSION_UNLOCKED_KEY);
-    }
-  } catch (e) {
-    console.warn("Erro ao definir sessão de PIN:", e);
-  }
+    const key = sanitizeEmail(email);
+    if (!key) return;
+    const storageKey = SESSION_UNLOCKED_PREFIX + key;
+    if (unlocked) sessionStorage.setItem(storageKey, "true");
+    else sessionStorage.removeItem(storageKey);
+  } catch {}
 }
 
-/**
- * Bloqueia a sessão imediatamente (ex: ao clicar em bloquear ou inatividade)
- */
-export function lockSession() {
-  setSessionUnlocked(false);
+export function lockSession(email?: string) {
+  setSessionUnlocked(false, email);
 }
