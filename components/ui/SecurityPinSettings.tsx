@@ -183,12 +183,12 @@ export default function SecurityPinSettings() {
   };
 
   const handleLockApp = () => {
-    lockSession();
+    lockSession(user?.email);
     window.dispatchEvent(new CustomEvent("gm:lock_session"));
   };
 
   const handleLockNow = () => {
-    lockSession();
+    lockSession(user?.email);
     window.dispatchEvent(new CustomEvent("gm:lock_session"));
   };
 
