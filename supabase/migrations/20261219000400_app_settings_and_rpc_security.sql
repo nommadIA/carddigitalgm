@@ -21,7 +21,7 @@ alter table public.app_settings enable row level security;
 create policy app_settings_select_member
 on public.app_settings for select to authenticated
 using (
-  (owner = (select auth.uid()))
+  (tenant_id is null and owner = (select auth.uid()))
   or (tenant_id is not null and public.is_tenant_member(tenant_id))
 );
 
@@ -35,11 +35,11 @@ with check (
 create policy app_settings_update_member
 on public.app_settings for update to authenticated
 using (
-  (owner = (select auth.uid()))
+  (tenant_id is null and owner = (select auth.uid()))
   or (tenant_id is not null and public.is_tenant_member(tenant_id))
 )
 with check (
-  (owner = (select auth.uid()))
+  (tenant_id is null and owner = (select auth.uid()))
   or (tenant_id is not null and public.is_tenant_member(tenant_id))
 );
 
