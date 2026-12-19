@@ -1,130 +1,209 @@
+-- ============================================================================
+-- CARDDIGITAL GM — WHITE LABEL MULTI-TENANT (VERSÃO SEGURA)
+-- Não cria policies públicas de escrita nem concede EXECUTE em todas as funções.
+-- Execute após criar tenants e tenant_memberships.
+-- ============================================================================
 
--- ==========================================
--- SCRIPT DE CONFIGURAÇÃO FULL WHITE LABEL
--- ==========================================
--- Este script garante que cada usuário tenha seu próprio sistema isolado.
+begin;
 
--- 1. GARANTIR QUE TODAS AS TABELAS TENHAM A COLUNA TENANT_ID
-DO $$ 
-BEGIN
-    -- Lista de tabelas que precisam de tenant_id para isolamento total
-    -- (Algumas já podem ter, o script ignora se já existir)
-    
-    -- budget_actions
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='budget_actions' AND column_name='tenant_id') THEN
-        ALTER TABLE public.budget_actions ADD COLUMN tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE;
-    END IF;
+-- 1) Adiciona tenant_id apenas às tabelas opcionais que já existem.
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'budget_actions','budget_notifications','fcm_tokens',
+    'market_recent_items','push_send_log','market_transactions'
+  ] loop
+    if to_regclass(format('public.%I', t)) is not null
+       and not exists (
+         select 1 from information_schema.columns
+         where table_schema='public' and table_name=t and column_name='tenant_id'
+       ) then
+      execute format(
+        'alter table public.%I add column tenant_id uuid references public.tenants(id) on delete cascade',
+        t
+      );
+    end if;
+  end loop;
+end $$;
 
-    -- budget_notifications
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='budget_notifications' AND column_name='tenant_id') THEN
-        ALTER TABLE public.budget_notifications ADD COLUMN tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE;
-    END IF;
+-- 2) Helpers seguros.
+create or replace function public.is_tenant_member(p_tenant_id uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select auth.uid() is not null
+     and p_tenant_id is not null
+     and exists (
+       select 1 from public.tenant_memberships m
+       where m.tenant_id = p_tenant_id and m.user_id = auth.uid()
+     );
+$$;
 
-    -- fcm_tokens
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='fcm_tokens' AND column_name='tenant_id') THEN
-        ALTER TABLE public.fcm_tokens ADD COLUMN tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE;
-    END IF;
+create or replace function public.is_master_admin()
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select auth.uid() is not null
+     and lower(coalesce(auth.jwt() ->> 'email','')) in (
+       'gmedificacao@gmail.com',
+       'carddigitalgm@gmail.com',
+       'gmcomunicacao@gmail.com',
+       'admin@carddigital.com'
+     );
+$$;
 
-    -- market_recent_items
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='market_recent_items' AND column_name='tenant_id') THEN
-        ALTER TABLE public.market_recent_items ADD COLUMN tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE;
-    END IF;
+revoke all on function public.is_tenant_member(uuid) from public, anon;
+revoke all on function public.is_master_admin() from public, anon;
+grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
+grant execute on function public.is_master_admin() to authenticated, service_role;
 
-    -- push_send_log
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='push_send_log' AND column_name='tenant_id') THEN
-        ALTER TABLE public.push_send_log ADD COLUMN tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE;
-    END IF;
+-- 3) Tabelas auxiliares isoladas por tenant.
+do $$
+declare t text; p record;
+begin
+  foreach t in array array[
+    'budget_actions','budget_notifications','market_recent_items','market_transactions'
+  ] loop
+    if to_regclass(format('public.%I', t)) is not null
+       and exists (
+         select 1 from information_schema.columns
+         where table_schema='public' and table_name=t and column_name='tenant_id'
+       ) then
+      execute format('alter table public.%I enable row level security', t);
+      for p in select policyname from pg_policies where schemaname='public' and tablename=t
+      loop execute format('drop policy if exists %I on public.%I', p.policyname, t); end loop;
+      execute format('revoke all on public.%I from anon', t);
+      execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+      execute format(
+        'create policy %I on public.%I for select to authenticated using (public.is_master_admin() or public.is_tenant_member(tenant_id))',
+        t || '_tenant_select', t
+      );
+      execute format(
+        'create policy %I on public.%I for insert to authenticated with check (public.is_master_admin() or public.is_tenant_member(tenant_id))',
+        t || '_tenant_insert', t
+      );
+      execute format(
+        'create policy %I on public.%I for update to authenticated using (public.is_master_admin() or public.is_tenant_member(tenant_id)) with check (public.is_master_admin() or public.is_tenant_member(tenant_id))',
+        t || '_tenant_update', t
+      );
+      execute format(
+        'create policy %I on public.%I for delete to authenticated using (public.is_master_admin() or public.is_tenant_member(tenant_id))',
+        t || '_tenant_delete', t
+      );
+    end if;
+  end loop;
+end $$;
 
-    -- market_transactions (Garantir que tenha tenant_id se não tiver)
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='market_transactions' AND column_name='tenant_id') THEN
-        ALTER TABLE public.market_transactions ADD COLUMN tenant_id uuid REFERENCES public.tenants(id) ON DELETE CASCADE;
-    END IF;
+-- 4) Tokens FCM: somente o próprio usuário.
+do $$
+declare p record;
+begin
+  if to_regclass('public.fcm_tokens') is not null
+     and exists (
+       select 1 from information_schema.columns
+       where table_schema='public' and table_name='fcm_tokens' and column_name='user_id'
+     ) then
+    alter table public.fcm_tokens enable row level security;
+    for p in select policyname from pg_policies where schemaname='public' and tablename='fcm_tokens'
+    loop execute format('drop policy if exists %I on public.fcm_tokens', p.policyname); end loop;
+    revoke all on public.fcm_tokens from anon;
+    grant select, insert, update, delete on public.fcm_tokens to authenticated;
+    create policy fcm_tokens_own_select on public.fcm_tokens for select to authenticated
+      using (user_id = auth.uid() or public.is_master_admin());
+    create policy fcm_tokens_own_insert on public.fcm_tokens for insert to authenticated
+      with check (user_id = auth.uid());
+    create policy fcm_tokens_own_update on public.fcm_tokens for update to authenticated
+      using (user_id = auth.uid()) with check (user_id = auth.uid());
+    create policy fcm_tokens_own_delete on public.fcm_tokens for delete to authenticated
+      using (user_id = auth.uid() or public.is_master_admin());
+  end if;
+end $$;
 
-END $$;
+-- 5) Logs de push: somente o Master pode consultar; o servidor usa Service Role.
+do $$
+declare p record;
+begin
+  if to_regclass('public.push_send_log') is not null then
+    alter table public.push_send_log enable row level security;
+    for p in select policyname from pg_policies where schemaname='public' and tablename='push_send_log'
+    loop execute format('drop policy if exists %I on public.push_send_log', p.policyname); end loop;
+    revoke all on public.push_send_log from anon, authenticated;
+    grant select on public.push_send_log to authenticated;
+    create policy push_send_log_master_read on public.push_send_log
+      for select to authenticated using (public.is_master_admin());
+  end if;
+end $$;
 
--- 2. ATIVAR RLS (ROW LEVEL SECURITY) EM TODAS AS TABELAS
--- Isso impede que um usuário veja os dados de outro.
+-- 6) Perfis e identidade visual do usuário.
+do $$
+declare p record;
+begin
+  if to_regclass('public.profiles') is not null then
+    alter table public.profiles enable row level security;
+    for p in select policyname from pg_policies where schemaname='public' and tablename='profiles'
+    loop execute format('drop policy if exists %I on public.profiles', p.policyname); end loop;
+    revoke all on public.profiles from anon;
+    grant select, insert, update on public.profiles to authenticated;
+    create policy profiles_own_access on public.profiles for all to authenticated
+      using (auth.uid() = id or public.is_master_admin())
+      with check (auth.uid() = id or public.is_master_admin());
+  end if;
 
-ALTER TABLE public.budget_actions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.budget_notifications ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.fcm_tokens ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.market_recent_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.push_send_log ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.password_resets ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.market_wallet ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.market_transactions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.shopping_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.budget_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.user_branding ENABLE ROW LEVEL SECURITY;
+  if to_regclass('public.user_branding') is not null then
+    alter table public.user_branding enable row level security;
+    for p in select policyname from pg_policies where schemaname='public' and tablename='user_branding'
+    loop execute format('drop policy if exists %I on public.user_branding', p.policyname); end loop;
+    revoke all on public.user_branding from anon;
+    grant select, insert, update, delete on public.user_branding to authenticated;
+    create policy user_branding_own_access on public.user_branding for all to authenticated
+      using (auth.uid() = user_id or public.is_master_admin())
+      with check (auth.uid() = user_id or public.is_master_admin());
+  end if;
 
--- 3. CRIAR POLÍTICAS DE ISOLAMENTO POR TENANT
--- Usamos a função is_tenant_member(tenant_id) para validar o acesso.
+  if to_regclass('public.password_resets') is not null then
+    alter table public.password_resets enable row level security;
+    revoke all on public.password_resets from anon, authenticated;
+  end if;
+end $$;
 
--- Função Auxiliar (Garantir que existe)
-CREATE OR REPLACE FUNCTION public.is_tenant_member(p_tenant_id uuid)
-RETURNS boolean AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.tenant_memberships 
-    WHERE tenant_id = p_tenant_id AND user_id = auth.uid()
-  );
-$$ LANGUAGE sql SECURITY DEFINER;
+-- 7) Storage: somente arquivos publicados são públicos; uploads exigem dono/tenant.
+insert into storage.buckets (id, name, public)
+values
+  ('branding','branding',true),
+  ('tenant-assets','tenant-assets',true),
+  ('timbrados','timbrados',true),
+  ('avatars','avatars',true)
+on conflict (id) do nothing;
 
--- Aplicar políticas em massa
-DO $$ 
-DECLARE
-    t text;
-BEGIN
-    FOR t IN SELECT table_name FROM information_schema.columns 
-             WHERE table_schema = 'public' AND column_name = 'tenant_id'
-    LOOP
-        EXECUTE format('DROP POLICY IF EXISTS "tenant_isolation_policy" ON public.%I', t);
-        EXECUTE format('CREATE POLICY "tenant_isolation_policy" ON public.%I FOR ALL USING (public.is_tenant_member(tenant_id))', t);
-    END LOOP;
-END $$;
+drop policy if exists storage_isolation_select on storage.objects;
+drop policy if exists storage_isolation_insert on storage.objects;
 
--- Políticas Específicas para tabelas sem tenant_id (isolamento por user_id)
+create policy white_label_public_assets_read on storage.objects
+for select to anon, authenticated
+using (bucket_id in ('branding','tenant-assets','timbrados','avatars'));
 
--- Profiles
-DROP POLICY IF EXISTS "profiles_isolation" ON public.profiles;
-CREATE POLICY "profiles_isolation" ON public.profiles FOR ALL USING (auth.uid() = id);
-
--- User Branding
-DROP POLICY IF EXISTS "branding_isolation" ON public.user_branding;
-CREATE POLICY "branding_isolation" ON public.user_branding FOR ALL USING (auth.uid() = user_id);
-
--- Password Resets
-DROP POLICY IF EXISTS "password_resets_isolation" ON public.password_resets;
-CREATE POLICY "password_resets_isolation" ON public.password_resets FOR ALL USING (auth.uid() = user_id);
-
--- 4. CONFIGURAÇÃO DE STORAGE (ARQUIVOS)
--- Garante que cada usuário só acesse seus próprios uploads.
-
-DO $$
-BEGIN
-    -- Garantir buckets
-    INSERT INTO storage.buckets (id, name, public) VALUES ('branding', 'branding', true) ON CONFLICT DO NOTHING;
-    INSERT INTO storage.buckets (id, name, public) VALUES ('tenant-assets', 'tenant-assets', true) ON CONFLICT DO NOTHING;
-    INSERT INTO storage.buckets (id, name, public) VALUES ('timbrados', 'timbrados', true) ON CONFLICT DO NOTHING;
-    INSERT INTO storage.buckets (id, name, public) VALUES ('avatars', 'avatars', true) ON CONFLICT DO NOTHING;
-END $$;
-
--- Políticas de Storage Genéricas (Isolamento por pasta com ID do usuário ou tenant)
-DROP POLICY IF EXISTS "storage_isolation_select" ON storage.objects;
-CREATE POLICY "storage_isolation_select" ON storage.objects FOR SELECT USING (true); -- Visualização pública (links assinados/públicos)
-
-DROP POLICY IF EXISTS "storage_isolation_insert" ON storage.objects;
-CREATE POLICY "storage_isolation_insert" ON storage.objects FOR INSERT WITH CHECK (
-    auth.uid()::text = (storage.foldername(name))[1] OR 
-    public.is_tenant_member((storage.foldername(name))[1]::uuid)
+create policy white_label_tenant_assets_insert on storage.objects
+for insert to authenticated
+with check (
+  bucket_id = 'tenant-assets'
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
 );
 
--- 5. PERMISSÕES DE EXECUÇÃO
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
+create policy white_label_user_assets_insert on storage.objects
+for insert to authenticated
+with check (
+  bucket_id in ('branding','timbrados','avatars')
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then auth.uid() = ((storage.foldername(name))[1])::uuid
+    else false
+  end
+);
 
--- MENSAGEM DE SUCESSO
-SELECT 'Sistema White Label configurado com sucesso! Todos os dados estão agora isolados por Tenant.' as status;
+commit;
