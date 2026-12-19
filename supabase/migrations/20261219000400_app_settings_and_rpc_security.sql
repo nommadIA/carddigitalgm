@@ -673,4 +673,26 @@ $function$;
 revoke all on function public.verify_app_pin(text) from public, anon;
 grant execute on function public.verify_app_pin(text) to authenticated, service_role;
 
+
+-- Membership lookup with an explicit tenant-admin gate to prevent enumeration.
+create or replace function public.is_tenant_member_as(p_tenant_id uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $function$
+  select auth.uid() is not null
+     and public.is_tenant_admin(p_tenant_id)
+     and exists (
+       select 1
+       from public.tenant_memberships tm
+       where tm.tenant_id = p_tenant_id
+         and tm.user_id = p_user_id
+     );
+$function$;
+
+revoke all on function public.is_tenant_member_as(uuid, uuid) from public, anon;
+grant execute on function public.is_tenant_member_as(uuid, uuid) to authenticated, service_role;
+
 commit;
