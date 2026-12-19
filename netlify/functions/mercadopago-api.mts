@@ -99,10 +99,12 @@ export default async (req: Request): Promise<Response> => {
         process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
       );
       const supabaseServiceRoleConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-      const previewRequiresSandbox = process.env.CONTEXT === "deploy-preview";
-      const tokenSafeForContext = cfg.configured && (!previewRequiresSandbox || cfg.mode === "sandbox");
+      const context = String(process.env.CONTEXT || "");
+      const expectedMode = context === "deploy-preview" ? "sandbox" : context === "production" ? "live" : cfg.mode;
+      const tokenSafeForContext = cfg.configured && cfg.mode === expectedMode;
       const checks = [
-        [previewRequiresSandbox ? "MERCADOPAGO_ACCESS_TOKEN (TEST- no Deploy Preview)" : "MERCADOPAGO_ACCESS_TOKEN", tokenSafeForContext],
+        ["MERCADOPAGO_ACCESS_TOKEN", Boolean(cfg.accessToken) && tokenSafeForContext],
+        ["MERCADOPAGO_MODE (sandbox em Deploy Preview / live em Production)", tokenSafeForContext],
         ["MERCADOPAGO_WEBHOOK_SECRET", Boolean(cfg.webhookSecret)],
         ["SUPABASE_URL", supabaseUrlConfigured],
         ["SUPABASE_SERVICE_ROLE_KEY", supabaseServiceRoleConfigured],
