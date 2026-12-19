@@ -44,6 +44,9 @@ export interface MpStatusResponse {
   configured: boolean;
   mode: "live" | "sandbox" | "unconfigured";
   webhookSecretConfigured?: boolean;
+  supabaseUrlConfigured?: boolean;
+  supabaseServiceRoleConfigured?: boolean;
+  missing?: string[];
 }
 
 export interface CreateCheckoutResponse {
@@ -166,6 +169,9 @@ export async function getMercadoPagoStatus(): Promise<MpStatusResponse> {
       configured: Boolean(data.configured),
       mode: data.mode === "live" || data.mode === "sandbox" ? data.mode : "unconfigured",
       webhookSecretConfigured: Boolean(data.webhookSecretConfigured),
+      supabaseUrlConfigured: Boolean(data.supabaseUrlConfigured),
+      supabaseServiceRoleConfigured: Boolean(data.supabaseServiceRoleConfigured),
+      missing: Array.isArray(data.missing) ? data.missing.map(String) : [],
     };
   } catch {
     return { ok: false, configured: false, mode: "unconfigured" };

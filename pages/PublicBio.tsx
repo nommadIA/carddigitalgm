@@ -91,7 +91,7 @@ export default function PublicBio() {
 
         if (isUUID) {
           const { data, error } = await supabase
-            .from("app_settings")
+            .from("public_bio_settings")
             .select("*")
             .eq("tenant_id", tenantId)
             .maybeSingle();
@@ -107,7 +107,7 @@ export default function PublicBio() {
           const cleanParam = tenantId.toLowerCase().replace(/^carddigitalgm-/, "").replace(/-/g, "");
 
           const { data: allSettings, error } = await supabase
-            .from("app_settings")
+            .from("public_bio_settings")
             .select("*");
 
           if (error) {
@@ -307,20 +307,17 @@ export default function PublicBio() {
             
             <div className="mt-3 space-y-3 pt-3 border-t border-[#26262A] cursor-default" onClick={(e) => e.stopPropagation()}>
               <p className="text-xs text-[#CBD5E1] leading-relaxed">
-                O link público requer que as políticas de acesso do Supabase (RLS) do seu projeto permitam leitura pública (SELECT) para a tabela <code className="bg-[#131315] border border-[#26262A] text-[#32BCAD] px-1.5 py-0.5 rounded-[4px]">app_settings</code>. 
+                O link público consulta somente a view filtrada public_bio_settings. A tabela app_settings permanece privada; não habilite SELECT público nela. 
               </p>
               <div className="text-xs text-[#8B8B92] space-y-1">
                 <span className="block font-medium">Como resolver no Painel do Supabase:</span>
                 <ol className="list-decimal pl-4 space-y-1 mt-1 text-[#CBD5E1]">
                   <li>Vá no menu <strong className="text-white">SQL Editor</strong> do seu Supabase.</li>
-                  <li>Cole e execute o trecho abaixo para liberar o acesso:</li>
+                  <li>Se necessário, conceda leitura pública somente à view de dados públicos:</li>
                 </ol>
               </div>
               <pre className="bg-[#131315] border border-[#26262A] p-3 rounded-md text-[11px] text-emerald-400 overflow-x-auto font-mono select-all">
-drop policy if exists "settings_select" on public.app_settings;
-
-create policy "settings_select" on public.app_settings
-  for select using (true);
+grant select on public.public_bio_settings to anon, authenticated;
               </pre>
             </div>
           </details>
