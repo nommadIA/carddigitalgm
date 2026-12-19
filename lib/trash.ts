@@ -11,10 +11,18 @@ async function requireUser() {
 
 async function requireTenantContext() {
   await requireUser();
-  const { data: tenantId, error } = await supabase.rpc("current_tenant_id");
+  const tenantId = localStorage.getItem("tenant_id");
+  if (!tenantId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
+    throw new Error("Empresa ativa não encontrada.");
+  }
+
+  // O valor do navegador é apenas uma indicação; o banco confirma o papel real.
+  const { data: isAdmin, error } = await supabase.rpc("is_tenant_admin", {
+    p_tenant_id: tenantId,
+  });
   if (error) throw error;
-  if (!tenantId) throw new Error("Empresa ativa não encontrada.");
-  return tenantId as string;
+  if (isAdmin !== true) throw new Error("Somente o administrador da empresa pode esvaziar a lixeira.");
+  return tenantId;
 }
 
 export async function softDelete(table: TableName, id: string) {
