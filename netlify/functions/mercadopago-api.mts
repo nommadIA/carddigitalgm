@@ -87,24 +87,28 @@ export default async (req: Request): Promise<Response> => {
   try {
     const url = new URL(req.url);
     const subPath = url.pathname
-      .replace(/^\/\.netlify\/functions\/mercadopago-api/, "")
-      .replace(/^\/api\/mercadopago/, "")
-      .replace(/\/+$/, "") || "/";
+      .replace(/^\\/\\.netlify\\/functions\\/mercadopago-api/, "")
+      .replace(/^\\/api\\/mercadopago/, "")
+      .replace(/\\/+$/, "") || "/";
     const authHeader = req.headers.get("authorization") || "";
 
     // 1. GET /api/mercadopago/status
     if (subPath === "/status" && req.method === "GET") {
       const cfg = getMercadoPagoConfig();
+      const tokenConfigured = Boolean(cfg.accessToken);
+      const modeConfigured = cfg.mode === "sandbox" || cfg.mode === "live";
       const supabaseUrlConfigured = Boolean(
         process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
       );
       const supabaseServiceRoleConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
       const context = String(process.env.CONTEXT || "");
-      const expectedMode = context === "deploy-preview" ? "sandbox" : context === "production" ? "live" : cfg.mode;
-      const tokenSafeForContext = cfg.configured && cfg.mode === expectedMode;
+      const contextModeMatches =
+        (context !== "deploy-preview" || cfg.mode === "sandbox") &&
+        (context !== "production" || cfg.mode === "live");
       const checks = [
-        ["MERCADOPAGO_ACCESS_TOKEN", Boolean(cfg.accessToken) && tokenSafeForContext],
-        ["MERCADOPAGO_MODE (sandbox em Deploy Preview / live em Production)", tokenSafeForContext],
+        ["MERCADOPAGO_ACCESS_TOKEN", tokenConfigured],
+        ["MERCADOPAGO_MODE (sandbox ou live)", modeConfigured],
+        ["MERCADOPAGO_MODE compatível com o contexto do deploy", contextModeMatches],
         ["MERCADOPAGO_WEBHOOK_SECRET", Boolean(cfg.webhookSecret)],
         ["SUPABASE_URL", supabaseUrlConfigured],
         ["SUPABASE_SERVICE_ROLE_KEY", supabaseServiceRoleConfigured],
@@ -114,7 +118,10 @@ export default async (req: Request): Promise<Response> => {
         ok: true,
         configured: missing.length === 0,
         mode: cfg.mode,
-        tokenConfigured: cfg.configured,
+        context: context || "unknown",
+        tokenConfigured,
+        modeConfigured,
+        contextModeMatches,
         webhookSecretConfigured: Boolean(cfg.webhookSecret),
         supabaseUrlConfigured,
         supabaseServiceRoleConfigured,
