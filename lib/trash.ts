@@ -129,7 +129,7 @@ export async function hardDeleteClientsTrash(pass: string) {
 // Esvazia só lixeira de orçamentos
 export async function hardDeleteBudgetsTrash(pass: string) {
   await requireUser();
-  const { data, error } = await supabase.rpc("hard_delete_budgets_trash", { pin: pass });
+  const { data, error } = await supabase.rpc("hard_delete_budgets_trash", { pin: pass, p_tenant_id: getActiveTenantId() });
   if (error) throw error;
   if (data !== "ok") throw new Error("Erro ao esvaziar lixeira de orçamentos.");
 }
@@ -137,7 +137,7 @@ export async function hardDeleteBudgetsTrash(pass: string) {
 // Esvazia só lixeira de despesas
 export async function hardDeleteExpensesTrash(pass: string) {
   await requireUser();
-  const { data, error } = await supabase.rpc("hard_delete_expenses_trash", { pin: pass });
+  const { data, error } = await supabase.rpc("hard_delete_expenses_trash", { pin: pass, p_tenant_id: getActiveTenantId() });
   if (error) throw error;
   if (data !== "ok") throw new Error("Erro ao esvaziar lixeira de despesas.");
 }
