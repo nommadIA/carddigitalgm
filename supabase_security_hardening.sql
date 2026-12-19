@@ -112,6 +112,9 @@ create policy memberships_select_self on public.tenant_memberships
 for select to authenticated
 using (user_id = auth.uid() or public.is_master_admin());
 
+alter table public.app_settings add column if not exists website_logo_url text;
+alter table public.subscriptions add column if not exists user_id uuid;
+
 -- 3) app_settings é privada; a bio pública usa somente a view abaixo.
 alter table public.app_settings enable row level security;
 do $$
