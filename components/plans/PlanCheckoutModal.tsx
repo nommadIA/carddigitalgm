@@ -204,7 +204,7 @@ export default function PlanCheckoutModal({
       })
       .catch(() => {
         if (isMounted) {
-          setMpStatus({ checked: true, configured: false, mode: "unconfigured" });
+          setMpStatus({ checked: true, configured: false, mode: "unconfigured", missing: [] });
         }
       });
 
