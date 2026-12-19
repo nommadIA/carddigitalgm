@@ -382,4 +382,86 @@ $function$;
 revoke all on function public.hard_delete_tenant_trash(uuid, text) from public, anon;
 grant execute on function public.hard_delete_tenant_trash(uuid, text) to authenticated, service_role;
 
+
+-- Close additional destructive/global RPCs found during the SECURITY DEFINER review.
+revoke all on function public.excluir_lixeira_completa(text) from public, anon, authenticated;
+grant execute on function public.excluir_lixeira_completa(text) to service_role;
+
+revoke all on function public.verify_delete_password(text) from public, anon, authenticated;
+grant execute on function public.verify_delete_password(text) to service_role;
+
+revoke all on function public.verify_global_app_password(text) from public, anon, authenticated;
+grant execute on function public.verify_global_app_password(text) to service_role;
+
+revoke all on function public.audit_log(text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.audit_log(text, text, jsonb) to service_role;
+
+create or replace function public.market_trash_delete_permanently(p_tenant_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare n integer;
+begin
+  if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  delete from public.shopping_items
+  where tenant_id = p_tenant_id and deleted_at is not null;
+
+  get diagnostics n = row_count;
+  return n;
+end;
+$function$;
+
+revoke all on function public.market_trash_delete_permanently(uuid) from public, anon;
+grant execute on function public.market_trash_delete_permanently(uuid) to authenticated, service_role;
+
+create or replace function public.set_current_tenant(tenant_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_member(tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+  perform set_config('app.current_tenant_id', tenant_id::text, true);
+end;
+$function$;
+
+revoke all on function public.set_current_tenant(uuid) from public, anon;
+grant execute on function public.set_current_tenant(uuid) to authenticated, service_role;
+
+-- Legacy one-argument expense deletion had no password/admin check.
+create or replace function public.hard_delete_expense(p_expense_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare v_tenant_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  select e.tenant_id into v_tenant_id
+  from public.expenses e
+  where e.id = p_expense_id and e.deleted_at is not null
+  for update;
+
+  if v_tenant_id is null or not public.is_tenant_admin(v_tenant_id) then
+    raise exception 'not_allowed_or_not_in_trash';
+  end if;
+
+  delete from public.expenses
+  where id = p_expense_id and tenant_id = v_tenant_id;
+end;
+$function$;
+
+revoke all on function public.hard_delete_expense(uuid) from public, anon;
+grant execute on function public.hard_delete_expense(uuid) to authenticated, service_role;
+
 commit;
