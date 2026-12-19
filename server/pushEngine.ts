@@ -8,10 +8,8 @@ import {
   type ServerSyncedReminder,
 } from "./pushReminderEvaluator";
 
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const webpush = require("web-push") as typeof import("web-push");
+// Carregamento ESM explícito: web-push é publicado como ES Module.
+const webpush = (await import("web-push")) as typeof import("web-push");
 export interface StoredPushSubscription {
   endpoint: string;
   p256dh: string;
