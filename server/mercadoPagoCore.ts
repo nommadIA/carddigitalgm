@@ -808,8 +808,16 @@ export async function createMercadoPagoCheckout(params: {
     return { ok: false, statusCode: 503, error: "Não foi possível validar o vínculo da conta." };
   }
   const memberships: any[] = await membershipRes.json().catch(() => []);
-  if (!memberships.some(m => m.role === "owner" || m.role === "admin")) {
-    return { ok: false, statusCode: 403, error: "Somente proprietário ou administrador da conta pode contratar um plano." };
+  const tenantOwnerRes = await fetch(
+    `${serverCfg.url}/rest/v1/tenants?select=id& id=eq.${encodeURIComponent(params.tenantId)}&created_by=eq.${encodeURIComponent(params.caller.id)}&limit=1`.replace("& id=", "&id="),
+    { headers: { apikey: serverCfg.apiKey, Authorization: serverCfg.bearer, Accept: "application/json" } }
+  );
+  if (!tenantOwnerRes.ok) {
+    return { ok: false, statusCode: 503, error: "Não foi possível confirmar a titularidade da conta." };
+  }
+  const tenantOwnerRows: any[] = await tenantOwnerRes.json().catch(() => []);
+  if (!memberships.some(m => m.role === "owner") || tenantOwnerRows.length === 0) {
+    return { ok: false, statusCode: 403, error: "Somente o proprietário titular da conta pode contratar um plano." };
   }
 
   const { totalAmount, planName } = await fetchAuthoritativePlanAmount(
