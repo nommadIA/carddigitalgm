@@ -217,7 +217,14 @@ export function normalizeBillingType(raw: unknown): MpBillingType {
 }
 
 export function sanitizeSafeOrigin(rawOrigin: unknown, fallbackOrigin?: string): string {
-  const candidates = [getEnv("APP_URL"), String(rawOrigin || "").trim(), String(fallbackOrigin || "").trim()];
+  const requestOrigin = String(rawOrigin || "").trim();
+  const appUrl = getEnv("APP_URL");
+  // Netlify Deploy Previews must return to their own preview host so sandbox
+  // webhooks are received by the same preview deployment, not production.
+  const isDeployPreview = getEnv("CONTEXT") === "deploy-preview";
+  const candidates = isDeployPreview
+    ? [requestOrigin, appUrl, String(fallbackOrigin || "").trim()]
+    : [appUrl, requestOrigin, String(fallbackOrigin || "").trim()];
   for (const cand of candidates) {
     if (!cand) continue;
     try {
