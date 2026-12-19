@@ -1648,8 +1648,10 @@ export default function Budgets() {
     }
     if (!deleteConfirmId) return;
     try {
-      await supabase.from("budget_items").delete().eq("budget_id", deleteConfirmId);
-      await supabase.from("budgets").delete().eq("id", deleteConfirmId);
+      const { error: itemsError } = await supabase.from("budget_items").delete().eq("budget_id", deleteConfirmId);
+      if (itemsError) throw itemsError;
+      const { error: budgetError } = await supabase.from("budgets").delete().eq("id", deleteConfirmId);
+      if (budgetError) throw budgetError;
       setDeleteConfirmId(null);
       load();
     } catch (e: any) {
