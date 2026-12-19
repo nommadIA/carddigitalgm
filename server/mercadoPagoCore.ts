@@ -99,11 +99,24 @@ export function getMercadoPagoConfig(): {
 } {
   const accessToken = getEnv("MERCADOPAGO_ACCESS_TOKEN");
   const webhookSecret = getEnv("MERCADOPAGO_WEBHOOK_SECRET");
-  if (!accessToken) {
-    return { accessToken: "", webhookSecret, configured: false, mode: "unconfigured" };
-  }
-  const mode = accessToken.startsWith("TEST-") ? "sandbox" : "live";
-  return { accessToken, webhookSecret, configured: true, mode };
+  const configuredMode = getEnv("MERCADOPAGO_MODE").toLowerCase();
+  const mode =
+    configuredMode === "sandbox" || configuredMode === "live"
+      ? configuredMode
+      : "unconfigured";
+  return {
+    accessToken,
+    webhookSecret,
+    configured: Boolean(accessToken && mode !== "unconfigured"),
+    mode,
+  };
+}
+
+function isMercadoPagoModeSafeForContext(mode: "live" | "sandbox" | "unconfigured"): boolean {
+  const context = getEnv("CONTEXT");
+  if (context === "deploy-preview") return mode === "sandbox";
+  if (context === "production") return mode === "live";
+  return mode !== "unconfigured";
 }
 
 function getSupabaseServerConfig(bearerHeader?: string | null): {
@@ -814,8 +827,12 @@ export async function createMercadoPagoCheckout(params: {
   if (!mp.configured || !mp.webhookSecret) {
     return { ok: false, statusCode: 503, error: "Mercado Pago ou segredo de webhook não configurado no servidor." };
   }
-  if (getEnv("CONTEXT") === "deploy-preview" && mp.mode !== "sandbox") {
-    return { ok: false, statusCode: 503, error: "Prévia bloqueada para pagamentos reais. Configure um Access Token TEST- no contexto Deploy Preview do Netlify." };
+  if (!isMercadoPagoModeSafeForContext(mp.mode)) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: "Checkout bloqueado: configure MERCADOPAGO_MODE=sandbox em Deploy Previews e MERCADOPAGO_MODE=live em Production no Netlify.",
+    };
   }
   if (params.billingType !== "one_time") {
     return { ok: false, statusCode: 400, error: "Assinaturas recorrentes estão temporariamente indisponíveis até a validação de cobranças e renovações." };
@@ -1289,8 +1306,8 @@ export async function processMercadoPagoWebhook(params: {
   xRequestId?: string | null;
 }): Promise<{ ok: boolean; statusCode: number; detail: string }> {
   const mp = getMercadoPagoConfig();
-  if (!mp.configured) {
-    return { ok: false, statusCode: 503, detail: "mercadopago_not_configured" };
+  if (!mp.configured || !isMercadoPagoModeSafeForContext(mp.mode)) {
+    return { ok: false, statusCode: 503, detail: "mercadopago_not_configured_or_mode_mismatch" };
   }
 
   const topic = String(
