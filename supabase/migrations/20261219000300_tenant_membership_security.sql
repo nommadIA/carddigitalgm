@@ -150,8 +150,8 @@ on public.tenant_memberships
 for delete
 to authenticated
 using (
-  user_id = (select auth.uid())
-  or public.is_tenant_admin(tenant_id)
+  (user_id = (select auth.uid()) and role = 'member')
+  or (user_id <> (select auth.uid()) and public.is_tenant_admin(tenant_id))
 );
 
 revoke all on function public.create_tenant(text) from public, anon;
