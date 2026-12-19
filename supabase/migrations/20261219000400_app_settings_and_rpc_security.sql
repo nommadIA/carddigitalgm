@@ -320,4 +320,28 @@ $function$;
 revoke all on function public.hard_delete_expense(uuid, text) from public, anon;
 grant execute on function public.hard_delete_expense(uuid, text) to authenticated, service_role;
 
+
+create or replace function public.hard_delete_expenses_trash(p_tenant_id uuid, pin text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+begin
+  if auth.uid() is null or not public.is_tenant_admin(p_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  if not public.verify_tenant_delete_password(p_tenant_id, pin) then
+    raise exception 'invalid_app_password';
+  end if;
+
+  delete from public.expenses
+  where tenant_id = p_tenant_id and deleted_at is not null;
+end;
+$function$;
+
+revoke all on function public.hard_delete_expenses_trash(uuid, text) from public, anon;
+grant execute on function public.hard_delete_expenses_trash(uuid, text) to authenticated, service_role;
+
 commit;
