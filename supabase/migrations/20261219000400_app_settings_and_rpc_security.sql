@@ -281,4 +281,43 @@ grant execute on function public.hard_delete_clients_trash(uuid, text) to authen
 revoke all on function public.hard_delete_budgets_trash(uuid, text) from public, anon;
 grant execute on function public.hard_delete_budgets_trash(uuid, text) to authenticated, service_role;
 
+
+-- Expense hard-delete by ID: bind it to the owning tenant and that admin's password.
+create or replace function public.hard_delete_expense(p_expense_id uuid, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+declare
+  v_tenant_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  select e.tenant_id into v_tenant_id
+  from public.expenses e
+  where e.id = p_expense_id
+    and e.deleted_at is not null
+  for update;
+
+  if v_tenant_id is null then
+    raise exception 'expense_not_found_or_not_in_trash';
+  end if;
+
+  if not public.is_tenant_admin(v_tenant_id) then
+    raise exception 'not_allowed';
+  end if;
+
+  if not public.verify_tenant_delete_password(v_tenant_id, p_password) then
+    raise exception 'invalid_app_password';
+  end if;
+
+  delete from public.expenses
+  where id = p_expense_id and tenant_id = v_tenant_id;
+end;
+$function$;
+
+revoke all on function public.hard_delete_expense(uuid, text) from public, anon;
+grant execute on function public.hard_delete_expense(uuid, text) to authenticated, service_role;
+
 commit;
