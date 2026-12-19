@@ -19,6 +19,8 @@ CREATE INDEX IF NOT EXISTS idx_user_media_downloads_tenant
   ON public.user_media_downloads (tenant_id);
 
 ALTER TABLE public.user_media_downloads ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.user_media_downloads FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_media_downloads TO authenticated, service_role;
 
 DROP POLICY IF EXISTS "User can select own media downloads" ON public.user_media_downloads;
 CREATE POLICY "User can select own media downloads"
