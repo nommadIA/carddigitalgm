@@ -85,8 +85,9 @@ ORDER BY s.updated_at DESC NULLS LAST;
 -- Se desejar reforçar a separação por conta individual no Storage:
 -- -----------------------------------------------------------------------------------------
 -- Permite leitura pública das imagens do website para os visitantes
-CREATE POLICY IF NOT EXISTS "Visitantes podem ver imagens do website"
-ON storage.objects FOR SELECT
+DROP POLICY IF EXISTS "Visitantes podem ver imagens do website" ON storage.objects;
+CREATE POLICY "Visitantes podem ver imagens do website"
+ON storage.objects FOR SELECT TO anon, authenticated
 USING (bucket_id = 'tenant-assets');
 
 -- Permite ao usuário logado enviar imagens somente para a pasta da sua conta individual
