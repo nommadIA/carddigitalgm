@@ -3,6 +3,21 @@
 
 begin;
 
+-- app_security was originally a single legacy row (id DEFAULT 1) and a trigger
+-- mirrored PIN/password hashes. Convert it safely to independent per-user hashes.
+-- Keep the legacy row intact while allowing one row per authenticated user.
+create sequence if not exists public.app_security_id_seq;
+select setval(
+  'public.app_security_id_seq',
+  coalesce((select max(id) from public.app_security), 1),
+  exists (select 1 from public.app_security)
+);
+alter table public.app_security alter column id
+  set default nextval('public.app_security_id_seq'::regclass);
+alter sequence public.app_security_id_seq owned by public.app_security.id;
+alter table public.app_security alter column pin_hash drop not null;
+drop trigger if exists trg_sync_app_security_hash_cols on public.app_security;
+
 -- app_settings contains tenant-specific business data. Remove every legacy policy
 -- (several permissive policies used to OR together and bypass tenant isolation).
 do $$
@@ -118,7 +133,7 @@ begin
 
   insert into public.app_security(user_id, password_hash, updated_at)
   values (auth.uid(), extensions.crypt(new_pass, extensions.gen_salt('bf')), now())
-  on conflict (user_id)
+  on conflict (user_id) where user_id is not null
   do update set password_hash = excluded.password_hash, updated_at = now();
 
   perform public.audit_log('set_delete_password', 'app_security', jsonb_build_object('scope','user'));
@@ -142,7 +157,7 @@ begin
 
   insert into public.app_security(user_id, password_hash, updated_at)
   values (auth.uid(), extensions.crypt(p_password, extensions.gen_salt('bf')), now())
-  on conflict (user_id)
+  on conflict (user_id) where user_id is not null
   do update set password_hash = excluded.password_hash, updated_at = now();
 end;
 $function$;
@@ -643,7 +658,7 @@ begin
 
   insert into public.app_security(user_id, pin_hash, updated_at)
   values (auth.uid(), extensions.crypt(new_pin, extensions.gen_salt('bf')), now())
-  on conflict (user_id)
+  on conflict (user_id) where user_id is not null
   do update set pin_hash = excluded.pin_hash, updated_at = now();
 end;
 $function$;
@@ -684,11 +699,19 @@ set search_path = ''
 as $function$
   select auth.uid() is not null
      and public.is_tenant_admin(p_tenant_id)
-     and exists (
-       select 1
-       from public.tenant_memberships tm
-       where tm.tenant_id = p_tenant_id
-         and tm.user_id = p_user_id
+     and (
+       exists (
+         select 1
+         from public.tenant_memberships tm
+         where tm.tenant_id = p_tenant_id
+           and tm.user_id = p_user_id
+       )
+       or exists (
+         select 1
+         from public.tenants t
+         where t.id = p_tenant_id
+           and t.created_by = p_user_id
+       )
      );
 $function$;
 
