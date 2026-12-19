@@ -77,8 +77,10 @@ begin
   end loop;
 end $$;
 
-grant execute on function public.get_public_budget(uuid) to anon, authenticated;
-grant execute on function public.public_budget_decision(uuid, text, text, text, text) to anon, authenticated;
+revoke all on function public.get_public_budget(uuid) from public;
+revoke all on function public.public_budget_decision(uuid, text, text, text, text) from public;
+grant execute on function public.get_public_budget(uuid) to anon, authenticated, service_role;
+grant execute on function public.public_budget_decision(uuid, text, text, text, text) to anon, authenticated, service_role;
 
 -- Administrative/schema-management functions are server-side only.
 revoke all on function public.admin_delete_user(uuid) from public, anon, authenticated;
