@@ -31,12 +31,19 @@ create or replace function public.is_official_branding_admin()
 returns boolean
 language sql
 stable
+set search_path = ''
 as $$
-  select lower(coalesce(auth.jwt() ->> 'email', '')) in (
-    'gmedificacao@gmail.com',
-    'admin@carddigital.com'
-  );
+  select auth.uid() is not null
+     and lower(coalesce(auth.jwt() ->> 'email', '')) in (
+       'gmedificacao@gmail.com',
+       'carddigitalgm@gmail.com',
+       'gmcomunicacao@gmail.com',
+       'admin@carddigital.com'
+     );
 $$;
+
+revoke all on function public.is_official_branding_admin() from public, anon;
+grant execute on function public.is_official_branding_admin() to authenticated, service_role;
 
 -- 3. Row Level Security (RLS) na tabela public.official_app_branding
 alter table public.official_app_branding enable row level security;
