@@ -87,9 +87,9 @@ export default async (req: Request): Promise<Response> => {
   try {
     const url = new URL(req.url);
     const subPath = url.pathname
-      .replace(/^\\/\\.netlify\\/functions\\/mercadopago-api/, "")
-      .replace(/^\\/api\\/mercadopago/, "")
-      .replace(/\\/+$/, "") || "/";
+      .replace(/^\/\.netlify\/functions\/mercadopago-api/, "")
+      .replace(/^\/api\/mercadopago/, "")
+      .replace(/\/+$/, "") || "/";
     const authHeader = req.headers.get("authorization") || "";
 
     // 1. GET /api/mercadopago/status
