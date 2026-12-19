@@ -91,7 +91,7 @@ export default function PublicBio() {
 
         if (isUUID) {
           const { data, error } = await supabase
-            .from("app_settings")
+            .from("public_bio_settings")
             .select("*")
             .eq("tenant_id", tenantId)
             .maybeSingle();
@@ -107,7 +107,7 @@ export default function PublicBio() {
           const cleanParam = tenantId.toLowerCase().replace(/^carddigitalgm-/, "").replace(/-/g, "");
 
           const { data: allSettings, error } = await supabase
-            .from("app_settings")
+            .from("public_bio_settings")
             .select("*");
 
           if (error) {
