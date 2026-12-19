@@ -99,6 +99,43 @@ CREATE POLICY "push_subscriptions_delete_own"
   TO authenticated
   USING (auth.uid() = user_id);
 
+-- Funções auxiliares com search_path fechado.
+CREATE OR REPLACE FUNCTION public.is_tenant_member(p_tenant_id UUID)
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT auth.uid() IS NOT NULL
+     AND p_tenant_id IS NOT NULL
+     AND EXISTS (
+       SELECT 1 FROM public.tenant_memberships m
+       WHERE m.tenant_id = p_tenant_id AND m.user_id = auth.uid()
+     );
+$;
+
+CREATE OR REPLACE FUNCTION public.is_master_admin()
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT auth.uid() IS NOT NULL
+     AND lower(coalesce(auth.jwt() ->> 'email','')) IN (
+       'gmedificacao@gmail.com',
+       'carddigitalgm@gmail.com',
+       'gmcomunicacao@gmail.com',
+       'admin@carddigital.com'
+     );
+$;
+
+REVOKE ALL ON FUNCTION public.is_tenant_member(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_master_admin() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_tenant_member(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_master_admin() TO authenticated, service_role;
+
 -- ----------------------------------------------------------------------------
 -- 2. NOTIFICAÇÕES PERSISTENTES & TEMPO REAL (user_notifications)
 -- ----------------------------------------------------------------------------
@@ -122,14 +159,34 @@ CREATE INDEX IF NOT EXISTS user_notifications_email_created_idx
   ON public.user_notifications (LOWER(user_email), created_at DESC);
 
 ALTER TABLE public.user_notifications ENABLE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_notifications TO authenticated, anon;
+REVOKE ALL ON public.user_notifications FROM anon, authenticated;
+GRANT SELECT ON public.user_notifications TO authenticated;
+GRANT UPDATE (read) ON public.user_notifications TO authenticated;
 
 DROP POLICY IF EXISTS "user_notifications_allow" ON public.user_notifications;
-CREATE POLICY "user_notifications_allow"
+DROP POLICY IF EXISTS user_notifications_select_scoped ON public.user_notifications;
+DROP POLICY IF EXISTS user_notifications_update_own_read ON public.user_notifications;
+
+CREATE POLICY user_notifications_select_scoped
   ON public.user_notifications
-  FOR ALL
-  USING (TRUE)
-  WITH CHECK (TRUE);
+  FOR SELECT TO authenticated
+  USING (
+    public.is_master_admin()
+    OR lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+    OR (user_email IS NULL AND public.is_tenant_member(tenant_id))
+  );
+
+CREATE POLICY user_notifications_update_own_read
+  ON public.user_notifications
+  FOR UPDATE TO authenticated
+  USING (
+    lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+    OR (user_email IS NULL AND public.is_tenant_member(tenant_id))
+  )
+  WITH CHECK (
+    lower(coalesce(user_email,'')) = lower(coalesce(auth.jwt() ->> 'email',''))
+    OR (user_email IS NULL AND public.is_tenant_member(tenant_id))
+  );
 
 -- ----------------------------------------------------------------------------
 -- 3. COLUNAS ESSENCIAIS EM DESPESAS (expenses)
@@ -156,15 +213,49 @@ VALUES ('global', '{"version":1,"slots":{}}'::JSONB, 'gmedificacao@gmail.com', N
 ON CONFLICT (id) DO NOTHING;
 
 ALTER TABLE public.app_global_banners ENABLE ROW LEVEL SECURITY;
+REVOKE INSERT, UPDATE, DELETE ON public.app_global_banners FROM anon, authenticated;
 GRANT SELECT ON public.app_global_banners TO anon, authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.app_global_banners TO authenticated;
 
 DROP POLICY IF EXISTS "app_global_banners_public_read" ON public.app_global_banners;
+DROP POLICY IF EXISTS app_global_banners_admin_write ON public.app_global_banners;
 CREATE POLICY "app_global_banners_public_read"
   ON public.app_global_banners
-  FOR SELECT
-  TO anon, authenticated
+  FOR SELECT TO anon, authenticated
   USING (TRUE);
+
+CREATE POLICY app_global_banners_admin_write
+  ON public.app_global_banners
+  FOR ALL TO authenticated
+  USING (public.is_master_admin())
+  WITH CHECK (public.is_master_admin());
+
+-- A bio pública usa uma view com colunas permitidas, nunca a tabela privada.
+CREATE OR REPLACE VIEW public.public_bio_settings
+WITH (security_barrier = true)
+AS
+SELECT
+  id,
+  tenant_id,
+  company_name,
+  brand_primary,
+  brand_accent,
+  brand_bg,
+  company_logo_url,
+  website_logo_url,
+  avatar_url,
+  pix_key,
+  pix_type,
+  COALESCE(bio_config, '{}'::jsonb)
+    - ARRAY[
+        'mp_orders','mp_orders_updated_at','plans_config',
+        'users_registry','users_registry_updated_at',
+        'orders','orders_updated_at','admin_notes','private_data'
+      ]::text[] AS bio_config
+FROM public.app_settings;
+
+REVOKE ALL ON public.public_bio_settings FROM PUBLIC;
+GRANT SELECT ON public.public_bio_settings TO anon, authenticated;
 
 -- Libera limites de upload (25 MB) e formatos de vídeo/GIF nos buckets de banners
 UPDATE storage.buckets
