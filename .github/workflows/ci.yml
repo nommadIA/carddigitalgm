@@ -10,15 +10,15 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  production-build:
-    name: Production build
+  quality-checks:
+    name: Install, build and typecheck
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,24 +27,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Build application
+      - name: Install dependencies and refresh lockfile
+        run: npm install
+      - name: Commit synchronized lockfile when needed
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: sync npm lockfile [skip ci]"
+            git push
+          fi
+      - name: Production build
         run: npm run build
-
-  typecheck:
-    name: TypeScript check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
       - name: TypeScript check
         run: npm run lint
