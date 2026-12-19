@@ -13,7 +13,8 @@
  */
 import crypto from "node:crypto";
 // Carregamento ESM explícito: web-push é publicado como ES Module.
-const webpush = (await import("web-push")) as typeof import("web-push");
+const webPushModuleName: string = "web-push";
+const webpush = (await import(webPushModuleName)) as typeof import("web-push");
 export type MpPlanId = "basico" | "intermediario" | "avancado";
 export type MpPeriodDays = 30 | 365;
 export type MpBillingType = "one_time" | "recurring";
