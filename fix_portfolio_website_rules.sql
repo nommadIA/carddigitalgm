@@ -1,16 +1,14 @@
 -- ============================================================================
 -- CARDDIGITAL GM — WEBSITE / BIO PÚBLICA COM ACESSO CONTROLADO
--- A tabela app_settings contém dados privados. O visitante lê somente a view
--- public_bio_settings; gravações exigem sessão e vínculo com o tenant.
+-- Visitantes consultam apenas public_bio_settings; app_settings é privada.
 -- ============================================================================
 
 begin;
 
 alter table public.app_settings
-  add column if not exists bio_config jsonb default '{}'::jsonb;
+  add column if not exists bio_config jsonb default '{}'::jsonb,
+  add column if not exists website_logo_url text;
 
--- Garante tenant_id único para upsert. Revise duplicatas antes de executar
--- em bancos com histórico importante; mantém o registro mais recente.
 do $$
 begin
   if not exists (
@@ -32,11 +30,7 @@ begin
 end $$;
 
 create or replace function public.is_tenant_member(p_tenant_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
+returns boolean language sql stable security definer set search_path = ''
 as $$
   select auth.uid() is not null
      and p_tenant_id is not null
@@ -47,11 +41,7 @@ as $$
 $$;
 
 create or replace function public.is_master_admin()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
+returns boolean language sql stable security definer set search_path = ''
 as $$
   select auth.uid() is not null
      and lower(coalesce(auth.jwt() ->> 'email','')) in (
@@ -68,19 +58,15 @@ grant execute on function public.is_tenant_member(uuid) to authenticated, servic
 grant execute on function public.is_master_admin() to authenticated, service_role;
 
 alter table public.app_settings enable row level security;
-
 do $$
 declare p record;
 begin
-  for p in select policyname from pg_policies
-    where schemaname='public' and tablename='app_settings'
-  loop
-    execute format('drop policy if exists %I on public.app_settings', p.policyname);
-  end loop;
+  for p in select policyname from pg_policies where schemaname='public' and tablename='app_settings'
+  loop execute format('drop policy if exists %I on public.app_settings', p.policyname); end loop;
 end $$;
 
 revoke all on public.app_settings from anon;
-grant select, insert, update, delete on public.app_settings to authenticated, service_role;
+grant select, insert, update, delete on public.app_settings to authenticated;
 
 create policy app_settings_select_scoped on public.app_settings
 for select to authenticated
@@ -107,7 +93,6 @@ create policy app_settings_delete_scoped on public.app_settings
 for delete to authenticated
 using (public.is_master_admin() or owner = auth.uid() or public.is_tenant_member(tenant_id));
 
--- View pública com allowlist de colunas e remoção de chaves internas do JSON.
 create or replace view public.public_bio_settings
 with (security_barrier = true)
 as
@@ -134,47 +119,24 @@ from public.app_settings;
 revoke all on public.public_bio_settings from public;
 grant select on public.public_bio_settings to anon, authenticated;
 
--- Bucket público somente para leitura dos arquivos que compõem as páginas;
--- upload/edição continuam limitados a membros autenticados do tenant.
 insert into storage.buckets (id, name, public)
 values ('tenant-assets', 'tenant-assets', true)
 on conflict (id) do update set public = true;
 
-drop policy if exists "Allow public read tenant-assets" on storage.objects;
+drop policy if exists "Tenant assets can be uploaded" on storage.objects;
+drop policy if exists "Tenant assets can be updated" on storage.objects;
 drop policy if exists "Allow auth upload tenant-assets" on storage.objects;
 drop policy if exists "Allow auth update tenant-assets" on storage.objects;
-
-create policy "Allow public read tenant-assets" on storage.objects
-for select to anon, authenticated
-using (bucket_id = 'tenant-assets');
 
 create policy "Allow auth upload tenant-assets" on storage.objects
 for insert to authenticated
 with check (
   bucket_id = 'tenant-assets'
-  and auth.uid() is not null
   and case
-    when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
-);
-
-create policy "Allow auth update tenant-assets" on storage.objects
-for update to authenticated
-using (
-  bucket_id = 'tenant-assets'
-  and auth.uid() is not null
-  and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
-  and public.is_tenant_member(((storage.foldername(name))[1])::uuid)
-)
-with check (
-  bucket_id = 'tenant-assets'
-  and auth.uid() is not null
-  and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
-  and public.is_tenant_member(((storage.foldername(name))[1])::uuid)
-);
-
-commit;
-
-      then public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
     else false
   end
 );
@@ -183,15 +145,23 @@ create policy "Allow auth update tenant-assets" on storage.objects
 for update to authenticated
 using (
   bucket_id = 'tenant-assets'
-  and auth.uid() is not null
-  and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
-  and public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
 )
 with check (
   bucket_id = 'tenant-assets'
-  and auth.uid() is not null
-  and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
-  and public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+  and case
+    when length((storage.foldername(name))[1]) = 36
+      and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+      then public.is_master_admin()
+        or public.is_tenant_member(((storage.foldername(name))[1])::uuid)
+    else false
+  end
 );
 
 commit;
