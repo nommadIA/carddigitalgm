@@ -136,7 +136,8 @@ export default function PlanCheckoutModal({
     checked: boolean;
     configured: boolean;
     mode: "live" | "sandbox" | "unconfigured";
-  }>({ checked: false, configured: true, mode: "live" });
+    missing: string[];
+  }>({ checked: false, configured: true, mode: "live", missing: [] });
 
   const [activeOrder, setActiveOrder] = useState<MpOrderRecord | null>(initialOrder);
   const [creatingOrder, setCreatingOrder] = useState(false);
@@ -197,6 +198,7 @@ export default function PlanCheckoutModal({
             checked: true,
             configured: status.configured,
             mode: status.mode,
+            missing: status.missing || [],
           });
         }
       })
@@ -1044,11 +1046,12 @@ export default function PlanCheckoutModal({
                           <AlertCircle size={15} className="text-amber-400 shrink-0 mt-0.5" />
                           <div className="flex flex-col gap-0.5 leading-snug">
                             <span className="font-bold text-amber-100">
-                              Chave do Mercado Pago ainda não configurada neste servidor
+                              Configuração de pagamentos incompleta no servidor
                             </span>
                             <span className="text-amber-200/75">
-                              Configure <code className="font-mono text-amber-100">MERCADOPAGO_ACCESS_TOKEN</code>{" "}
-                              ou finalize agora usando a aba{" "}
+                              Configure as variáveis ausentes no Netlify:{" "}
+                              <code className="font-mono text-amber-100">{mpStatus.missing.join(", ") || "MERCADOPAGO_ACCESS_TOKEN / MERCADOPAGO_WEBHOOK_SECRET / SUPABASE_SERVICE_ROLE_KEY / SUPABASE_URL"}</code>.
+                              {" "}Ou finalize agora usando a aba{" "}
                               <button
                                 type="button"
                                 onClick={() => setShowManualPix(true)}
