@@ -213,8 +213,7 @@ begin
   end if;
 
   delete from public.budget_items
-  where budget_id = p_budget_id
-    and tenant_id = v_tenant_id;
+  where budget_id = p_budget_id;
 
   delete from public.budgets
   where id = p_budget_id
@@ -269,11 +268,11 @@ begin
   using public.budgets b
   where bi.budget_id = b.id
     and b.tenant_id = p_tenant_id
-    and (b.is_deleted = true or b.status = 'lixeira');
+    and (b.deleted_at is not null or b.is_deleted = true or lower(coalesce(b.status,'')) = 'lixeira');
 
   delete from public.budgets
   where tenant_id = p_tenant_id
-    and (is_deleted = true or status = 'lixeira');
+    and (deleted_at is not null or is_deleted = true or lower(coalesce(status,'')) = 'lixeira');
 end;
 $function$;
 
