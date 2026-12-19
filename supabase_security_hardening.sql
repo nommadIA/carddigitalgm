@@ -199,8 +199,8 @@ declare
   t text;
   p record;
   tables text[] := array[
-    'clients','budgets','expenses','notes','market_items','market_wallet',
-    'shopping_items','market_transactions','finance_monthly_archives','finance_reports'
+    'clients','budgets','expenses','notes','market_items',
+    'shopping_items','finance_monthly_archives','finance_reports'
   ];
 begin
   foreach t in array tables loop
@@ -233,6 +233,183 @@ begin
     end if;
   end loop;
 end $$;
+
+-- 5) Carteira e transações financeiras: saldo somente leitura para membros.
+-- Créditos entram apenas por RPC Master; gastos e histórico são vinculados ao tenant.
+do $$
+declare p record;
+begin
+  if to_regclass('public.market_wallet') is not null then
+    alter table public.market_wallet enable row level security;
+    for p in select policyname from pg_policies where schemaname='public' and tablename='market_wallet'
+    loop execute format('drop policy if exists %I on public.market_wallet', p.policyname); end loop;
+    revoke all on public.market_wallet from public, anon, authenticated;
+    grant select on public.market_wallet to authenticated;
+    create policy market_wallet_select_tenant on public.market_wallet
+      for select to authenticated
+      using (public.is_master_admin() or public.is_tenant_member(tenant_id));
+  end if;
+
+  if to_regclass('public.market_transactions') is not null then
+    alter table public.market_transactions enable row level security;
+    for p in select policyname from pg_policies where schemaname='public' and tablename='market_transactions'
+    loop execute format('drop policy if exists %I on public.market_transactions', p.policyname); end loop;
+    revoke all on public.market_transactions from public, anon, authenticated;
+    grant select, delete on public.market_transactions to authenticated;
+    create policy market_transactions_select_own on public.market_transactions
+      for select to authenticated
+      using (
+        public.is_master_admin()
+        or (created_by = auth.uid() and public.is_tenant_member(tenant_id))
+      );
+    create policy market_transactions_delete_own on public.market_transactions
+      for delete to authenticated
+      using (
+        public.is_master_admin()
+        or (created_by = auth.uid() and public.is_tenant_member(tenant_id))
+      );
+  end if;
+end $$;
+
+create or replace function public.market_wallet_topup(
+  p_tenant_id uuid,
+  p_amount numeric,
+  p_note text
+)
+returns numeric
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_new_balance numeric;
+begin
+  if auth.uid() is null or not public.is_master_admin() then
+    raise exception 'master_admin_only';
+  end if;
+  if p_tenant_id is null or p_amount is null or p_amount <= 0 or p_amount > 100000 then
+    raise exception 'invalid_topup_amount';
+  end if;
+
+  insert into public.market_wallet (tenant_id, balance)
+  values (p_tenant_id, 0)
+  on conflict (tenant_id) do nothing;
+
+  update public.market_wallet
+  set balance = balance + p_amount, updated_at = now()
+  where tenant_id = p_tenant_id
+  returning balance into v_new_balance;
+
+  insert into public.market_transactions (tenant_id, amount, note, created_by)
+  values (p_tenant_id, p_amount, coalesce(nullif(trim(p_note), ''), 'Recarga administrativa'), auth.uid());
+
+  return v_new_balance;
+end;
+$$;
+
+create or replace function public.market_wallet_spend(
+  p_tenant_id uuid,
+  p_amount numeric,
+  p_note text,
+  p_items jsonb default null
+)
+returns numeric
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_balance numeric; v_new_balance numeric;
+begin
+  if auth.uid() is null or p_tenant_id is null
+     or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then
+    raise exception 'tenant_access_denied';
+  end if;
+  if p_amount is null or p_amount <= 0 or p_amount > 100000 then
+    raise exception 'invalid_spend_amount';
+  end if;
+
+  insert into public.market_wallet (tenant_id, balance)
+  values (p_tenant_id, 0)
+  on conflict (tenant_id) do nothing;
+
+  select balance into v_balance
+  from public.market_wallet
+  where tenant_id = p_tenant_id
+  for update;
+
+  if coalesce(v_balance, 0) < p_amount then
+    raise exception 'Saldo insuficiente na carteira (Atual: %, Necessário: %)', coalesce(v_balance,0), p_amount;
+  end if;
+
+  update public.market_wallet
+  set balance = balance - p_amount, updated_at = now()
+  where tenant_id = p_tenant_id
+  returning balance into v_new_balance;
+
+  insert into public.market_transactions (tenant_id, amount, note, created_by, items)
+  values (p_tenant_id, -p_amount, coalesce(nullif(trim(p_note), ''), 'Compra no mercado'), auth.uid(), p_items);
+
+  return v_new_balance;
+end;
+$$;
+
+create or replace function public.market_wallet_reset(p_tenant_id uuid)
+returns numeric
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_old_balance numeric;
+begin
+  if auth.uid() is null or not public.is_master_admin() then
+    raise exception 'master_admin_only';
+  end if;
+  if p_tenant_id is null then raise exception 'tenant_required'; end if;
+
+  select balance into v_old_balance
+  from public.market_wallet
+  where tenant_id = p_tenant_id
+  for update;
+
+  if not found then return 0; end if;
+
+  update public.market_wallet
+  set balance = 0, updated_at = now()
+  where tenant_id = p_tenant_id;
+
+  if coalesce(v_old_balance,0) > 0 then
+    insert into public.market_transactions (tenant_id, amount, note, created_by)
+    values (p_tenant_id, -v_old_balance, 'Saldo zerado pelo administrador', auth.uid());
+  end if;
+  return 0;
+end;
+$$;
+
+create or replace function public.market_trash_delete_permanently(p_tenant_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or p_tenant_id is null
+     or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then
+    raise exception 'tenant_access_denied';
+  end if;
+  delete from public.shopping_items
+  where tenant_id = p_tenant_id and deleted_at is not null;
+  return 'ok';
+end;
+$$;
+
+revoke all on function public.market_wallet_topup(uuid, numeric, text) from public, anon;
+revoke all on function public.market_wallet_spend(uuid, numeric, text, jsonb) from public, anon;
+revoke all on function public.market_wallet_reset(uuid) from public, anon;
+revoke all on function public.market_trash_delete_permanently(uuid) from public, anon;
+
+grant execute on function public.market_wallet_topup(uuid, numeric, text) to authenticated;
+grant execute on function public.market_wallet_spend(uuid, numeric, text, jsonb) to authenticated;
+grant execute on function public.market_wallet_reset(uuid) to authenticated;
+grant execute on function public.market_trash_delete_permanently(uuid) to authenticated;
 
 -- 5) budget_items herda autorização do orçamento pai.
 do $$
