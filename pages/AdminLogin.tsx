@@ -56,8 +56,6 @@ export default function AdminLogin() {
       // 2. Autenticação real com o Supabase Auth
       await signInWithPassword(cleanEmail, password);
 
-      // Marca sessão de master admin
-      localStorage.setItem("gm_master_admin_session", "true");
       setSuccessMessage("Credenciais administrativas verificadas com sucesso! Entrando...");
 
       setTimeout(() => {
