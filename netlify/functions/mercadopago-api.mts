@@ -102,10 +102,11 @@ export default async (req: Request): Promise<Response> => {
       );
       const supabaseServiceRoleConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
       const context = String(process.env.MERCADOPAGO_DEPLOY_CONTEXT || "").trim().toLowerCase();
-      const isTestToken = Boolean(cfg.accessToken) && cfg.accessToken.startsWith("TEST-");
+      // Mercado Pago Checkout Pro test Access Tokens may also start with APP_USR-.
+      // Validate the selected environment by deploy context + configured mode, not token prefix.
       const contextModeMatches =
-        (context === "deploy-preview" && cfg.mode === "sandbox" && isTestToken) ||
-        (context === "production" && cfg.mode === "live" && !isTestToken);
+        (context === "deploy-preview" && cfg.mode === "sandbox") ||
+        (context === "production" && cfg.mode === "live");
       const checks = [
         ["MERCADOPAGO_ACCESS_TOKEN", tokenConfigured],
         ["MERCADOPAGO_MODE (sandbox ou live)", modeConfigured],
