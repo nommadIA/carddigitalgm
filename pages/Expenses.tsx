@@ -1018,9 +1018,11 @@ export default function Expenses() {
                 <button
                   type="button"
                   onClick={openNewExpenseWithCheck}
-                  className="gm-primary-solid-btn h-11 px-5 rounded-full font-bold text-[12.5px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.97]"
+                  className="gm-primary-solid-btn h-11 px-4 font-bold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.97] group"
                 >
-                  <Plus size={16} strokeWidth={2.5} className="shrink-0" />
+                  <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
+                    <Plus size={18} strokeWidth={2.5} className="w-[18px] h-[18px] shrink-0" />
+                  </span>
                   <span>Nova Despesa</span>
                 </button>
               </div>

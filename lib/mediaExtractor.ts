@@ -1,7 +1,8 @@
 /**
  * Módulo de Extração de Mídia e Metadados Universal (Vídeo & Áudio)
- * Motor IDM Pro: Multi-Segmentação Paralela e Download Direto Sem Restrições
+ * Motor IDM Pro: Multi-Segmentação Paralela e Download Direto Privado por Conta de Usuário
  */
+import { supabase } from './supabase';
 
 export interface MediaCarouselItem {
   index: number;
@@ -140,9 +141,25 @@ function mediaApiUrl(path: string): string {
   return path;
 }
 
+async function getMediaAuthHeaders(existing?: HeadersInit): Promise<Headers> {
+  const headers = new Headers(existing || {});
+  if (!headers.has('Authorization')) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+    } catch {}
+  }
+  return headers;
+}
+
 async function fetchMediaApi(path: string, init?: RequestInit): Promise<Response> {
+  const headers = await getMediaAuthHeaders(init?.headers);
+  const authedInit: RequestInit = { ...(init || {}), headers };
   const primaryUrl = mediaApiUrl(path);
-  let res = await fetch(primaryUrl, init);
+  let res = await fetch(primaryUrl, authedInit);
 
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   const gotSpaHtmlOrMissing =
@@ -154,7 +171,7 @@ async function fetchMediaApi(path: string, init?: RequestInit): Promise<Response
   if (gotSpaHtmlOrMissing) {
     const fallbackUrl = `/.netlify/functions/media-api${path}`;
     try {
-      const fbRes = await fetch(fallbackUrl, init);
+      const fbRes = await fetch(fallbackUrl, authedInit);
       const fbCt = (fbRes.headers.get('content-type') || '').toLowerCase();
       if (!fbCt.includes('text/html') && fbRes.status !== 404) {
         resolvedNetlifyFnPrefix = '/.netlify/functions/media-api';
@@ -695,6 +712,7 @@ export async function downloadMediaItem(
       }
 
       const statusRes = await fetch(mediaApiUrl(`/api/media-job-status?id=${encodeURIComponent(createdJobId)}`), {
+        headers: await getMediaAuthHeaders(),
         signal: abortSignal,
       });
 
@@ -786,7 +804,11 @@ export async function downloadMediaItem(
     let contentType = defaultMime;
 
     if (totalBytes <= 0) {
-      const headRes = await fetch(fileEndpoint, { method: 'HEAD', signal: abortSignal });
+      const headRes = await fetch(fileEndpoint, {
+        method: 'HEAD',
+        headers: await getMediaAuthHeaders(),
+        signal: abortSignal,
+      });
       if (!headRes.ok) {
         throw new Error(`Falha ao consultar tamanho do arquivo (${headRes.status})`);
       }
@@ -834,7 +856,7 @@ export async function downloadMediaItem(
               throw new Error('Download pausado pelo usuário');
             }
             const rangeRes = await fetch(fileEndpoint, {
-              headers: { Range: `bytes=${desc.offset}-${desc.end}` },
+              headers: await getMediaAuthHeaders({ Range: `bytes=${desc.offset}-${desc.end}` }),
               signal: abortSignal,
             });
             lastErrStatus = rangeRes.status;

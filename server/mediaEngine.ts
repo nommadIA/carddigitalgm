@@ -146,6 +146,9 @@ function buildSmartReferer(targetUrl: string, pageUrl?: string): string {
     if (host.includes("yt-dl.click") || host.includes("cnv.cx")) {
       return "https://mp3youtube.cc/";
     }
+    if (host.includes("rapidcdn")) {
+      return "https://snapsave.app/";
+    }
     if (host.includes("phncdn") || host.includes("pornhub")) {
       return "https://www.pornhub.com/";
     }
@@ -295,6 +298,7 @@ export interface ExtractedMediaResponse {
 
 export interface MediaJobState {
   id: string;
+  ownerId: string;
   url: string;
   pageUrl: string;
   type: "video" | "audio" | "image";
@@ -335,6 +339,78 @@ const COOKIES_FILE_PATH = "/tmp/gm_yt_cookies.txt";
 const ENV_COOKIES_FILE_PATH = "/tmp/gm_env_yt_cookies.txt";
 const PROXY_FILE_PATH = "/tmp/gm_media_proxy.txt";
 const JOBS_MAP = new Map<string, MediaJobState>();
+
+// Cache curto (60s) de validação de token Supabase para manter polling e Range chunks ultrarrápidos
+const VERIFIED_MEDIA_USER_CACHE = new Map<string, { id: string; email: string; exp: number }>();
+
+function getSafeUserFileSuffix(userId: string): string {
+  return crypto.createHash("sha256").update(userId).digest("hex").slice(0, 24);
+}
+
+function getUserCookiesPath(userId: string): string {
+  return `/tmp/gm_media_cookies_${getSafeUserFileSuffix(userId)}.txt`;
+}
+
+function getUserProxyPath(userId: string): string {
+  return `/tmp/gm_media_proxy_${getSafeUserFileSuffix(userId)}.txt`;
+}
+
+export async function verifyMediaCaller(
+  req: IncomingMessage
+): Promise<{ id: string; email: string } | null> {
+  const authHeader = String(req.headers.authorization || "").trim();
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  const token = match ? match[1].trim() : "";
+  if (!token || token.length < 20) return null;
+
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const cached = VERIFIED_MEDIA_USER_CACHE.get(tokenHash);
+  if (cached && cached.exp > Date.now()) {
+    return { id: cached.id, email: cached.email };
+  }
+
+  const PUBLIC_FALLBACK_SUPABASE_URL = "https://hbvqfpqnuzvzcvhnickt.supabase.co";
+  const PUBLIC_FALLBACK_SUPABASE_ANON_KEY =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhidnFmcHFudXp2emN2aG5pY2t0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5OTMxMTYsImV4cCI6MjA4NTU2OTExNn0.xftLYM7LyvJcLfN56G394hqdWJXF7-wCvc10yWVO8D8";
+
+  const supabaseUrl = String(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || PUBLIC_FALLBACK_SUPABASE_URL
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const apiKey = String(
+    process.env.SUPABASE_ANON_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      PUBLIC_FALLBACK_SUPABASE_ANON_KEY
+  ).trim();
+  if (!supabaseUrl || !apiKey) return null;
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json().catch(() => null);
+    const id = String(data?.id || "").trim();
+    const email = String(data?.email || "").trim().toLowerCase();
+    if (!id) return null;
+
+    if (VERIFIED_MEDIA_USER_CACHE.size > 500) {
+      const now = Date.now();
+      for (const [k, v] of VERIFIED_MEDIA_USER_CACHE.entries()) {
+        if (v.exp <= now) VERIFIED_MEDIA_USER_CACHE.delete(k);
+      }
+    }
+    VERIFIED_MEDIA_USER_CACHE.set(tokenHash, { id, email, exp: Date.now() + 60_000 });
+    return { id, email };
+  } catch {
+    return null;
+  }
+}
 
 const YTDLP_RELEASE_URL =
   "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux";
@@ -3983,7 +4059,7 @@ async function processMediaJob(job: MediaJobState) {
         isSafeExternalUrlSync(directUrlCandidate);
       const isDirectImageCdnOrFile =
         /\.(jpg|jpeg|png|webp|gif|avif|bmp|heic|heif)(\?|$)/i.test(imageUrlToFetch) ||
-        /(?:cdninstagram\.com|fbcdn\.net|pbs\.twimg\.com|i\.pinimg\.com|tikwm\.com|tiktokcdn|i\.ytimg\.com)/i.test(
+        /(?:cdninstagram\.com|fbcdn\.net|scontent|rapidcdn\.app|snapcdn\.|pbs\.twimg\.com|i\.pinimg\.com|tikwm\.com|tiktokcdn|i\.ytimg\.com)/i.test(
           imageUrlToFetch
         ) ||
         isExplicitSlideDirectUrl;
@@ -4127,7 +4203,13 @@ async function processMediaJob(job: MediaJobState) {
       } catch {}
     }
 
-    // B1. Se já temos URL direta de CDN (TikTok, X/Twitter, FB, IG, Pinterest, Kwai, sites adultos, .mp4/.mp3 direto — nunca HLS .m3u8)
+    // B1. Se já temos URL direta de CDN (TikTok, X/Twitter, FB, IG, RapidCDN, Pinterest, Kwai, sites adultos, .mp4/.mp3 direto — nunca HLS .m3u8)
+    const isExplicitDirectStreamUrl =
+      Boolean(resolvedDirectUrl) &&
+      resolvedDirectUrl !== targetPageUrl &&
+      !/^https?:\/\/(?:www\.|m\.|mbasic\.|web\.)?(?:youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|tiktok\.com)\//i.test(
+        resolvedDirectUrl
+      );
     const isDirectVideoOrAudioCdn =
       !/\.m3u8(\?|$)/i.test(resolvedDirectUrl) &&
       (resolvedDirectUrl.includes("tikwm.com") ||
@@ -4135,6 +4217,10 @@ async function processMediaJob(job: MediaJobState) {
         resolvedDirectUrl.includes("video.twimg.com") ||
         resolvedDirectUrl.includes("fbcdn.net") ||
         resolvedDirectUrl.includes("cdninstagram.com") ||
+        resolvedDirectUrl.includes("scontent") ||
+        resolvedDirectUrl.includes("rapidcdn.app") ||
+        resolvedDirectUrl.includes("snapcdn.") ||
+        resolvedDirectUrl.includes("snapsave.") ||
         resolvedDirectUrl.includes("v1.pinimg.com") ||
         resolvedDirectUrl.includes("kwimgs.com") ||
         resolvedDirectUrl.includes("phncdn.com") ||
@@ -4145,7 +4231,8 @@ async function processMediaJob(job: MediaJobState) {
         resolvedDirectUrl.includes("ypncdn.com") ||
         resolvedDirectUrl.includes("sb-cd.com") ||
         resolvedDirectUrl.includes("yt-dl.click") ||
-        /\.(mp4|webm|mov|mp3|m4a|wav|aac)(\?|$)/i.test(resolvedDirectUrl));
+        /\.(mp4|webm|mov|mp3|m4a|wav|aac)(\?|$)/i.test(resolvedDirectUrl) ||
+        isExplicitDirectStreamUrl);
 
     if (isDirectVideoOrAudioCdn) {
       const rawPath = path.join(jobDir, "direct_media.bin");
@@ -4620,6 +4707,14 @@ async function processMediaJob(job: MediaJobState) {
  */
 export async function handleCreateMediaJob(req: IncomingMessage, res: ServerResponse) {
   try {
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ success: false, error: "Faça login na sua conta para usar o Motor de Download." }));
+      return;
+    }
+
     const payload = await readJsonBodySafe(req);
     const url = String(payload.url || "").trim();
     const pageUrl = String(payload.pageUrl || url).trim();
@@ -4651,11 +4746,17 @@ export async function handleCreateMediaJob(req: IncomingMessage, res: ServerResp
       return;
     }
 
-    // Valida jobId contra regex hexadecimal estrita (previne path traversal)
-    const id = sanitizeSafeJobId(existingJobId);
-    const prevJob = existingJobId ? JOBS_MAP.get(id) : undefined;
+    // Valida jobId e garante isolamento estrito: nunca reutiliza job pertencente a outro usuário
+    let id = sanitizeSafeJobId(existingJobId);
+    let prevJob = existingJobId ? JOBS_MAP.get(id) : undefined;
+    if (prevJob && prevJob.ownerId !== caller.id) {
+      id = sanitizeSafeJobId("");
+      prevJob = undefined;
+    }
+
     const job: MediaJobState = {
       id,
+      ownerId: caller.id,
       url: url || pageUrl,
       pageUrl: pageUrl || url,
       type,
@@ -4695,20 +4796,33 @@ export async function handleCreateMediaJob(req: IncomingMessage, res: ServerResp
 }
 
 /**
- * Consulta status em tempo real de um job de download
+ * Consulta status em tempo real de um job de download (privado do dono do job)
  * GET /api/media-job-status?id=...
  */
-export function handleMediaJobStatus(req: IncomingMessage, res: ServerResponse) {
+export async function handleMediaJobStatus(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+
+  const caller = await verifyMediaCaller(req);
+  if (!caller) {
+    res.statusCode = 401;
+    res.end(JSON.stringify({ error: "Autenticação obrigatória." }));
+    return;
+  }
+
   const parsed = new URL(req.url || "", "http://localhost");
   const id = parsed.searchParams.get("id") || "";
   const job = JOBS_MAP.get(id);
 
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Access-Control-Allow-Origin", "*");
-
   if (!job) {
     res.statusCode = 404;
     res.end(JSON.stringify({ error: "Job não encontrado" }));
+    return;
+  }
+
+  if (job.ownerId !== caller.id) {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: "Acesso negado a este download." }));
     return;
   }
 
@@ -4769,9 +4883,26 @@ function normalizeCookiesToNetscape(rawInput: string): string {
   return "";
 }
 
-export function handleMediaAuthStatus(_req: IncomingMessage, res: ServerResponse) {
-  const cookiesPath = getActiveCookiesPath();
-  const proxyUrl = getActiveProxyUrl();
+export async function handleMediaAuthStatus(req: IncomingMessage, res: ServerResponse) {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+
+  const caller = await verifyMediaCaller(req);
+  if (!caller) {
+    res.statusCode = 401;
+    res.end(JSON.stringify({ error: "Autenticação obrigatória." }));
+    return;
+  }
+
+  const userCookiesPath = getUserCookiesPath(caller.id);
+  const userProxyPath = getUserProxyPath(caller.id);
+  const cookiesPath =
+    fs.existsSync(userCookiesPath) && fs.statSync(userCookiesPath).size > 20
+      ? userCookiesPath
+      : getActiveCookiesPath();
+  const hasUserProxy = fs.existsSync(userProxyPath) && fs.readFileSync(userProxyPath, "utf8").trim().length > 0;
+  const proxyUrl = hasUserProxy ? fs.readFileSync(userProxyPath, "utf8").trim() : getActiveProxyUrl();
+
   let cookieLines = 0;
   if (cookiesPath) {
     try {
@@ -4780,8 +4911,6 @@ export function handleMediaAuthStatus(_req: IncomingMessage, res: ServerResponse
     } catch {}
   }
   res.statusCode = 200;
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Access-Control-Allow-Origin", "*");
   res.end(
     JSON.stringify({
       hasCookies: Boolean(cookiesPath && cookieLines > 0),
@@ -4795,10 +4924,20 @@ export async function handleMediaAuthCookies(req: IncomingMessage, res: ServerRe
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Access-Control-Allow-Origin", "*");
   try {
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({ success: false, error: "Autenticação obrigatória." }));
+      return;
+    }
+
+    const userCookiesPath = getUserCookiesPath(caller.id);
+    const userProxyPath = getUserProxyPath(caller.id);
     const payload = await readJsonBodySafe(req);
+
     if (payload.clear) {
-      try { fs.unlinkSync(COOKIES_FILE_PATH); } catch {}
-      try { fs.unlinkSync(PROXY_FILE_PATH); } catch {}
+      try { fs.unlinkSync(userCookiesPath); } catch {}
+      try { fs.unlinkSync(userProxyPath); } catch {}
       res.statusCode = 200;
       res.end(JSON.stringify({ success: true, hasCookies: false, cookieCount: 0 }));
       return;
@@ -4812,9 +4951,9 @@ export async function handleMediaAuthCookies(req: IncomingMessage, res: ServerRe
           res.end(JSON.stringify({ success: false, error: "URL de proxy inválida." }));
           return;
         }
-        fs.writeFileSync(PROXY_FILE_PATH, cleanProxy, { encoding: "utf8", mode: 0o600 });
+        fs.writeFileSync(userProxyPath, cleanProxy, { encoding: "utf8", mode: 0o600 });
       } else {
-        try { fs.unlinkSync(PROXY_FILE_PATH); } catch {}
+        try { fs.unlinkSync(userProxyPath); } catch {}
       }
     }
 
@@ -4830,7 +4969,7 @@ export async function handleMediaAuthCookies(req: IncomingMessage, res: ServerRe
         );
         return;
       }
-      fs.writeFileSync(COOKIES_FILE_PATH, netscape, { encoding: "utf8", mode: 0o600 });
+      fs.writeFileSync(userCookiesPath, netscape, { encoding: "utf8", mode: 0o600 });
       const count = netscape.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#")).length;
       res.statusCode = 200;
       res.end(JSON.stringify({ success: true, hasCookies: true, cookieCount: count }));
@@ -4838,7 +4977,7 @@ export async function handleMediaAuthCookies(req: IncomingMessage, res: ServerRe
     }
 
     res.statusCode = 200;
-    res.end(JSON.stringify({ success: true, hasCookies: Boolean(getActiveCookiesPath()) }));
+    res.end(JSON.stringify({ success: true, hasCookies: fs.existsSync(userCookiesPath) }));
   } catch (err: any) {
     res.statusCode = 400;
     res.end(JSON.stringify({ success: false, error: err?.message || "Erro ao salvar configuração" }));
@@ -4846,14 +4985,28 @@ export async function handleMediaAuthCookies(req: IncomingMessage, res: ServerRe
 }
 
 /**
- * Pausa um job em andamento (mantendo o diretório e .part para retomada futura)
+ * Pausa um job em andamento (somente o dono do job pode pausar)
  * POST /api/media-job-pause
  */
 export async function handleMediaJobPause(req: IncomingMessage, res: ServerResponse) {
   try {
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ success: false, error: "Autenticação obrigatória." }));
+      return;
+    }
+
     const { id } = await readJsonBodySafe(req, 16 * 1024);
     const job = JOBS_MAP.get(String(id || ""));
     if (job) {
+      if (job.ownerId !== caller.id) {
+        res.statusCode = 403;
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ success: false, error: "Acesso negado a este download." }));
+        return;
+      }
       job.status = "paused";
       job.transferRate = "0.0 MB/s";
       job.statusText = "Download pausado pelo usuário.";
@@ -4876,11 +5029,19 @@ export async function handleMediaJobPause(req: IncomingMessage, res: ServerRespo
 }
 
 /**
- * Entrega o arquivo final pronto com suporte completo a Range / Content-Length e HEAD
+ * Entrega o arquivo final pronto com suporte completo a Range / Content-Length e HEAD (somente dono do job)
  * GET/HEAD /api/media-job-file?id=...
  */
-export function handleMediaJobFile(req: IncomingMessage, res: ServerResponse) {
+export async function handleMediaJobFile(req: IncomingMessage, res: ServerResponse) {
   try {
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ error: "Autenticação obrigatória." }));
+      return;
+    }
+
     const parsed = new URL(req.url || "", "http://localhost");
     const id = parsed.searchParams.get("id") || "";
     const job = JOBS_MAP.get(id);
@@ -4889,6 +5050,13 @@ export function handleMediaJobFile(req: IncomingMessage, res: ServerResponse) {
       res.statusCode = 404;
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ error: "Arquivo ainda não pronto ou expirado" }));
+      return;
+    }
+
+    if (job.ownerId !== caller.id) {
+      res.statusCode = 403;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ error: "Acesso negado a este arquivo." }));
       return;
     }
 
@@ -4903,7 +5071,7 @@ export function handleMediaJobFile(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", "no-store");
 
     if (req.method === "HEAD") {
       res.statusCode = 200;
@@ -5011,9 +5179,18 @@ export async function streamMediaDownload(req: IncomingMessage, res: ServerRespo
       return;
     }
 
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ error: "Autenticação obrigatória para baixar mídias." }));
+      return;
+    }
+
     const id = crypto.randomBytes(8).toString("hex");
     const job: MediaJobState = {
       id,
+      ownerId: caller.id,
       url: streamUrl,
       pageUrl,
       type: mediaType,

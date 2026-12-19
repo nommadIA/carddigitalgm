@@ -1,0 +1,1308 @@
+/**
+ * Motor Oficial de Pagamentos Mercado Pago — CardDigital GM
+ * Compartilhado entre Servidor Node/Vite (server/mercadoPagoEngine.ts)
+ * e Netlify Functions v2 (netlify/functions/mercadopago-api.mts).
+ *
+ * Funcionalidades:
+ *  - Checkout Pro (Pagamento avulso: Pix, Cartão de Crédito, Boleto) via /checkout/preferences
+ *  - Assinatura Recorrente Automática no Cartão via /preapproval
+ *  - Verificação ativa na API oficial do Mercado Pago (sem confiar no cliente)
+ *  - Webhook oficial com validação HMAC-SHA256 (x-signature) + reconsulta na API MP
+ *  - Ativação automática do plano em public.subscriptions + users_registry
+ *  - Notificação imediata no painel e Web Push para o Administrador Master (mesmo com app fechado)
+ */
+import crypto from "node:crypto";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const webpush = require("web-push") as typeof import("web-push");
+
+export type MpPlanId = "basico" | "intermediario" | "avancado";
+export type MpPeriodDays = 30 | 365;
+export type MpBillingType = "one_time" | "recurring";
+export type MpOrderStatus = "pending" | "approved" | "rejected" | "cancelled" | "refunded";
+
+export interface MpOrderRecord {
+  id: string;
+  user_id: string | null;
+  tenant_id: string | null;
+  user_email: string;
+  user_name: string;
+  whatsapp: string | null;
+  plan_id: MpPlanId;
+  plan_name: string;
+  period_days: MpPeriodDays;
+  billing_type: MpBillingType;
+  amount: number;
+  status: MpOrderStatus;
+  mp_preference_id: string | null;
+  mp_preapproval_id: string | null;
+  mp_payment_id: string | null;
+  mp_status: string | null;
+  mp_status_detail: string | null;
+  payment_method: string | null;
+  checkout_url: string | null;
+  activated_at: string | null;
+  expires_at: string | null;
+  admin_notified_created: boolean;
+  admin_notified_approved: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuthUserContext {
+  id: string;
+  email: string;
+  fullName: string;
+  isAdmin: boolean;
+}
+
+const ADMIN_EMAILS = new Set([
+  "gmedificacao@gmail.com",
+  "carddigitalgm@gmail.com",
+  "gmcomunicacao@gmail.com",
+]);
+
+const MASTER_TENANT_ID = "6f4ee596-eb5e-415f-9189-d571ad85ed95";
+const MASTER_RECORD_ID = "dd5ab0ff-3e7c-4031-9b14-c6a6eb66922f";
+
+const PLAN_LABELS: Record<MpPlanId, { name: string; defaultMonthly: number; tagline: string }> = {
+  basico: {
+    name: "Essencial",
+    defaultMonthly: 24.97,
+    tagline: "Orçamentos, clientes, despesas e financeiro essenciais",
+  },
+  intermediario: {
+    name: "Criador",
+    defaultMonthly: 39.97,
+    tagline: "Todos os módulos ativos em capacidade intermediária",
+  },
+  avancado: {
+    name: "Profissional",
+    defaultMonthly: 79.97,
+    tagline: "100% liberado · Tudo ilimitado + Push VIP",
+  },
+};
+
+const ANNUAL_DISCOUNT_RATE = 0.16; // 16% OFF em 365 dias
+
+function getEnv(name: string): string {
+  return String(process.env[name] || "").trim();
+}
+
+export function isAdminEmail(email?: string | null): boolean {
+  const clean = String(email || "").trim().toLowerCase();
+  return Boolean(clean && ADMIN_EMAILS.has(clean));
+}
+
+export function getMercadoPagoConfig(): {
+  accessToken: string;
+  webhookSecret: string;
+  configured: boolean;
+  mode: "live" | "sandbox" | "unconfigured";
+} {
+  const accessToken = getEnv("MERCADOPAGO_ACCESS_TOKEN");
+  const webhookSecret = getEnv("MERCADOPAGO_WEBHOOK_SECRET");
+  if (!accessToken) {
+    return { accessToken: "", webhookSecret, configured: false, mode: "unconfigured" };
+  }
+  const mode = accessToken.startsWith("TEST-") ? "sandbox" : "live";
+  return { accessToken, webhookSecret, configured: true, mode };
+}
+
+function getSupabaseServerConfig(bearerHeader?: string | null): {
+  url: string;
+  apiKey: string;
+  bearer: string;
+  isServiceRole: boolean;
+} | null {
+  const url = (getEnv("SUPABASE_URL") || getEnv("VITE_SUPABASE_URL")).replace(/\/+$/, "");
+  const serviceKey = getEnv("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = getEnv("SUPABASE_ANON_KEY") || getEnv("VITE_SUPABASE_ANON_KEY");
+
+  if (!url) return null;
+  if (serviceKey) {
+    return {
+      url,
+      apiKey: serviceKey,
+      bearer: `Bearer ${serviceKey}`,
+      isServiceRole: true,
+    };
+  }
+  if (anonKey) {
+    const reqBearer = String(bearerHeader || "").trim();
+    return {
+      url,
+      apiKey: anonKey,
+      bearer: reqBearer.startsWith("Bearer ") ? reqBearer : `Bearer ${anonKey}`,
+      isServiceRole: false,
+    };
+  }
+  return null;
+}
+
+/**
+ * Valida o JWT do Supabase enviado no header Authorization: Bearer <token>
+ * diretamente no endpoint oficial /auth/v1/user do Supabase.
+ */
+export async function verifySupabaseCaller(
+  authorizationHeader?: string | null
+): Promise<AuthUserContext | null> {
+  const raw = String(authorizationHeader || "").trim();
+  if (!raw.toLowerCase().startsWith("bearer ")) return null;
+  const token = raw.slice(7).trim();
+  if (!token || token.length < 20) return null;
+
+  const url = (getEnv("SUPABASE_URL") || getEnv("VITE_SUPABASE_URL")).replace(/\/+$/, "");
+  const anonKey =
+    getEnv("SUPABASE_ANON_KEY") ||
+    getEnv("VITE_SUPABASE_ANON_KEY") ||
+    getEnv("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey) return null;
+
+  try {
+    const res = await fetch(`${url}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json().catch(() => null);
+    const email = String(data?.email || "").trim().toLowerCase();
+    const id = String(data?.id || "").trim();
+    if (!email || !id) return null;
+
+    const fullName = String(
+      data?.user_metadata?.full_name ||
+        data?.user_metadata?.name ||
+        email.split("@")[0] ||
+        "Usuário"
+    )
+      .trim()
+      .slice(0, 120);
+
+    return {
+      id,
+      email,
+      fullName,
+      isAdmin: isAdminEmail(email),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeWhatsapp(raw: unknown): string | null {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 15);
+  return digits.length >= 10 ? digits : null;
+}
+
+export function normalizePlanId(raw: unknown): MpPlanId | null {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "basico" || val === "intermediario" || val === "avancado") {
+    return val;
+  }
+  return null;
+}
+
+export function normalizePeriodDays(raw: unknown): MpPeriodDays {
+  return Number(raw) === 365 ? 365 : 30;
+}
+
+export function normalizeBillingType(raw: unknown): MpBillingType {
+  return String(raw || "").trim().toLowerCase() === "recurring" ? "recurring" : "one_time";
+}
+
+export function sanitizeSafeOrigin(rawOrigin: unknown, fallbackOrigin?: string): string {
+  const candidates = [getEnv("APP_URL"), String(rawOrigin || "").trim(), String(fallbackOrigin || "").trim()];
+  for (const cand of candidates) {
+    if (!cand) continue;
+    try {
+      const u = new URL(cand);
+      if (u.protocol === "https:" || (u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1"))) {
+        return `${u.protocol}//${u.host}`;
+      }
+    } catch {
+      // ignore invalid
+    }
+  }
+  return "https://carddigitalgm.netlify.app";
+}
+
+function roundBrl(val: number): number {
+  return Math.max(1, Math.round(val * 100) / 100);
+}
+
+/**
+ * Busca os preços oficiais configurados pelo ADM Master no Supabase (nunca confia no valor do cliente).
+ */
+export async function fetchAuthoritativePlanAmount(
+  planId: MpPlanId,
+  periodDays: MpPeriodDays,
+  bearerHeader?: string | null
+): Promise<{ monthlyPrice: number; totalAmount: number; planName: string }> {
+  const def = PLAN_LABELS[planId];
+  let monthlyPrice = def.defaultMonthly;
+
+  const cfg = getSupabaseServerConfig(bearerHeader);
+  if (cfg) {
+    try {
+      const res = await fetch(
+        `${cfg.url}/rest/v1/app_settings?select=app_plans_config,bio_config&tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}&limit=1`,
+        {
+          headers: {
+            apikey: cfg.apiKey,
+            Authorization: cfg.bearer,
+            Accept: "application/json",
+          },
+        }
+      );
+      if (res.ok) {
+        const rows: any[] = await res.json().catch(() => []);
+        const masterRow = Array.isArray(rows) ? rows[0] : null;
+        const plansCfg = masterRow?.app_plans_config || masterRow?.bio_config?.plans_config;
+        if (plansCfg && typeof plansCfg === "object") {
+          const customPrice =
+            planId === "basico"
+              ? Number(plansCfg.priceBasico)
+              : planId === "avancado"
+                ? Number(plansCfg.priceAvancado)
+                : Number(plansCfg.priceIntermediario);
+          if (Number.isFinite(customPrice) && customPrice >= 1 && customPrice <= 50000) {
+            monthlyPrice = customPrice;
+          }
+        }
+      }
+    } catch {
+      // fallback to defaults
+    }
+  }
+
+  const totalAmount =
+    periodDays === 365
+      ? roundBrl(monthlyPrice * 12 * (1 - ANNUAL_DISCOUNT_RATE))
+      : roundBrl(monthlyPrice);
+
+  return {
+    monthlyPrice: roundBrl(monthlyPrice),
+    totalAmount,
+    planName: def.name,
+  };
+}
+
+/**
+ * Persiste pedido na tabela public.mp_orders E espelha nos últimos 200 pedidos do app_settings master
+ * (garante funcionamento imediato mesmo antes da execução do SQL opcional).
+ */
+async function upsertOrderRecord(
+  order: MpOrderRecord,
+  bearerHeader?: string | null
+): Promise<void> {
+  const cfg = getSupabaseServerConfig(bearerHeader);
+  if (!cfg) return;
+
+  // 1. Tenta salvar na tabela dedicada public.mp_orders
+  try {
+    await fetch(`${cfg.url}/rest/v1/mp_orders?on_conflict=id`, {
+      method: "POST",
+      headers: {
+        apikey: cfg.apiKey,
+        Authorization: cfg.bearer,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      body: JSON.stringify(order),
+    });
+  } catch {
+    // Tabela pode ainda não ter sido criada — segue para espelho resiliente
+  }
+
+  // 2. Espelho resiliente no registro master de app_settings (bio_config.mp_orders)
+  try {
+    const getRes = await fetch(
+      `${cfg.url}/rest/v1/app_settings?select=id,bio_config&tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}&limit=1`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    if (!getRes.ok) return;
+    const rows: any[] = await getRes.json().catch(() => []);
+    const masterRow = Array.isArray(rows) ? rows[0] : null;
+    if (!masterRow) return;
+
+    const existingBio =
+      masterRow.bio_config && typeof masterRow.bio_config === "object"
+        ? masterRow.bio_config
+        : {};
+    const existingList: MpOrderRecord[] = Array.isArray(existingBio.mp_orders)
+      ? existingBio.mp_orders
+      : [];
+
+    const filtered = existingList.filter((o) => o && o.id !== order.id);
+    const nextList = [order, ...filtered].slice(0, 200);
+
+    await fetch(
+      `${cfg.url}/rest/v1/app_settings?tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({
+          bio_config: {
+            ...existingBio,
+            mp_orders: nextList,
+            mp_orders_updated_at: new Date().toISOString(),
+          },
+          updated_at: new Date().toISOString(),
+        }),
+      }
+    );
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function fetchOrderById(
+  orderId: string,
+  bearerHeader?: string | null
+): Promise<MpOrderRecord | null> {
+  const cleanId = String(orderId || "").trim();
+  if (!cleanId || cleanId.length > 120) return null;
+  const cfg = getSupabaseServerConfig(bearerHeader);
+  if (!cfg) return null;
+
+  // 1. Consulta tabela dedicada public.mp_orders
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/mp_orders?select=*&id=eq.${encodeURIComponent(cleanId)}&limit=1`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    if (res.ok) {
+      const rows: MpOrderRecord[] = await res.json().catch(() => []);
+      if (Array.isArray(rows) && rows[0]) return rows[0];
+    }
+  } catch {}
+
+  // 2. Fallback no espelho bio_config.mp_orders
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/app_settings?select=bio_config&tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}&limit=1`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    if (res.ok) {
+      const rows: any[] = await res.json().catch(() => []);
+      const list: MpOrderRecord[] = rows?.[0]?.bio_config?.mp_orders || [];
+      const found = Array.isArray(list) ? list.find((o) => o?.id === cleanId) : null;
+      if (found) return found;
+    }
+  } catch {}
+
+  return null;
+}
+
+export async function listAllOrdersForAdmin(
+  bearerHeader?: string | null
+): Promise<MpOrderRecord[]> {
+  const cfg = getSupabaseServerConfig(bearerHeader);
+  if (!cfg) return [];
+
+  const byId = new Map<string, MpOrderRecord>();
+
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/mp_orders?select=*&order=created_at.desc&limit=250`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    if (res.ok) {
+      const rows: MpOrderRecord[] = await res.json().catch(() => []);
+      if (Array.isArray(rows)) {
+        for (const r of rows) {
+          if (r?.id) byId.set(r.id, r);
+        }
+      }
+    }
+  } catch {}
+
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/app_settings?select=bio_config&tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}&limit=1`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    if (res.ok) {
+      const rows: any[] = await res.json().catch(() => []);
+      const list: MpOrderRecord[] = rows?.[0]?.bio_config?.mp_orders || [];
+      if (Array.isArray(list)) {
+        for (const r of list) {
+          if (!r?.id) continue;
+          const prev = byId.get(r.id);
+          if (!prev || new Date(r.updated_at || 0).getTime() > new Date(prev.updated_at || 0).getTime()) {
+            byId.set(r.id, r);
+          }
+        }
+      }
+    }
+  } catch {}
+
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+  );
+}
+
+/**
+ * Ativa automaticamente o plano do assinante em:
+ *  1. public.subscriptions
+ *  2. app_settings (MASTER_RECORD_ID / MASTER_TENANT_ID -> app_plans_config.users_registry)
+ */
+async function activateUserSubscriptionServerSide(
+  order: MpOrderRecord,
+  bearerHeader?: string | null
+): Promise<{ activatedAt: string; expiresAt: string }> {
+  const now = new Date();
+  const expires = new Date(now.getTime() + order.period_days * 86400000);
+  const activatedAt = now.toISOString();
+  const expiresAt = expires.toISOString();
+  const cleanEmail = order.user_email.trim().toLowerCase();
+  const planName = PLAN_LABELS[order.plan_id]?.name || order.plan_name;
+  const paymentInfo = [
+    "Pago via Mercado Pago",
+    order.billing_type === "recurring" ? "Assinatura automática" : "Compra avulsa",
+    `${order.period_days} dias`,
+    `R$ ${order.amount.toFixed(2).replace(".", ",")}`,
+    order.payment_method ? `(${order.payment_method})` : "",
+    order.mp_payment_id ? `#${order.mp_payment_id}` : order.mp_preapproval_id ? `#${order.mp_preapproval_id}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const cfg = getSupabaseServerConfig(bearerHeader);
+  if (!cfg) return { activatedAt, expiresAt };
+
+  // 1. Upsert na tabela public.subscriptions
+  try {
+    const findRes = await fetch(
+      `${cfg.url}/rest/v1/subscriptions?select=id&user_email=ilike.${encodeURIComponent(cleanEmail)}&limit=1`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    const existingRows: any[] = findRes.ok ? await findRes.json().catch(() => []) : [];
+    const existingId = existingRows?.[0]?.id;
+
+    const subPayload: Record<string, any> = {
+      user_email: cleanEmail,
+      user_name: order.user_name,
+      phone: order.whatsapp || null,
+      plan_id: order.plan_id,
+      status: "ativo",
+      gateway: "mercadopago",
+      starts_at: activatedAt,
+      expires_at: expiresAt,
+      requested_plan_id: null,
+      requested_at: null,
+      notes: paymentInfo,
+      updated_at: activatedAt,
+    };
+    if (order.tenant_id && /^[0-9a-f-]{36}$/i.test(order.tenant_id)) {
+      subPayload.tenant_id = order.tenant_id;
+    }
+    if (order.user_id && /^[0-9a-f-]{36}$/i.test(order.user_id)) {
+      subPayload.user_id = order.user_id;
+    }
+
+    if (existingId) {
+      await fetch(`${cfg.url}/rest/v1/subscriptions?id=eq.${encodeURIComponent(existingId)}`, {
+        method: "PATCH",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify(subPayload),
+      });
+    } else {
+      await fetch(`${cfg.url}/rest/v1/subscriptions`, {
+        method: "POST",
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify(subPayload),
+      });
+    }
+  } catch {
+    // non-fatal
+  }
+
+  // 2. Atualiza users_registry no registro master app_settings (Painel ADM /admin/usuarios)
+  try {
+    const getRes = await fetch(
+      `${cfg.url}/rest/v1/app_settings?select=id,app_plans_config&id=eq.${encodeURIComponent(MASTER_RECORD_ID)}&limit=1`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    const rows: any[] = getRes.ok ? await getRes.json().catch(() => []) : [];
+    const masterRow = rows?.[0];
+    if (masterRow) {
+      const existingPlans =
+        masterRow.app_plans_config && typeof masterRow.app_plans_config === "object"
+          ? masterRow.app_plans_config
+          : {};
+      const registry: any[] = Array.isArray(existingPlans.users_registry)
+        ? [...existingPlans.users_registry]
+        : [];
+
+      const idx = registry.findIndex(
+        (u: any) =>
+          String(u?.email || "").trim().toLowerCase() === cleanEmail ||
+          (order.tenant_id && u?.tenantId === order.tenant_id)
+      );
+
+      const nextRecord = {
+        ...(idx >= 0 ? registry[idx] : {}),
+        id: (idx >= 0 && registry[idx]?.id) || order.user_id || `mp_${Date.now()}`,
+        tenantId: order.tenant_id || (idx >= 0 ? registry[idx]?.tenantId : undefined),
+        name: order.user_name || (idx >= 0 ? registry[idx]?.name : cleanEmail.split("@")[0]),
+        email: cleanEmail,
+        phone: order.whatsapp || (idx >= 0 ? registry[idx]?.phone : undefined),
+        createdAt: (idx >= 0 && registry[idx]?.createdAt) || activatedAt,
+        status: "ativo",
+        planId: order.plan_id,
+        planName,
+        daysRemaining: order.period_days,
+        expiresAt,
+        requestedPlanId: null,
+        requestedAt: null,
+        requestedGateway: "mercadopago",
+        receiptSent: true,
+        notes: paymentInfo,
+      };
+
+      if (idx >= 0) {
+        registry[idx] = nextRecord;
+      } else {
+        registry.unshift(nextRecord);
+      }
+
+      const nextAppPlansConfig = {
+        ...existingPlans,
+        users_registry: registry,
+        users_registry_updated_at: activatedAt,
+      };
+
+      await fetch(
+        `${cfg.url}/rest/v1/app_settings?id=eq.${encodeURIComponent(MASTER_RECORD_ID)}`,
+        {
+          method: "PATCH",
+          headers: {
+            apikey: cfg.apiKey,
+            Authorization: cfg.bearer,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({
+            app_plans_config: nextAppPlansConfig,
+            updated_at: activatedAt,
+          }),
+        }
+      );
+    }
+  } catch {
+    // non-fatal
+  }
+
+  return { activatedAt, expiresAt };
+}
+
+/**
+ * Registra notificação no banco (user_notifications) e dispara Web Push real
+ * para todos os dispositivos do destinatário (mesmo com o app fechado).
+ */
+async function sendSystemAndPushNotification(params: {
+  targetTenantId?: string | null;
+  targetEmail: string;
+  title: string;
+  message: string;
+  url: string;
+  createdBy: string;
+  priority?: "normal" | "critical";
+  bearerHeader?: string | null;
+}): Promise<void> {
+  const cfg = getSupabaseServerConfig(params.bearerHeader);
+  if (!cfg) return;
+
+  const cleanEmail = params.targetEmail.trim().toLowerCase();
+
+  // 1. Insere em public.user_notifications (aparece imediatamente no sininho do app)
+  try {
+    await fetch(`${cfg.url}/rest/v1/user_notifications`, {
+      method: "POST",
+      headers: {
+        apikey: cfg.apiKey,
+        Authorization: cfg.bearer,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({
+        target_tenant_id: params.targetTenantId || null,
+        target_email: cleanEmail,
+        title: params.title.slice(0, 140),
+        message: params.message.slice(0, 420),
+        type: "system",
+        url: params.url,
+        created_by: params.createdBy,
+        read: false,
+      }),
+    });
+  } catch {
+    // non-fatal
+  }
+
+  // 2. Dispara Web Push real (funciona com o app 100% fechado!)
+  const vapidPublic = getEnv("VAPID_PUBLIC_KEY") || getEnv("VITE_VAPID_PUBLIC_KEY");
+  const vapidPrivate = getEnv("VAPID_PRIVATE_KEY");
+  const vapidSubject = getEnv("VAPID_SUBJECT") || "mailto:suporte@carddigitalgm.com.br";
+  if (!vapidPublic || !vapidPrivate) return;
+
+  try {
+    webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
+  } catch {
+    // already configured or invalid
+  }
+
+  try {
+    const orParts: string[] = [];
+    if (params.targetTenantId && /^[0-9a-f-]{36}$/i.test(params.targetTenantId)) {
+      orParts.push(`tenant_id.eq.${params.targetTenantId}`);
+    }
+    if (cleanEmail.includes("@")) {
+      orParts.push(`user_email.ilike.${encodeURIComponent(cleanEmail)}`);
+    }
+    if (orParts.length === 0) return;
+
+    const subRes = await fetch(
+      `${cfg.url}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth&active=eq.true&or=(${orParts.join(",")})&limit=50`,
+      {
+        headers: {
+          apikey: cfg.apiKey,
+          Authorization: cfg.bearer,
+          Accept: "application/json",
+        },
+      }
+    );
+    if (!subRes.ok) return;
+    const subs: Array<{ endpoint: string; p256dh: string; auth: string }> =
+      await subRes.json().catch(() => []);
+    if (!Array.isArray(subs) || subs.length === 0) return;
+
+    const payload = JSON.stringify({
+      title: params.title.slice(0, 140),
+      body: params.message.slice(0, 320),
+      priority: params.priority || "normal",
+      critical: params.priority === "critical",
+      tag: `gm-mp-${Date.now()}`,
+      url: params.url,
+      timestamp: Date.now(),
+    });
+
+    await Promise.all(
+      subs.map((sub) =>
+        webpush
+          .sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            payload,
+            { TTL: 86400, urgency: params.priority === "critical" ? "high" : "normal" }
+          )
+          .catch(() => {})
+      )
+    );
+  } catch {
+    // non-fatal
+  }
+}
+
+/**
+ * Cria um novo pedido no Mercado Pago (Checkout Pro ou Assinatura Recorrente)
+ */
+export async function createMercadoPagoCheckout(params: {
+  caller: AuthUserContext;
+  tenantId?: string | null;
+  planId: MpPlanId;
+  periodDays: MpPeriodDays;
+  billingType: MpBillingType;
+  whatsapp?: string | null;
+  origin: string;
+  bearerHeader?: string | null;
+}): Promise<{ ok: boolean; order?: MpOrderRecord; error?: string; statusCode: number }> {
+  const mp = getMercadoPagoConfig();
+  if (!mp.configured) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error:
+        "Mercado Pago ainda não configurado no servidor. Adicione MERCADOPAGO_ACCESS_TOKEN nas variáveis de ambiente do Netlify.",
+    };
+  }
+
+  const { totalAmount, planName } = await fetchAuthoritativePlanAmount(
+    params.planId,
+    params.periodDays,
+    params.bearerHeader
+  );
+
+  const orderId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const safeOrigin = sanitizeSafeOrigin(params.origin);
+  const webhookUrl = `${safeOrigin}/api/mercadopago/webhook`;
+  const returnBase = `${safeOrigin}/planos?mp_return=1&order_id=${encodeURIComponent(orderId)}`;
+  const periodLabel = params.periodDays === 365 ? "anual (365 dias)" : "mensal (30 dias)";
+  const itemTitle = `CardDigital GM · Plano ${planName} ${periodLabel}`;
+
+  let checkoutUrl: string | null = null;
+  let preferenceId: string | null = null;
+  let preapprovalId: string | null = null;
+
+  if (params.billingType === "recurring") {
+    // Assinatura recorrente automática no cartão (/preapproval)
+    const frequency = params.periodDays === 365 ? 12 : 1;
+    const preapprovalBody = {
+      reason: itemTitle,
+      external_reference: orderId,
+      payer_email: params.caller.email,
+      auto_recurring: {
+        frequency,
+        frequency_type: "months",
+        transaction_amount: totalAmount,
+        currency_id: "BRL",
+      },
+      back_url: `${returnBase}&mp_status=recurring_return`,
+      status: "pending",
+    };
+
+    const mpRes = await fetch("https://api.mercadopago.com/preapproval", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${mp.accessToken}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": orderId,
+      },
+      body: JSON.stringify(preapprovalBody),
+    });
+
+    const mpJson: any = await mpRes.json().catch(() => ({}));
+    if (!mpRes.ok || (!mpJson?.init_point && !mpJson?.sandbox_init_point)) {
+      const mpErrMsg =
+        mpJson?.message ||
+        mpJson?.cause?.[0]?.description ||
+        "Não foi possível iniciar a assinatura recorrente no Mercado Pago.";
+      return { ok: false, statusCode: 502, error: String(mpErrMsg) };
+    }
+
+    preapprovalId = String(mpJson.id || "");
+    checkoutUrl = String(
+      mp.mode === "sandbox" && mpJson.sandbox_init_point
+        ? mpJson.sandbox_init_point
+        : mpJson.init_point
+    );
+  } else {
+    // Pagamento avulso via Checkout Pro (Pix, Cartão de Crédito, Boleto)
+    const prefBody = {
+      items: [
+        {
+          id: `${params.planId}_${params.periodDays}d`,
+          title: itemTitle,
+          description: `Acesso ao Plano ${planName} por ${params.periodDays} dias no aplicativo CardDigital GM`,
+          quantity: 1,
+          currency_id: "BRL",
+          unit_price: totalAmount,
+        },
+      ],
+      payer: {
+        name: params.caller.fullName,
+        email: params.caller.email,
+      },
+      external_reference: orderId,
+      statement_descriptor: "CARDDIGITAL GM",
+      notification_url: webhookUrl,
+      back_urls: {
+        success: `${returnBase}&mp_status=approved`,
+        pending: `${returnBase}&mp_status=pending`,
+        failure: `${returnBase}&mp_status=failure`,
+      },
+      auto_return: "approved",
+      metadata: {
+        order_id: orderId,
+        plan_id: params.planId,
+        period_days: params.periodDays,
+        user_email: params.caller.email,
+        user_id: params.caller.id,
+        tenant_id: params.tenantId || "",
+      },
+    };
+
+    const mpRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${mp.accessToken}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": orderId,
+      },
+      body: JSON.stringify(prefBody),
+    });
+
+    const mpJson: any = await mpRes.json().catch(() => ({}));
+    if (!mpRes.ok || (!mpJson?.init_point && !mpJson?.sandbox_init_point)) {
+      const mpErrMsg =
+        mpJson?.message ||
+        mpJson?.cause?.[0]?.description ||
+        "Não foi possível criar o checkout no Mercado Pago.";
+      return { ok: false, statusCode: 502, error: String(mpErrMsg) };
+    }
+
+    preferenceId = String(mpJson.id || "");
+    checkoutUrl = String(
+      mp.mode === "sandbox" && mpJson.sandbox_init_point
+        ? mpJson.sandbox_init_point
+        : mpJson.init_point
+    );
+  }
+
+  const order: MpOrderRecord = {
+    id: orderId,
+    user_id: params.caller.id,
+    tenant_id: params.tenantId || null,
+    user_email: params.caller.email,
+    user_name: params.caller.fullName,
+    whatsapp: sanitizeWhatsapp(params.whatsapp),
+    plan_id: params.planId,
+    plan_name: planName,
+    period_days: params.periodDays,
+    billing_type: params.billingType,
+    amount: totalAmount,
+    status: "pending",
+    mp_preference_id: preferenceId,
+    mp_preapproval_id: preapprovalId,
+    mp_payment_id: null,
+    mp_status: "pending",
+    mp_status_detail: "awaiting_payment",
+    payment_method: params.billingType === "recurring" ? "Cartão Recorrente" : null,
+    checkout_url: checkoutUrl,
+    activated_at: null,
+    expires_at: null,
+    admin_notified_created: true,
+    admin_notified_approved: false,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  await upsertOrderRecord(order, params.bearerHeader);
+
+  // Notifica o ADM Master que um usuário iniciou um checkout no Mercado Pago
+  const formattedAmt = `R$ ${totalAmount.toFixed(2).replace(".", ",")}`;
+  void sendSystemAndPushNotification({
+    targetTenantId: MASTER_TENANT_ID,
+    targetEmail: "gmedificacao@gmail.com",
+    title: `Checkout Iniciado · Plano ${planName} 🛒`,
+    message: `${order.user_name} (${order.user_email}) iniciou pagamento de ${formattedAmt} (${order.period_days}d · ${order.billing_type === "recurring" ? "Cartão Recorrente" : "Pix/Cartão"}) via Mercado Pago.`,
+    url: "/admin/usuarios",
+    createdBy: order.user_email,
+    priority: "normal",
+    bearerHeader: params.bearerHeader,
+  });
+
+  return { ok: true, statusCode: 200, order };
+}
+
+function mapPaymentMethodLabel(payment: any): string {
+  const methodId = String(payment?.payment_method_id || "").toLowerCase();
+  const typeId = String(payment?.payment_type_id || "").toLowerCase();
+  if (methodId === "pix" || typeId === "bank_transfer") return "Pix";
+  if (typeId === "credit_card") return `Cartão de Crédito${methodId ? ` (${methodId.toUpperCase()})` : ""}`;
+  if (typeId === "debit_card") return `Cartão de Débito${methodId ? ` (${methodId.toUpperCase()})` : ""}`;
+  if (typeId === "ticket" || methodId === "bolbradesco" || methodId === "pec") return "Boleto";
+  if (typeId === "account_money") return "Saldo Mercado Pago";
+  return methodId ? methodId.toUpperCase() : "Mercado Pago";
+}
+
+/**
+ * Reconsulta o pedido diretamente na API do Mercado Pago e, se aprovado/autorizado,
+ * ativa automaticamente o plano do usuário e notifica o ADM Master e o assinante.
+ */
+export async function verifyAndSyncMercadoPagoOrder(params: {
+  orderId: string;
+  paymentIdHint?: string | null;
+  preapprovalIdHint?: string | null;
+  bearerHeader?: string | null;
+}): Promise<{
+  ok: boolean;
+  statusCode: number;
+  order?: MpOrderRecord;
+  approved?: boolean;
+  message?: string;
+  error?: string;
+}> {
+  const mp = getMercadoPagoConfig();
+  if (!mp.configured) {
+    return { ok: false, statusCode: 503, error: "Mercado Pago não configurado no servidor." };
+  }
+
+  const order = await fetchOrderById(params.orderId, params.bearerHeader);
+  if (!order) {
+    return { ok: false, statusCode: 404, error: "Pedido não encontrado." };
+  }
+
+  // Se já foi aprovado e ativado anteriormente, retorna diretamente
+  if (order.status === "approved" && order.activated_at) {
+    return {
+      ok: true,
+      statusCode: 200,
+      order,
+      approved: true,
+      message: `Pagamento já confirmado! Plano ${order.plan_name} ativo.`,
+    };
+  }
+
+  let mpStatus = order.mp_status || "pending";
+  let mpStatusDetail = order.mp_status_detail || null;
+  let mpPaymentId = order.mp_payment_id || null;
+  let mpPreapprovalId = order.mp_preapproval_id || null;
+  let paymentMethod = order.payment_method || null;
+  let nextStatus: MpOrderStatus = order.status;
+
+  if (order.billing_type === "recurring" || params.preapprovalIdHint || order.mp_preapproval_id) {
+    const preId = String(params.preapprovalIdHint || order.mp_preapproval_id || "").trim();
+    if (preId) {
+      const mpRes = await fetch(
+        `https://api.mercadopago.com/preapproval/${encodeURIComponent(preId)}`,
+        { headers: { Authorization: `Bearer ${mp.accessToken}` } }
+      );
+      if (mpRes.ok) {
+        const preData: any = await mpRes.json().catch(() => ({}));
+        if (!preData.external_reference || preData.external_reference === order.id) {
+          mpPreapprovalId = String(preData.id || preId);
+          mpStatus = String(preData.status || "pending").toLowerCase();
+          mpStatusDetail = String(preData.reason || "subscription");
+          paymentMethod = "Assinatura Automática · Cartão";
+          if (mpStatus === "authorized") {
+            nextStatus = "approved";
+          } else if (mpStatus === "cancelled") {
+            nextStatus = "cancelled";
+          }
+        }
+      }
+    }
+  }
+
+  // Também consulta pagamentos associados por paymentIdHint ou external_reference
+  if (nextStatus !== "approved") {
+    let matchedPayment: any = null;
+
+    if (params.paymentIdHint && /^\d+$/.test(String(params.paymentIdHint).trim())) {
+      const payRes = await fetch(
+        `https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(params.paymentIdHint).trim())}`,
+        { headers: { Authorization: `Bearer ${mp.accessToken}` } }
+      );
+      if (payRes.ok) {
+        const payData: any = await payRes.json().catch(() => null);
+        if (payData && String(payData.external_reference || "") === order.id) {
+          matchedPayment = payData;
+        }
+      }
+    }
+
+    if (!matchedPayment) {
+      const searchRes = await fetch(
+        `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(order.id)}&sort=date_created&criteria=desc&limit=5`,
+        { headers: { Authorization: `Bearer ${mp.accessToken}` } }
+      );
+      if (searchRes.ok) {
+        const searchData: any = await searchRes.json().catch(() => null);
+        const results: any[] = Array.isArray(searchData?.results) ? searchData.results : [];
+        matchedPayment =
+          results.find((p) => String(p?.status || "").toLowerCase() === "approved") ||
+          results[0] ||
+          null;
+      }
+    }
+
+    if (matchedPayment) {
+      mpPaymentId = String(matchedPayment.id || "");
+      mpStatus = String(matchedPayment.status || "pending").toLowerCase();
+      mpStatusDetail = String(matchedPayment.status_detail || "");
+      paymentMethod = mapPaymentMethodLabel(matchedPayment);
+
+      if (mpStatus === "approved") {
+        nextStatus = "approved";
+      } else if (mpStatus === "rejected") {
+        nextStatus = "rejected";
+      } else if (mpStatus === "cancelled") {
+        nextStatus = "cancelled";
+      } else if (mpStatus === "refunded" || mpStatus === "charged_back") {
+        nextStatus = "refunded";
+      } else {
+        nextStatus = "pending";
+      }
+    }
+  }
+
+  let activatedAt = order.activated_at;
+  let expiresAt = order.expires_at;
+  let shouldNotifyApproved = false;
+
+  if (nextStatus === "approved" && !order.activated_at) {
+    const activation = await activateUserSubscriptionServerSide(
+      {
+        ...order,
+        mp_payment_id: mpPaymentId,
+        mp_preapproval_id: mpPreapprovalId,
+        payment_method: paymentMethod,
+      },
+      params.bearerHeader
+    );
+    activatedAt = activation.activatedAt;
+    expiresAt = activation.expiresAt;
+    shouldNotifyApproved = !order.admin_notified_approved;
+  }
+
+  const updatedOrder: MpOrderRecord = {
+    ...order,
+    status: nextStatus,
+    mp_payment_id: mpPaymentId,
+    mp_preapproval_id: mpPreapprovalId,
+    mp_status: mpStatus,
+    mp_status_detail: mpStatusDetail,
+    payment_method: paymentMethod,
+    activated_at: activatedAt,
+    expires_at: expiresAt,
+    admin_notified_approved: order.admin_notified_approved || shouldNotifyApproved,
+    updated_at: new Date().toISOString(),
+  };
+
+  await upsertOrderRecord(updatedOrder, params.bearerHeader);
+
+  if (shouldNotifyApproved) {
+    const formattedAmt = `R$ ${updatedOrder.amount.toFixed(2).replace(".", ",")}`;
+    const expStr = expiresAt ? new Date(expiresAt).toLocaleDateString("pt-BR") : "";
+
+    // 1. Alerta instantâneo + Push crítico para a conta ADM Master
+    await sendSystemAndPushNotification({
+      targetTenantId: MASTER_TENANT_ID,
+      targetEmail: "gmedificacao@gmail.com",
+      title: `Pagamento Aprovado · ${formattedAmt} 💰`,
+      message: `${updatedOrder.user_name} (${updatedOrder.user_email}) assinou o Plano ${updatedOrder.plan_name} (${updatedOrder.period_days}d · ${updatedOrder.payment_method || "Mercado Pago"}). Acesso liberado automaticamente até ${expStr}.`,
+      url: "/admin/usuarios",
+      createdBy: "mercadopago_webhook",
+      priority: "critical",
+      bearerHeader: params.bearerHeader,
+    });
+
+    // 2. Confirmação automática para o assinante
+    await sendSystemAndPushNotification({
+      targetTenantId: updatedOrder.tenant_id,
+      targetEmail: updatedOrder.user_email,
+      title: `Plano ${updatedOrder.plan_name} Ativado! 🎉`,
+      message: `Seu pagamento de ${formattedAmt} via Mercado Pago foi confirmado. Todos os recursos do Plano ${updatedOrder.plan_name} estão liberados até ${expStr}.`,
+      url: "/planos",
+      createdBy: "mercadopago_webhook",
+      priority: "normal",
+      bearerHeader: params.bearerHeader,
+    });
+  }
+
+  return {
+    ok: true,
+    statusCode: 200,
+    order: updatedOrder,
+    approved: updatedOrder.status === "approved",
+    message:
+      updatedOrder.status === "approved"
+        ? `Pagamento aprovado! Plano ${updatedOrder.plan_name} liberado com sucesso.`
+        : updatedOrder.status === "rejected"
+          ? "Pagamento recusado pelo Mercado Pago. Tente outro meio de pagamento."
+          : updatedOrder.status === "cancelled"
+            ? "Pagamento cancelado."
+            : "Pagamento ainda pendente de confirmação no Mercado Pago. Se já pagou, aguarde alguns segundos e clique em Verificar aprovação.",
+  };
+}
+
+/**
+ * Valida assinatura HMAC-SHA256 oficial do Webhook Mercado Pago (quando MERCADOPAGO_WEBHOOK_SECRET está definido).
+ */
+export function verifyMercadoPagoWebhookSignature(params: {
+  xSignature?: string | null;
+  xRequestId?: string | null;
+  dataId?: string | null;
+}): boolean {
+  const { webhookSecret } = getMercadoPagoConfig();
+  if (!webhookSecret) {
+    // Se o segredo de webhook ainda não foi configurado, a segurança continua garantida
+    // pois sempre reconsultamos o pagamento diretamente na API oficial do Mercado Pago.
+    return true;
+  }
+
+  const sigHeader = String(params.xSignature || "").trim();
+  if (!sigHeader) return false;
+
+  let ts = "";
+  let v1 = "";
+  for (const part of sigHeader.split(",")) {
+    const [k, v] = part.split("=").map((s) => s.trim());
+    if (k === "ts") ts = v || "";
+    if (k === "v1") v1 = v || "";
+  }
+  if (!ts || !v1) return false;
+
+  const manifestParts: string[] = [];
+  if (params.dataId) manifestParts.push(`id:${String(params.dataId).toLowerCase()};`);
+  if (params.xRequestId) manifestParts.push(`request-id:${params.xRequestId};`);
+  manifestParts.push(`ts:${ts};`);
+  const manifest = manifestParts.join("");
+
+  const expected = crypto
+    .createHmac("sha256", webhookSecret)
+    .update(manifest)
+    .digest("hex");
+
+  try {
+    const a = Buffer.from(expected, "hex");
+    const b = Buffer.from(v1, "hex");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Processa o Webhook oficial enviado pelo Mercado Pago (payment / subscription_preapproval)
+ */
+export async function processMercadoPagoWebhook(params: {
+  body: Record<string, any>;
+  queryParams: URLSearchParams;
+  xSignature?: string | null;
+  xRequestId?: string | null;
+}): Promise<{ ok: boolean; statusCode: number; detail: string }> {
+  const mp = getMercadoPagoConfig();
+  if (!mp.configured) {
+    return { ok: false, statusCode: 503, detail: "mercadopago_not_configured" };
+  }
+
+  const topic = String(
+    params.body?.type ||
+      params.body?.topic ||
+      params.queryParams.get("type") ||
+      params.queryParams.get("topic") ||
+      ""
+  )
+    .trim()
+    .toLowerCase();
+
+  const dataId = String(
+    params.body?.data?.id ||
+      params.queryParams.get("data.id") ||
+      params.queryParams.get("id") ||
+      ""
+  ).trim();
+
+  if (!dataId) {
+    return { ok: true, statusCode: 200, detail: "ignored_no_data_id" };
+  }
+
+  const validSig = verifyMercadoPagoWebhookSignature({
+    xSignature: params.xSignature,
+    xRequestId: params.xRequestId,
+    dataId,
+  });
+  if (!validSig) {
+    return { ok: false, statusCode: 401, detail: "invalid_webhook_signature" };
+  }
+
+  // 1. Evento de pagamento avulso / parcela (payment)
+  if (topic === "payment" || (!topic && /^\d+$/.test(dataId))) {
+    const payRes = await fetch(
+      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`,
+      { headers: { Authorization: `Bearer ${mp.accessToken}` } }
+    );
+    if (!payRes.ok) {
+      return { ok: true, statusCode: 200, detail: "payment_lookup_failed" };
+    }
+    const payData: any = await payRes.json().catch(() => null);
+    const externalRef = String(payData?.external_reference || "").trim();
+    if (!externalRef) {
+      return { ok: true, statusCode: 200, detail: "no_external_reference" };
+    }
+    await verifyAndSyncMercadoPagoOrder({
+      orderId: externalRef,
+      paymentIdHint: dataId,
+    });
+    return { ok: true, statusCode: 200, detail: `processed_payment_${dataId}` };
+  }
+
+  // 2. Evento de assinatura recorrente (subscription_preapproval)
+  if (topic === "subscription_preapproval" || topic === "preapproval") {
+    const preRes = await fetch(
+      `https://api.mercadopago.com/preapproval/${encodeURIComponent(dataId)}`,
+      { headers: { Authorization: `Bearer ${mp.accessToken}` } }
+    );
+    if (!preRes.ok) {
+      return { ok: true, statusCode: 200, detail: "preapproval_lookup_failed" };
+    }
+    const preData: any = await preRes.json().catch(() => null);
+    const externalRef = String(preData?.external_reference || "").trim();
+    if (!externalRef) {
+      return { ok: true, statusCode: 200, detail: "no_external_reference" };
+    }
+    await verifyAndSyncMercadoPagoOrder({
+      orderId: externalRef,
+      preapprovalIdHint: dataId,
+    });
+    return { ok: true, statusCode: 200, detail: `processed_preapproval_${dataId}` };
+  }
+
+  return { ok: true, statusCode: 200, detail: `ignored_topic_${topic || "unknown"}` };
+}

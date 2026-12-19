@@ -13,6 +13,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/mercadopago/*"
+  to = "/.netlify/functions/mercadopago-api/api/mercadopago/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/media-*"
   to = "/.netlify/functions/media-api/api/media-:splat"
   status = 200

@@ -1010,7 +1010,7 @@ export default function Dashboard() {
               title="Alterar logo ou perfil da empresa"
               className="relative shrink-0 group focus:outline-none"
             >
-              <div className="w-[54px] h-[54px] sm:w-[76px] sm:h-[76px] rounded-full overflow-hidden border-2 border-white bg-white flex items-center justify-center">
+              <div className="gm-hero-avatar-glass w-[54px] h-[54px] sm:w-[72px] sm:h-[72px] rounded-full overflow-hidden flex items-center justify-center">
                 <BannerSlotIcon
                   slotId="hero_dashboard"
                   alt={displayName}
@@ -1022,14 +1022,14 @@ export default function Dashboard() {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span className="text-xl sm:text-2xl font-extrabold text-[var(--gm-primary,#FE540B)] tracking-[-0.02em]">
+                      <span className="text-xl sm:text-2xl font-extrabold text-white tracking-[-0.02em]">
                         {displayName.substring(0, 2).toUpperCase()}
                       </span>
                     )
                   }
                 />
               </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#111216] border-2 border-white text-white flex items-center justify-center group-hover:scale-105 transition-transform">
+              <span className="gm-hero-avatar-cam absolute -bottom-0.5 -right-0.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full text-white flex items-center justify-center group-hover:scale-105 transition-transform">
                 <Camera size={12} strokeWidth={2.2} />
               </span>
             </Link>

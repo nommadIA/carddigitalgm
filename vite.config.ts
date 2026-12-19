@@ -14,25 +14,29 @@ import {
   handleMediaAuthStatus,
   handleMediaAuthCookies,
   ensureYtDlpBinary,
+  verifyMediaCaller,
 } from "./server/mediaEngine";
+import { handleSocialMediaExtractHttp } from "./server/socialMediaEngine";
 import { attachPushMiddlewares } from "./server/pushEngine";
+import { attachMercadoPagoMiddlewares } from "./server/mercadoPagoEngine";
 
 function attachMediaMiddlewares(server: any) {
   attachPushMiddlewares(server);
+  attachMercadoPagoMiddlewares(server);
   void ensureYtDlpBinary().catch(() => {});
 
-  server.middlewares.use("/api/media-auth-status", (req: any, res: any) => {
-    handleMediaAuthStatus(req, res);
+  server.middlewares.use("/api/media-auth-status", async (req: any, res: any) => {
+    await handleMediaAuthStatus(req, res);
   });
 
-  server.middlewares.use("/api/media-auth-cookies", (req: any, res: any) => {
+  server.middlewares.use("/api/media-auth-cookies", async (req: any, res: any) => {
     if (req.method === "POST") {
-      handleMediaAuthCookies(req, res);
+      await handleMediaAuthCookies(req, res);
     } else if (req.method === "OPTIONS") {
       res.statusCode = 204;
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
       res.end();
     } else {
       res.statusCode = 405;
@@ -42,6 +46,13 @@ function attachMediaMiddlewares(server: any) {
 
   server.middlewares.use("/api/media-extract", async (req: any, res: any) => {
     if (req.method === "POST") {
+      const caller = await verifyMediaCaller(req);
+      if (!caller) {
+        res.statusCode = 401;
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ success: false, error: "Faça login na sua conta para usar o Motor de Download." }));
+        return;
+      }
       let body = "";
       let bodyBytes = 0;
       let aborted = false;
@@ -77,7 +88,21 @@ function attachMediaMiddlewares(server: any) {
       res.statusCode = 204;
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+      res.end();
+    } else {
+      res.statusCode = 405;
+      res.end("Method Not Allowed");
+    }
+  });
+
+  server.middlewares.use("/api/media-social", async (req: any, res: any) => {
+    if (req.method === "POST") {
+      await handleSocialMediaExtractHttp(req, res);
+    } else if (req.method === "OPTIONS") {
+      res.statusCode = 204;
+      res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
       res.end();
     } else {
       res.statusCode = 405;
@@ -86,6 +111,13 @@ function attachMediaMiddlewares(server: any) {
   });
 
   server.middlewares.use("/api/media-download", async (req: any, res: any) => {
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ success: false, error: "Faça login na sua conta para baixar mídias." }));
+      return;
+    }
     await streamMediaDownload(req, res);
   });
 
@@ -93,21 +125,27 @@ function attachMediaMiddlewares(server: any) {
     await proxyMediaThumbnail(req, res);
   });
 
-  server.middlewares.use("/api/media-job-status", (req: any, res: any) => {
-    handleMediaJobStatus(req, res);
+  server.middlewares.use("/api/media-job-status", async (req: any, res: any) => {
+    await handleMediaJobStatus(req, res);
   });
 
-  server.middlewares.use("/api/media-job-pause", (req: any, res: any) => {
+  server.middlewares.use("/api/media-job-pause", async (req: any, res: any) => {
     if (req.method === "POST") {
-      handleMediaJobPause(req, res);
+      await handleMediaJobPause(req, res);
+    } else if (req.method === "OPTIONS") {
+      res.statusCode = 204;
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+      res.end();
     } else {
       res.statusCode = 405;
       res.end("Method Not Allowed");
     }
   });
 
-  server.middlewares.use("/api/media-job-file", (req: any, res: any) => {
-    handleMediaJobFile(req, res);
+  server.middlewares.use("/api/media-job-file", async (req: any, res: any) => {
+    await handleMediaJobFile(req, res);
   });
 
   server.middlewares.use("/api/media-job", async (req: any, res: any) => {
@@ -117,7 +155,7 @@ function attachMediaMiddlewares(server: any) {
       res.statusCode = 204;
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
       res.end();
     } else {
       res.statusCode = 405;
@@ -140,6 +178,23 @@ function idmMediaDownloaderPlugin() {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
+  for (const key of [
+    "VITE_SUPABASE_URL",
+    "VITE_SUPABASE_ANON_KEY",
+    "SUPABASE_URL",
+    "SUPABASE_ANON_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "MERCADOPAGO_ACCESS_TOKEN",
+    "MERCADOPAGO_WEBHOOK_SECRET",
+    "APP_URL",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
+  ]) {
+    if (!process.env[key] && env[key]) {
+      process.env[key] = env[key];
+    }
+  }
 
   const geminiKey = env.VITE_GEMINI_API_KEY || env.GEMINI_API_KEY || "";
 

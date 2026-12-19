@@ -357,24 +357,24 @@ export default function PwaLifecyclePrompt() {
 
   const content = (
     <AnimatePresence>
-      <motion.aside
+      <motion.div
         key={`pwa-glass-${mode}`}
-        role="dialog"
+        role="status"
         aria-live="polite"
         aria-label={mode === "update" ? "Nova atualização disponível" : "Instalar aplicativo"}
-        initial={{ opacity: 0, y: 24, scale: 0.94 }}
+        initial={{ opacity: 0, y: -22, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 18, scale: 0.94 }}
+        exit={{ opacity: 0, y: -18, scale: 0.96 }}
         transition={{ type: "spring", stiffness: 460, damping: 32, mass: 0.65 }}
-        className="fixed left-3.5 right-3.5 md:left-auto md:right-6 md:w-[370px] z-[9990] bottom-[calc(max(env(safe-area-inset-bottom,0px),14px)+84px)] md:bottom-6 pointer-events-auto"
+        className="gm-pwa-floating-host"
       >
-        <div className="gm-pwa-glass-card p-4 flex flex-col gap-3">
+        <div className="gm-pwa-glass-card liquid-glass p-4 flex flex-col gap-3">
           {/* Topo: ícone + título + fechar */}
           <div className="relative z-10 flex items-start gap-3">
-            <div className="w-11 h-11 rounded-[14px] shrink-0 overflow-hidden border border-white/25 bg-black/35 flex items-center justify-center shadow-inner">
+            <div className="gm-pwa-icon-orb w-11 h-11 rounded-[15px] shrink-0 overflow-hidden flex items-center justify-center">
               {mode === "update" ? (
                 <Sparkles
-                  size={21}
+                  size={20}
                   strokeWidth={2.2}
                   style={{ color: "var(--gm-primary, #FE540B)" }}
                 />
@@ -388,14 +388,19 @@ export default function PwaLifecyclePrompt() {
             </div>
 
             <div className="min-w-0 flex-1 pr-1">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="gm-pwa-title text-[14.5px] font-extrabold tracking-[-0.02em] leading-tight text-white">
                   {mode === "update"
                     ? "Nova atualização disponível"
                     : "Instalar CardDigital GM"}
                 </h3>
+                {mode === "update" && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[var(--gm-primary,#FE540B)]/20 border border-[var(--gm-primary,#FE540B)]/45 text-[var(--gm-primary,#FE540B)]">
+                    Nova versão
+                  </span>
+                )}
               </div>
-              <p className="gm-pwa-desc text-[12px] leading-snug text-white/80 mt-1">
+              <p className="gm-pwa-desc text-[12px] leading-snug text-white/85 mt-1">
                 {mode === "update"
                   ? "Uma nova versão com melhorias e correções está pronta para baixar agora."
                   : isIOS && !deferredPrompt
@@ -408,7 +413,7 @@ export default function PwaLifecyclePrompt() {
               type="button"
               onClick={handleDismiss}
               aria-label="Fechar aviso"
-              className="gm-pwa-close w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white/80 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              className="gm-pwa-close w-7 h-7 rounded-full bg-white/12 hover:bg-white/22 text-white/85 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
               <X size={14} strokeWidth={2.4} />
             </button>
@@ -487,13 +492,13 @@ export default function PwaLifecyclePrompt() {
             <button
               type="button"
               onClick={handleDismiss}
-              className="gm-pwa-secondary-btn h-10 px-3.5 rounded-full text-[12px] font-bold text-white/85 bg-white/10 hover:bg-white/16 border border-white/18 transition-colors cursor-pointer shrink-0"
+              className="gm-pwa-secondary-btn h-10 px-3.5 rounded-full text-[12px] font-bold text-white/90 bg-white/12 hover:bg-white/20 border border-white/22 transition-colors cursor-pointer shrink-0"
             >
               Depois
             </button>
           </div>
         </div>
-      </motion.aside>
+      </motion.div>
     </AnimatePresence>
   );
 

@@ -5,7 +5,70 @@
  * Usa Web Request/Response nativo com streaming direto (evita limite de buffer de 6MB)
  * e extratores 100% JavaScript/HTTP (sem depender de processos persistentes em disco).
  */
+import crypto from "node:crypto";
 import { Ytdl, Client } from "@distube/ytdl-core";
+import {
+  extractSocialMediaCore,
+  type SocialEngineMode,
+  type SocialPlatform,
+} from "../../server/socialMediaCore.ts";
+
+const MEDIA_USER_CACHE = new Map<string, { id: string; email: string; exp: number }>();
+
+async function verifySupabaseMediaCaller(req: Request): Promise<{ id: string; email: string } | null> {
+  const authHeader = (req.headers.get("authorization") || "").trim();
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  const token = match ? match[1].trim() : "";
+  if (!token || token.length < 20) return null;
+
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const cached = MEDIA_USER_CACHE.get(tokenHash);
+  if (cached && cached.exp > Date.now()) {
+    return { id: cached.id, email: cached.email };
+  }
+
+  const PUBLIC_FALLBACK_SUPABASE_URL = "https://hbvqfpqnuzvzcvhnickt.supabase.co";
+  const PUBLIC_FALLBACK_SUPABASE_ANON_KEY =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhidnFmcHFudXp2emN2aG5pY2t0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5OTMxMTYsImV4cCI6MjA4NTU2OTExNn0.xftLYM7LyvJcLfN56G394hqdWJXF7-wCvc10yWVO8D8";
+
+  const supabaseUrl = String(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || PUBLIC_FALLBACK_SUPABASE_URL
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const apiKey = String(
+    process.env.SUPABASE_ANON_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      PUBLIC_FALLBACK_SUPABASE_ANON_KEY
+  ).trim();
+  if (!supabaseUrl || !apiKey) return null;
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json().catch(() => null);
+    const id = String(data?.id || "").trim();
+    const email = String(data?.email || "").trim().toLowerCase();
+    if (!id) return null;
+
+    if (MEDIA_USER_CACHE.size > 500) {
+      const now = Date.now();
+      for (const [k, v] of MEDIA_USER_CACHE.entries()) {
+        if (v.exp <= now) MEDIA_USER_CACHE.delete(k);
+      }
+    }
+    MEDIA_USER_CACHE.set(tokenHash, { id, email, exp: Date.now() + 60_000 });
+    return { id, email };
+  } catch {
+    return null;
+  }
+}
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -215,6 +278,9 @@ function buildRefererForUrl(targetUrl: string): string | undefined {
     const host = new URL(targetUrl).hostname.toLowerCase();
     if (host.includes("yt-dl.click") || host.includes("cnv.cx")) {
       return "https://mp3youtube.cc/";
+    }
+    if (host.includes("rapidcdn")) {
+      return "https://snapsave.app/";
     }
     if (host.includes("instagram") || host.includes("cdninstagram")) {
       return "https://www.instagram.com/";
@@ -2007,6 +2073,12 @@ async function resolveStreamUrl(
   }
 
   // 2. Se o cliente enviou uma página web (ex.: clique rápido em Baixar antes da prévia), extrai o stream direto agora!
+  const isExplicitExtractedStream =
+    Boolean(candidate) &&
+    candidate !== pageUrl &&
+    !/^https?:\/\/(?:www\.|m\.|mbasic\.|web\.)?(?:youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|tiktok\.com)\//i.test(
+      candidate
+    );
   const looksDirectMedia =
     /\.(mp4|webm|mov|m4v|mp3|m4a|ogg|wav|jpg|jpeg|png|webp|gif|avif)(\?|$)/i.test(candidate) ||
     candidate.includes("googlevideo.com") ||
@@ -2021,6 +2093,9 @@ async function resolveStreamUrl(
     candidate.includes("scontent") ||
     candidate.includes("fbcdn.net") ||
     candidate.includes("cdninstagram.com") ||
+    candidate.includes("rapidcdn.app") ||
+    candidate.includes("snapcdn.") ||
+    candidate.includes("snapsave.") ||
     candidate.includes("xvideos-cdn.com") ||
     candidate.includes("xnxx-cdn.com") ||
     candidate.includes("phncdn.com") ||
@@ -2028,7 +2103,8 @@ async function resolveStreamUrl(
     candidate.includes("rdtcdn.com") ||
     candidate.includes("ypncdn.com") ||
     candidate.includes("sb-cd.com") ||
-    candidate.includes("vimeocdn.com");
+    candidate.includes("vimeocdn.com") ||
+    isExplicitExtractedStream;
 
   if (!looksDirectMedia) {
     const extracted = await runExtract(pageUrl || candidate);
@@ -2066,6 +2142,10 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     if (pathname.endsWith("/api/media-auth-status")) {
+      const caller = await verifySupabaseMediaCaller(req);
+      if (!caller) {
+        return jsonResponse({ error: "Autenticação obrigatória." }, 401);
+      }
       return jsonResponse({
         authenticated: Boolean(process.env.YT_COOKIES),
         runtime: "netlify-functions",
@@ -2073,6 +2153,10 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     if (pathname.endsWith("/api/media-auth-cookies")) {
+      const caller = await verifySupabaseMediaCaller(req);
+      if (!caller) {
+        return jsonResponse({ success: false, error: "Autenticação obrigatória." }, 401);
+      }
       return jsonResponse({
         success: false,
         error: "No Netlify, configure a variável de ambiente YT_COOKIES nas configurações do site.",
@@ -2082,6 +2166,13 @@ export default async function handler(req: Request): Promise<Response> {
     if (pathname.endsWith("/api/media-extract")) {
       if (req.method !== "POST") {
         return jsonResponse({ success: false, error: "Method Not Allowed" }, 405);
+      }
+      const caller = await verifySupabaseMediaCaller(req);
+      if (!caller) {
+        return jsonResponse(
+          { success: false, error: "Faça login na sua conta para usar o Motor de Download." },
+          401
+        );
       }
       const rawBody = await req.text().catch(() => "");
       if (rawBody.length > 65536) {
@@ -2095,6 +2186,46 @@ export default async function handler(req: Request): Promise<Response> {
         }
       })();
       const result = await runExtract(body?.url || "");
+      return jsonResponse(result, result.success ? 200 : 422);
+    }
+
+    if (pathname.endsWith("/api/media-social")) {
+      if (req.method !== "POST") {
+        return jsonResponse({ success: false, error: "Method Not Allowed" }, 405);
+      }
+      const caller = await verifySupabaseMediaCaller(req);
+      if (!caller) {
+        return jsonResponse(
+          { success: false, error: "Faça login na sua conta para usar o Motor de Redes Sociais." },
+          401
+        );
+      }
+      const rawBody = await req.text().catch(() => "");
+      if (rawBody.length > 32768) {
+        return jsonResponse({ success: false, error: "Payload muito grande." }, 413);
+      }
+      const body: any = (() => {
+        try {
+          return JSON.parse(rawBody || "{}");
+        } catch {
+          return {};
+        }
+      })();
+      const platform = body?.platform as SocialPlatform;
+      const mode = (body?.mode || "all") as SocialEngineMode;
+      const input = String(body?.input || body?.url || "").trim();
+
+      if (!["youtube", "instagram", "facebook", "tiktok"].includes(platform)) {
+        return jsonResponse({ success: false, error: "Plataforma inválida." }, 400);
+      }
+
+      const result = await extractSocialMediaCore(
+        { platform, mode, input },
+        {
+          extractBase: runExtract,
+          isSafeUrl: isSafeExternalUrl,
+        }
+      );
       return jsonResponse(result, result.success ? 200 : 422);
     }
 
@@ -2130,12 +2261,23 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     if (pathname.endsWith("/api/media-job-pause")) {
+      const caller = await verifySupabaseMediaCaller(req);
+      if (!caller) {
+        return jsonResponse({ success: false, error: "Autenticação obrigatória." }, 401);
+      }
       return jsonResponse({ success: true });
     }
 
     if (pathname.endsWith("/api/media-job")) {
       if (req.method !== "POST") {
         return jsonResponse({ success: false, error: "Method Not Allowed" }, 405);
+      }
+      const caller = await verifySupabaseMediaCaller(req);
+      if (!caller) {
+        return jsonResponse(
+          { success: false, error: "Faça login na sua conta para usar o Motor de Download." },
+          401
+        );
       }
       const rawBody = await req.text().catch(() => "");
       if (rawBody.length > 65536) {
@@ -2175,6 +2317,10 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     if (pathname.endsWith("/api/media-download")) {
+      const caller = await verifySupabaseMediaCaller(req);
+      if (!caller) {
+        return jsonResponse({ success: false, error: "Faça login na sua conta para baixar mídias." }, 401);
+      }
       const rawUrl = reqUrl.searchParams.get("url") || "";
       const pageUrl = reqUrl.searchParams.get("pageUrl") || rawUrl;
       const type = reqUrl.searchParams.get("type") || "video";

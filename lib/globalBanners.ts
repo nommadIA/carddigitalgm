@@ -32,14 +32,17 @@ export type LoginBannerSlotId = "login_hero";
 
 export type DownloaderBannerSlotId = "motor_download";
 
+export type CheckoutBannerSlotId = "checkout_mercadopago";
+
 export type BannerSlotId =
   | TopBannerSlotId
   | CarouselBannerSlotId
   | PlanBannerSlotId
   | LoginBannerSlotId
-  | DownloaderBannerSlotId;
+  | DownloaderBannerSlotId
+  | CheckoutBannerSlotId;
 
-export type BannerGroup = "top" | "carousel" | "plans" | "login" | "downloader";
+export type BannerGroup = "top" | "carousel" | "plans" | "login" | "downloader" | "checkout";
 
 export type FramingPreset = "center" | "top" | "bottom" | "left" | "right" | "free";
 
@@ -356,6 +359,21 @@ export const DOWNLOADER_BANNER_SLOTS: BannerSlotMeta[] = [
   },
 ];
 
+export const CHECKOUT_BANNER_SLOTS: BannerSlotMeta[] = [
+  {
+    id: "checkout_mercadopago",
+    group: "checkout",
+    title: "Banner do Checkout Mercado Pago",
+    subtitle: "Banner superior da tela de pagamento e assinatura (visível para todos os usuários)",
+    route: "/planos",
+    sampleValue: "R$ 59,97",
+    sampleSub: "30 dias (mensal) · compra avulsa · Mercado Pago",
+    desktopRecommended: "1600 × 480 px (Panorâmico)",
+    mobileRecommended: "960 × 420 px (Mobile)",
+    aspectLabel: "Desktop 1600 × 480 px · Mobile 960 × 420 px",
+  },
+];
+
 export const PLAN_BANNER_SLOTS: BannerSlotMeta[] = [
   ...PLAN_MINI_BANNER_SLOTS,
   ...PLAN_FULL_BANNER_SLOTS,
@@ -367,6 +385,7 @@ export const ALL_BANNER_SLOTS: BannerSlotMeta[] = [
   ...PLAN_BANNER_SLOTS,
   ...LOGIN_BANNER_SLOTS,
   ...DOWNLOADER_BANNER_SLOTS,
+  ...CHECKOUT_BANNER_SLOTS,
 ];
 
 export function isBannerVideoUrl(url?: string | null): boolean {

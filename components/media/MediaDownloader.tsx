@@ -17,6 +17,8 @@ import {
   HardDriveDownload,
   ChevronDown,
   ArrowRightLeft,
+  Globe,
+  Share2,
 } from "lucide-react";
 import {
   fetchMediaMetadata,
@@ -33,31 +35,26 @@ import {
 } from "../../lib/mediaExtractor";
 import { resolveBannerVariantForViewport } from "../../lib/globalBanners";
 import { useGlobalBanners } from "../../store/GlobalBannersContext";
+import { useAuth } from "../../store/AuthContext";
+import {
+  createEmptyMediaState,
+  fetchPrivateMediaStateFromCloud,
+  loadPrivateMediaStateLocal,
+  resolveHydratedMediaState,
+  savePrivateMediaStateLocal,
+  savePrivateMediaStateToCloud,
+  type PrivateMediaState,
+} from "../../lib/mediaUserStorage";
 import {
   BannerEditPencilButton,
   BannerSlotIcon,
   TopBannerBackground,
 } from "../banners/GlobalBannerOverlay";
+import { SocialMediaEngines } from "./SocialMediaEngines";
 
 type MediaSection = "video" | "audio" | "image";
+type EngineFamily = "universal" | "social";
 
-const LEGACY_QUEUE_KEY = "gm_batch_downloads_queue_v2";
-const SECTION_QUEUE_KEYS: Record<MediaSection, string> = {
-  video: "gm_downloads_queue_video_v3",
-  audio: "gm_downloads_queue_audio_v3",
-  image: "gm_downloads_queue_image_v3",
-};
-const SECTION_URLS_KEYS: Record<MediaSection, string> = {
-  video: "gm_downloads_urls_video_v1",
-  audio: "gm_downloads_urls_audio_v1",
-  image: "gm_downloads_urls_image_v1",
-};
-const SECTION_QUALITY_KEYS: Record<MediaSection, string> = {
-  video: "gm_downloads_quality_video_v1",
-  audio: "gm_downloads_quality_audio_v1",
-  image: "gm_downloads_quality_image_v1",
-};
-const CONNECTIONS_STORAGE_KEY = "gm_downloads_mdm_connections_v1";
 const CONNECTION_PRESETS = [4, 8, 12, 16] as const;
 
 const QUALITY_OPTIONS: Record<
@@ -85,103 +82,7 @@ const QUALITY_OPTIONS: Record<
   ],
 };
 
-function sanitizeQueueItems(items: BatchDownloadTask[]): BatchDownloadTask[] {
-  return items.map((item) =>
-    item.status === "downloading" || item.status === "extracting"
-      ? {
-          ...item,
-          status: "paused",
-          activeConnections: 0,
-          transferRate: "0.0 MB/s",
-          statusText: "Download pausado (pronto para retomar segmentos)",
-        }
-      : item
-  );
-}
 
-function loadInitialConnections(): number {
-  try {
-    const raw = parseInt(localStorage.getItem(CONNECTIONS_STORAGE_KEY) || "8", 10);
-    if (CONNECTION_PRESETS.includes(raw as (typeof CONNECTION_PRESETS)[number])) {
-      return raw;
-    }
-  } catch {}
-  return 8;
-}
-
-function loadInitialQueues(): Record<MediaSection, BatchDownloadTask[]> {
-  const result: Record<MediaSection, BatchDownloadTask[]> = {
-    video: [],
-    audio: [],
-    image: [],
-  };
-
-  try {
-    let hasSectionData = false;
-    (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-      const raw = localStorage.getItem(SECTION_QUEUE_KEYS[sec]);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          result[sec] = sanitizeQueueItems(parsed);
-          hasSectionData = true;
-        }
-      }
-    });
-
-    if (!hasSectionData) {
-      const legacyRaw = localStorage.getItem(LEGACY_QUEUE_KEY);
-      if (legacyRaw) {
-        const parsed: BatchDownloadTask[] = JSON.parse(legacyRaw);
-        if (Array.isArray(parsed)) {
-          const clean = sanitizeQueueItems(parsed);
-          result.video = clean.filter((t) => t.formatType === "video");
-          result.audio = clean.filter((t) => t.formatType === "audio");
-          result.image = clean.filter((t) => t.formatType === "image");
-        }
-      }
-    }
-  } catch {}
-
-  return result;
-}
-
-function loadInitialUrls(): Record<MediaSection, string[]> {
-  const result: Record<MediaSection, string[]> = {
-    video: [""],
-    audio: [""],
-    image: [""],
-  };
-  try {
-    (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-      const raw = localStorage.getItem(SECTION_URLS_KEYS[sec]);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          result[sec] = parsed.map((v) => String(v ?? ""));
-        }
-      }
-    });
-  } catch {}
-  return result;
-}
-
-function loadInitialQualities(): Record<MediaSection, string> {
-  const defaults: Record<MediaSection, string> = {
-    video: "best",
-    audio: "320k",
-    image: "8k",
-  };
-  try {
-    (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-      const saved = localStorage.getItem(SECTION_QUALITY_KEYS[sec]);
-      if (saved && QUALITY_OPTIONS[sec].some((o) => o.key === saved)) {
-        defaults[sec] = saved;
-      }
-    });
-  } catch {}
-  return defaults;
-}
 
 function getDetectedKindLabel(meta?: MediaMetadata): string | null {
   if (!meta) return null;
@@ -212,6 +113,9 @@ function formatQualityDisplay(section: MediaSection, quality: string): string {
 }
 
 export const MediaDownloader: React.FC = React.memo(() => {
+  const { user, tenantId } = useAuth();
+  const userScopeId = user?.id || tenantId || null;
+
   const { banners, isMobileViewport, canEditBanners } = useGlobalBanners();
   const downloaderBannerVariant = resolveBannerVariantForViewport(
     banners.slots.motor_download,
@@ -219,15 +123,53 @@ export const MediaDownloader: React.FC = React.memo(() => {
   );
   const hasCustomBanner = Boolean(downloaderBannerVariant?.url);
 
-  // Painel recolhível: clicar em "Motor de Download" expande os botões VÍDEO, ÁUDIO e IMAGEM
+  // Painel recolhível: clicar em "Motor de Download" expande os motores (Universal e Redes Sociais)
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [engineFamily, setEngineFamily] = useState<EngineFamily>("universal");
   const [activeSection, setActiveSection] = useState<MediaSection>("video");
 
-  // Estado separado por seção (Links, Qualidades, Filas persistentes) + Conexões paralelas MDM
-  const [urlsBySection, setUrlsBySection] = useState<Record<MediaSection, string[]>>(loadInitialUrls);
-  const [qualityBySection, setQualityBySection] = useState<Record<MediaSection, string>>(loadInitialQualities);
-  const [queuesBySection, setQueuesBySection] = useState<Record<MediaSection, BatchDownloadTask[]>>(loadInitialQueues);
-  const [mdmConnections, setMdmConnections] = useState<number>(loadInitialConnections);
+  // Estado 100% PRIVADO por conta de usuário (Links, Qualidades, Filas persistentes e Conexões MDM)
+  const initialPrivateState = React.useMemo(
+    () => (userScopeId ? loadPrivateMediaStateLocal(userScopeId) : createEmptyMediaState()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const [urlsBySection, setUrlsBySection] = useState<Record<MediaSection, string[]>>(
+    () => initialPrivateState.urls
+  );
+  const [qualityBySection, setQualityBySection] = useState<Record<MediaSection, string>>(
+    () => initialPrivateState.qualities
+  );
+  const [queuesBySection, setQueuesBySection] = useState<Record<MediaSection, BatchDownloadTask[]>>(
+    () => initialPrivateState.queues
+  );
+  const [mdmConnections, setMdmConnections] = useState<number>(
+    () => initialPrivateState.mdmConnections
+  );
+
+  const hydratedScopeRef = useRef<string | null>(null);
+  const cloudReadyScopeRef = useRef<string | null>(null);
+  const skipNextPersistRef = useRef<boolean>(true);
+  const mutatedDuringHydrationRef = useRef<boolean>(false);
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const pendingCloudSyncRef = useRef<{
+    userId: string;
+    tenantId?: string | null;
+    userEmail?: string | null;
+    state: PrivateMediaState;
+  } | null>(null);
+
+  const flushPendingCloudSync = () => {
+    if (cloudSyncTimerRef.current) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+      cloudSyncTimerRef.current = null;
+    }
+    const pending = pendingCloudSyncRef.current;
+    if (pending) {
+      pendingCloudSyncRef.current = null;
+      void savePrivateMediaStateToCloud(pending);
+    }
+  };
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [startingSection, setStartingSection] = useState<MediaSection | null>(null);
@@ -242,7 +184,11 @@ export const MediaDownloader: React.FC = React.memo(() => {
 
   useEffect(() => {
     const timers = completionTimersRef.current;
+    const handlePageHide = () => flushPendingCloudSync();
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      flushPendingCloudSync();
       (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
         if (timers[sec]) window.clearTimeout(timers[sec]);
       });
@@ -265,36 +211,121 @@ export const MediaDownloader: React.FC = React.memo(() => {
   >({});
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
 
-  // Persiste filas, links, qualidades e conexões MDM no localStorage
+  // Ao abrir ou trocar de conta: NUNCA apaga os registros salvos da conta anterior no armazenamento;
+  // apenas carrega os registros preservados da conta ativa (local + nuvem privada).
   useEffect(() => {
-    try {
-      (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-        localStorage.setItem(SECTION_QUEUE_KEYS[sec], JSON.stringify(queuesBySection[sec]));
-      });
-    } catch {}
-  }, [queuesBySection]);
+    let cancelled = false;
 
-  useEffect(() => {
-    try {
-      (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-        localStorage.setItem(SECTION_URLS_KEYS[sec], JSON.stringify(urlsBySection[sec]));
+    // Salva imediatamente qualquer sincronização pendente da conta anterior antes de alternar
+    if (hydratedScopeRef.current && hydratedScopeRef.current !== userScopeId) {
+      flushPendingCloudSync();
+      activeControllers.current.forEach((ctrl) => {
+        try {
+          ctrl.abort();
+        } catch {}
       });
-    } catch {}
-  }, [urlsBySection]);
+      activeControllers.current.clear();
+      activeBlobs.current.clear();
+      setLinkPreviews({});
+      setBrokenThumbs({});
+    }
 
-  useEffect(() => {
-    try {
-      (["video", "audio", "image"] as MediaSection[]).forEach((sec) => {
-        localStorage.setItem(SECTION_QUALITY_KEYS[sec], qualityBySection[sec]);
+    if (!userScopeId) {
+      // Ao sair da conta, preserva intactos todos os registros gravados em localStorage e no Supabase
+      hydratedScopeRef.current = null;
+      cloudReadyScopeRef.current = null;
+      skipNextPersistRef.current = true;
+      mutatedDuringHydrationRef.current = false;
+      return;
+    }
+
+    const localState = loadPrivateMediaStateLocal(userScopeId);
+    mutatedDuringHydrationRef.current = false;
+    skipNextPersistRef.current = true;
+    setUrlsBySection(localState.urls);
+    setQualityBySection(localState.qualities);
+    setQueuesBySection(localState.queues);
+    setMdmConnections(localState.mdmConnections);
+    hydratedScopeRef.current = userScopeId;
+
+    // Hidrata os registros preservados na conta do usuário no Supabase sem sobrescrever com vazio
+    if (user?.id) {
+      cloudReadyScopeRef.current = null;
+      void fetchPrivateMediaStateFromCloud(user.id).then((cloudState) => {
+        if (cancelled) return;
+        const { state: resolved, shouldPushLocalToCloud } = resolveHydratedMediaState(
+          localState,
+          cloudState
+        );
+
+        if (!mutatedDuringHydrationRef.current && resolved !== localState) {
+          skipNextPersistRef.current = true;
+          setUrlsBySection(resolved.urls);
+          setQualityBySection(resolved.qualities);
+          setQueuesBySection(resolved.queues);
+          setMdmConnections(resolved.mdmConnections);
+          if (resolved.updatedAt) {
+            savePrivateMediaStateLocal(userScopeId, resolved);
+          }
+        }
+        cloudReadyScopeRef.current = userScopeId;
+
+        if (shouldPushLocalToCloud && !mutatedDuringHydrationRef.current) {
+          void savePrivateMediaStateToCloud({
+            userId: user.id,
+            tenantId,
+            userEmail: user.email,
+            state: resolved,
+          });
+        }
       });
-    } catch {}
-  }, [qualityBySection]);
+    } else {
+      cloudReadyScopeRef.current = userScopeId;
+    }
 
+    return () => {
+      cancelled = true;
+    };
+  }, [userScopeId, user?.id]);
+
+  // Persiste alterações reais do usuário (novos downloads, pausas, links e exclusões manuais)
+  // mantendo os registros salvos permanentemente na conta até que o usuário apague manualmente.
   useEffect(() => {
-    try {
-      localStorage.setItem(CONNECTIONS_STORAGE_KEY, String(mdmConnections));
-    } catch {}
-  }, [mdmConnections]);
+    if (!userScopeId || hydratedScopeRef.current !== userScopeId) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
+
+    if (cloudReadyScopeRef.current !== userScopeId) {
+      mutatedDuringHydrationRef.current = true;
+    }
+
+    const snapshot: PrivateMediaState = {
+      queues: queuesBySection,
+      urls: urlsBySection,
+      qualities: qualityBySection,
+      mdmConnections,
+      updatedAt: new Date().toISOString(),
+    };
+
+    savePrivateMediaStateLocal(userScopeId, snapshot);
+
+    if (user?.id && cloudReadyScopeRef.current === userScopeId) {
+      pendingCloudSyncRef.current = {
+        userId: user.id,
+        tenantId,
+        userEmail: user.email,
+        state: snapshot,
+      };
+      if (cloudSyncTimerRef.current) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+      }
+      cloudSyncTimerRef.current = window.setTimeout(() => {
+        flushPendingCloudSync();
+      }, 600);
+    }
+  }, [queuesBySection, urlsBySection, qualityBySection, mdmConnections, userScopeId, user?.id, user?.email, tenantId]);
 
   useEffect(() => {
     if (toastMessage) {
@@ -434,6 +465,20 @@ export const MediaDownloader: React.FC = React.memo(() => {
     setQueuesBySection((prev) => ({
       ...prev,
       [sec]: prev[sec].map((item) => (item.id === id ? { ...item, ...updates } : item)),
+    }));
+  };
+
+  // Registra downloads concluídos no Motor de Redes Sociais na fila privada e permanente da conta
+  const handleRecordSocialCompletedTask = (task: BatchDownloadTask) => {
+    const targetSec: MediaSection =
+      task.formatType === "audio"
+        ? "audio"
+        : task.formatType === "image"
+        ? "image"
+        : "video";
+    setQueuesBySection((prev) => ({
+      ...prev,
+      [targetSec]: [task, ...prev[targetSec]],
     }));
   };
 
@@ -1216,12 +1261,12 @@ export const MediaDownloader: React.FC = React.memo(() => {
           )}
 
           <div className="relative z-10 flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-            <div className="gm-dl-hero-icon w-12 h-12 sm:w-14 sm:h-14 rounded-[15px] sm:rounded-[18px] bg-white flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="gm-dl-hero-icon w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] rounded-[15px] sm:rounded-[18px] flex items-center justify-center shrink-0 overflow-hidden">
               <BannerSlotIcon
                 slotId="motor_download"
                 alt="Motor de Download"
                 fallback={
-                  <HardDriveDownload size={22} strokeWidth={2.2} className="sm:w-6 sm:h-6" />
+                  <HardDriveDownload size={22} strokeWidth={2.1} className="sm:w-[27px] sm:h-[27px]" />
                 }
               />
             </div>
@@ -1250,13 +1295,15 @@ export const MediaDownloader: React.FC = React.memo(() => {
                 )}
               </div>
 
-              <div className="gm-dl-hero-sub text-[12px] sm:text-[13px] font-semibold mt-1 flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <div className="gm-dl-hero-sub text-[12px] sm:text-[13px] font-semibold mt-1 flex items-center gap-1.5 sm:gap-2 flex-wrap pr-1">
+                <span className="inline-flex items-center gap-x-1.5 gap-y-0.5 flex-wrap leading-snug">
                   <span>Vídeo</span>
                   <span aria-hidden="true" className="opacity-55">·</span>
                   <span>Áudio</span>
                   <span aria-hidden="true" className="opacity-55">·</span>
                   <span>Imagem</span>
+                  <span aria-hidden="true" className="opacity-55">·</span>
+                  <span>Redes Sociais</span>
                 </span>
 
                 {/* Status compacto inline no mobile (sem esmagar o título) */}
@@ -1311,6 +1358,97 @@ export const MediaDownloader: React.FC = React.memo(() => {
       {/* 2. CORPO PREMIUM EXPANDIDO */}
       {isExpanded && (
         <div className="gm-dl-body px-3.5 sm:px-6 pb-5 sm:pb-6 pt-4 sm:pt-5 space-y-4 animate-fadeIn">
+          {/* Seletor Principal de Motores Separados: Motor Universal vs Motor de Redes Sociais */}
+          <div className="gm-dl-family-track grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-1.5 rounded-[18px]">
+            <button
+              type="button"
+              onClick={() => setEngineFamily("universal")}
+              aria-pressed={engineFamily === "universal"}
+              className={`gm-dl-family-btn flex items-center gap-3 px-3.5 py-2.5 rounded-[14px] text-left transition-all duration-200 cursor-pointer ${
+                engineFamily === "universal" ? "gm-dl-family-btn--active" : ""
+              }`}
+            >
+              <span
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                  engineFamily === "universal"
+                    ? "bg-[var(--gm-primary,#FE540B)] text-white"
+                    : "gm-dl-family-ico"
+                }`}
+              >
+                <Globe
+                  size={17}
+                  strokeWidth={2.2}
+                  className={engineFamily === "universal" ? "!text-white" : ""}
+                />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="gm-dl-family-title text-[13.5px] font-extrabold tracking-[-0.015em] leading-tight truncate">
+                  Motor Universal
+                </div>
+                <div className="gm-dl-family-sub text-[11.5px] font-medium truncate mt-0.5">
+                  Vídeo · Áudio · Imagem · Fila em lote
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEngineFamily("social")}
+              aria-pressed={engineFamily === "social"}
+              className={`gm-dl-family-btn flex items-center gap-3 px-3.5 py-2.5 rounded-[14px] text-left transition-all duration-200 cursor-pointer ${
+                engineFamily === "social" ? "gm-dl-family-btn--active" : ""
+              }`}
+            >
+              <span
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                  engineFamily === "social"
+                    ? "bg-gradient-to-br from-rose-500 to-orange-500 text-white"
+                    : "gm-dl-family-ico"
+                }`}
+              >
+                <Share2
+                  size={17}
+                  strokeWidth={2.2}
+                  className={engineFamily === "social" ? "!text-white" : ""}
+                />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="gm-dl-family-title text-[13.5px] font-extrabold tracking-[-0.015em] leading-tight truncate">
+                    Motor Redes Sociais
+                  </span>
+                  <span className="gm-dl-family-badge text-[9.5px] font-extrabold uppercase tracking-[0.06em] px-1.5 py-0.5 rounded shrink-0">
+                    HD Pro
+                  </span>
+                </div>
+                <div className="gm-dl-family-sub text-[11.5px] font-medium truncate mt-0.5">
+                  YouTube · Instagram · Facebook · TikTok
+                </div>
+              </div>
+            </button>
+          </div>
+
+          {engineFamily === "social" ? (
+            <SocialMediaEngines
+              connections={mdmConnections}
+              onRecordCompletedTask={handleRecordSocialCompletedTask}
+              savedTasks={[
+                ...queuesBySection.video,
+                ...queuesBySection.audio,
+                ...queuesBySection.image,
+              ].filter((t) => t.status === "completed")}
+              onRemoveSavedTask={(task) => {
+                const sec: MediaSection =
+                  task.formatType === "audio"
+                    ? "audio"
+                    : task.formatType === "image"
+                    ? "image"
+                    : "video";
+                handleRemoveTask(sec, task.id);
+              }}
+            />
+          ) : (
+            <>
           {/* Cápsula Segmentada Vídeo · Áudio · Imagem (zero sobreposição, 100% proporcional) */}
           <div className="gm-dl-seg grid grid-cols-3 gap-1.5 p-1.5 rounded-[16px]">
             {(["video", "audio", "image"] as MediaSection[]).map((sec) => {
@@ -2117,6 +2255,8 @@ export const MediaDownloader: React.FC = React.memo(() => {
                 })}
               </div>
             </div>
+          )}
+            </>
           )}
         </div>
       )}

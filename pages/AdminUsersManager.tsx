@@ -5,7 +5,7 @@ import {
   Users, ShieldCheck, Clock, CheckCircle2, AlertTriangle, AlertCircle, 
   Search, RefreshCw, Calendar, Plus, ChevronRight, 
   Crown, Check, X, ShieldAlert, ArrowLeft, Trash2, KeyRound, ExternalLink, Copy,
-  Phone, Mail, CheckCheck, PauseCircle, Layers, ArrowUpRight, Bell, Send
+  Phone, Mail, CheckCheck, PauseCircle, Layers, ArrowUpRight, Bell, Send, CreditCard
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -19,6 +19,8 @@ import { isUserAdminEmail } from "../constants";
 import { sendRemoteUserNotification } from "../lib/syncHub";
 import { WhatsAppIcon } from "../components/ui/WhatsAppIcon";
 import { BannerSlotIcon, TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
+import { fetchAdminMercadoPagoOrders, type MpOrderRecord } from "../lib/mercadoPagoClient";
+import AdminMercadoPagoPanel from "../components/admin/AdminMercadoPagoPanel";
 
 function formatPhoneBR(value: string) {
   const digits = (value || "").replace(/\D/g, "").slice(0, 11);
@@ -37,6 +39,13 @@ export default function AdminUsersManager() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"todos" | "solicitou_liberacao" | "teste" | "ativo" | "expirado">("todos");
+
+  // Aba principal do painel: Usuários & Assinaturas vs Pagamentos Mercado Pago
+  const [activeSection, setActiveSection] = useState<"users" | "mercadopago">("users");
+  const [mpOrders, setMpOrders] = useState<MpOrderRecord[]>([]);
+  const [mpLoading, setMpLoading] = useState(false);
+  const [mpConfigured, setMpConfigured] = useState(false);
+  const [mpMode, setMpMode] = useState<"live" | "sandbox" | "unconfigured">("unconfigured");
 
   // Modais de ação administrativa
   const [approvalModalUser, setApprovalModalUser] = useState<RegisteredUserRecord | null>(null);
@@ -69,6 +78,22 @@ export default function AdminUsersManager() {
   const [activeNotifyPreset, setActiveNotifyPreset] = useState<"vencimento" | "pagamento" | "mudanca_plano" | "aviso_geral" | null>(null);
   const [isSendingNotify, setIsSendingNotify] = useState<boolean>(false);
 
+  const loadMpOrders = async () => {
+    setMpLoading(true);
+    try {
+      const res = await fetchAdminMercadoPagoOrders();
+      if (res.ok) {
+        setMpOrders(res.orders);
+        setMpConfigured(res.configured);
+        setMpMode(res.mode);
+      }
+    } catch (err) {
+      console.error("Erro ao carregar pedidos Mercado Pago:", err);
+    } finally {
+      setMpLoading(false);
+    }
+  };
+
   const loadUsers = async () => {
     setLoading(true);
     try {
@@ -81,8 +106,14 @@ export default function AdminUsersManager() {
     }
   };
 
+  const handleRefreshAll = () => {
+    void loadUsers();
+    void loadMpOrders();
+  };
+
   useEffect(() => {
-    loadUsers();
+    void loadUsers();
+    void loadMpOrders();
 
     const handleRegistryUpdated = (e: any) => {
       if (e?.detail) setUsersList(e.detail);
@@ -161,6 +192,33 @@ export default function AdminUsersManager() {
     setApprovalDurationDays(30);
     setAdminNotes("");
     setApprovalPhone(userRecord.phone ? formatPhoneBR(userRecord.phone) : "");
+    setApprovalSendWhatsApp(true);
+    setApprovalSendSystem(true);
+  };
+
+  const handleManualApproveMpOrder = (order: MpOrderRecord) => {
+    const existingUser = usersList.find(
+      (u) => u.email.toLowerCase() === order.user_email.toLowerCase()
+    );
+    const targetRecord: RegisteredUserRecord = existingUser || {
+      id: order.user_id || `mp_${order.id}`,
+      email: order.user_email,
+      name: order.user_name || order.user_email.split("@")[0],
+      tenantId: order.tenant_id || undefined,
+      phone: order.whatsapp || undefined,
+      planId: order.plan_id,
+      planName: PLANS_DATA[order.plan_id]?.name || order.plan_name,
+      daysRemaining: 0,
+      requestedPlanId: order.plan_id,
+      status: "solicitou_liberacao",
+      createdAt: order.created_at,
+      expiresAt: new Date().toISOString(),
+    };
+    setApprovalModalUser(targetRecord);
+    setSelectedPlanForApproval(order.plan_id);
+    setApprovalDurationDays(order.period_days || 30);
+    setAdminNotes(`Pedido Mercado Pago: ${order.id}`);
+    setApprovalPhone(order.whatsapp ? formatPhoneBR(order.whatsapp) : targetRecord.phone ? formatPhoneBR(targetRecord.phone) : "");
     setApprovalSendWhatsApp(true);
     setApprovalSendSystem(true);
   };
@@ -503,12 +561,12 @@ export default function AdminUsersManager() {
           <div className="gm-hero-desktop-actions hidden md:flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={loadUsers}
-              disabled={loading}
+              onClick={handleRefreshAll}
+              disabled={loading || mpLoading}
               className="forge-btn forge-btn--secondary !h-11 !px-4 !rounded-[14px] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              title="Atualizar lista de usuários"
+              title="Atualizar usuários e pagamentos Mercado Pago"
             >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={14} className={loading || mpLoading ? "animate-spin" : ""} />
               <span>Atualizar</span>
             </button>
 
@@ -528,12 +586,12 @@ export default function AdminUsersManager() {
       <div className="grid grid-cols-2 gap-2.5 md:hidden">
         <button
           type="button"
-          onClick={loadUsers}
-          disabled={loading}
+          onClick={handleRefreshAll}
+          disabled={loading || mpLoading}
           className="gm-adm-mobile-top-btn gm-adm-surface"
-          title="Atualizar lista de usuários"
+          title="Atualizar usuários e pagamentos Mercado Pago"
         >
-          <RefreshCw size={15} className={`gm-adm-refresh-ico shrink-0 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw size={15} className={`gm-adm-refresh-ico shrink-0 ${loading || mpLoading ? "animate-spin" : ""}`} />
           <span className="gm-adm-title truncate">Atualizar</span>
         </button>
 
@@ -547,6 +605,70 @@ export default function AdminUsersManager() {
         </Link>
       </div>
 
+      {/* SELETOR DE SEÇÃO: USUÁRIOS & ASSINATURAS | PAGAMENTOS MERCADO PAGO */}
+      <div className="gm-adm-surface rounded-[16px] p-1.5 border border-white/[0.08] grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setActiveSection("users")}
+          className={`h-11 px-3 sm:px-4 rounded-[12px] font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeSection === "users"
+              ? "bg-[var(--gm-primary,#FE540B)] text-[#0B0B0C] shadow-sm"
+              : "text-[#CBD5E1] hover:bg-white/[0.05] hover:text-white"
+          }`}
+        >
+          <Users size={15} className="shrink-0" />
+          <span className="truncate">Usuários & Assinaturas</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10.5px] font-mono font-black tabular-nums ${
+              activeSection === "users"
+                ? "bg-black/20 text-[#0B0B0C]"
+                : "bg-white/[0.08] text-white"
+            }`}
+          >
+            {stats.total}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveSection("mercadopago");
+            void loadMpOrders();
+          }}
+          className={`h-11 px-3 sm:px-4 rounded-[12px] font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeSection === "mercadopago"
+              ? "bg-[var(--gm-primary,#FE540B)] text-[#0B0B0C] shadow-sm"
+              : "text-[#CBD5E1] hover:bg-white/[0.05] hover:text-white"
+          }`}
+        >
+          <CreditCard size={15} className="shrink-0" />
+          <span className="truncate">Pagamentos Mercado Pago</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10.5px] font-mono font-black tabular-nums ${
+              activeSection === "mercadopago"
+                ? "bg-black/20 text-[#0B0B0C]"
+                : mpOrders.some((o) => o.status === "pending")
+                ? "bg-amber-500/25 text-amber-300"
+                : "bg-white/[0.08] text-white"
+            }`}
+          >
+            {mpOrders.length}
+          </span>
+        </button>
+      </div>
+
+      {activeSection === "mercadopago" ? (
+        <AdminMercadoPagoPanel
+          orders={mpOrders}
+          loading={mpLoading}
+          mpConfigured={mpConfigured}
+          mpMode={mpMode}
+          onRefresh={() => void loadMpOrders()}
+          onOrderVerified={handleRefreshAll}
+          onManualApproveOrder={handleManualApproveMpOrder}
+        />
+      ) : (
+        <>
       {/* 2. RESUMO EXECUTIVO (KPIs INTERATIVOS — MOBILE COMPACTO SEM TRUNCAMENTO / DESKTOP 5 COLUNAS) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
         {[
@@ -1196,6 +1318,8 @@ export default function AdminUsersManager() {
           </>
         )}
       </div>
+        </>
+      )}
 
       {/* =========================================================================
           MODAIS ADMINISTRATIVOS (DARK + LIGHT MODE PARITY & FIELD DISTRIBUTION)

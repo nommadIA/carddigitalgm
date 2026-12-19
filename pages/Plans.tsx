@@ -18,6 +18,7 @@ import { usePlanAccess } from "../hooks/usePlanAccess";
 import { supabase } from "../lib/supabase";
 import { readBudgetsLocal } from "../lib/budgetsCache";
 import PlanCheckoutModal from "../components/plans/PlanCheckoutModal";
+import { verifyMercadoPagoOrder, type MpOrderRecord } from "../lib/mercadoPagoClient";
 import ModalResizeHandles from "../components/ui/ModalResizeHandles";
 import { useModalResize } from "../hooks/useModalResize";
 import { pushToast } from "../store/toast";
@@ -74,6 +75,12 @@ export default function Plans() {
   const { banners, isMobileViewport } = useGlobalBanners();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<PlanId | null>(null);
+  const [resumedMpOrder, setResumedMpOrder] = useState<MpOrderRecord | null>(null);
+  const [mpReturnBanner, setMpReturnBanner] = useState<{
+    state: "checking" | "approved" | "pending" | "error";
+    message: string;
+    order?: MpOrderRecord | null;
+  } | null>(null);
   const [config, setConfig] = useState(() => getStoredPlansConfig());
   const [usageStats, setUsageStats] = useState({ monthlyBudgets: 0, activeClients: 0 });
 
@@ -113,12 +120,101 @@ export default function Plans() {
       checkoutParam === "intermediario" ||
       checkoutParam === "avancado"
     ) {
+      setResumedMpOrder(null);
       setSelectedPlanForCheckout(checkoutParam);
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("checkout");
       setSearchParams(nextParams, { replace: true });
     }
   }, [searchParams, setSearchParams]);
+
+  // Retorno automático do Mercado Pago (?mp_return=1&order_id=...)
+  useEffect(() => {
+    const mpReturn = searchParams.get("mp_return");
+    const orderId = searchParams.get("order_id");
+    if (mpReturn !== "1" || !orderId) return;
+
+    const paymentId = searchParams.get("payment_id") || searchParams.get("collection_id");
+    const preapprovalId = searchParams.get("preapproval_id");
+
+    // Limpa os parâmetros da URL para evitar reexecução ao recarregar
+    const cleaned = new URLSearchParams(searchParams);
+    [
+      "mp_return",
+      "order_id",
+      "mp_status",
+      "payment_id",
+      "collection_id",
+      "collection_status",
+      "status",
+      "external_reference",
+      "payment_type",
+      "merchant_order_id",
+      "preference_id",
+      "preapproval_id",
+      "site_id",
+      "processing_mode",
+      "merchant_account_id",
+    ].forEach((k) => cleaned.delete(k));
+    setSearchParams(cleaned, { replace: true });
+
+    let active = true;
+    setMpReturnBanner({
+      state: "checking",
+      message: "Confirmando seu pagamento junto ao Mercado Pago...",
+    });
+
+    verifyMercadoPagoOrder({
+      orderId,
+      paymentId,
+      preapprovalId,
+    })
+      .then((res) => {
+        if (!active) return;
+        if (res.ok && res.approved) {
+          setMpReturnBanner({
+            state: "approved",
+            message:
+              res.message ||
+              `Pagamento aprovado! Seu Plano ${res.order?.plan_name || ""} foi liberado automaticamente.`,
+            order: res.order || null,
+          });
+          refreshLocal();
+          void refreshCloud();
+          pushToast({
+            title: "Assinatura Ativada!",
+            message: res.message || "Seu pagamento no Mercado Pago foi confirmado.",
+            type: "success",
+          });
+        } else if (res.ok) {
+          setMpReturnBanner({
+            state: "pending",
+            message:
+              res.message ||
+              "Seu pedido ainda está aguardando confirmação do Mercado Pago. Assim que o banco confirmar, seu acesso é liberado automaticamente.",
+            order: res.order || null,
+          });
+        } else {
+          setMpReturnBanner({
+            state: "error",
+            message:
+              res.error || "Não foi possível confirmar automaticamente. Você pode verificar novamente.",
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setMpReturnBanner({
+            state: "error",
+            message: "Erro temporário ao consultar o Mercado Pago. Tente novamente.",
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [searchParams, setSearchParams, refreshLocal, refreshCloud]);
 
   // Estado para acordeões expansíveis (Comparativo e FAQ)
   const [isCompareOpen, setIsCompareOpen] = useState(false);
@@ -280,6 +376,7 @@ export default function Plans() {
   }, [isAdminEditOpen]);
 
   const handleOpenCheckout = (planId: PlanId) => {
+    setResumedMpOrder(null);
     setSelectedPlanForCheckout(planId);
   };
 
@@ -349,6 +446,73 @@ export default function Plans() {
       subtitle="Escolha o plano ideal, acompanhe suas cotas e gerencie sua assinatura"
     >
       <div className="w-full flex flex-col gap-4 sm:gap-6 pb-24 sm:pb-20 select-text">
+        {/* BANNER DE RETORNO DO MERCADO PAGO */}
+        {mpReturnBanner && (
+          <div
+            className={`w-full rounded-[16px] p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              mpReturnBanner.state === "approved"
+                ? "bg-emerald-500/12 border-emerald-500/40 text-emerald-100"
+                : mpReturnBanner.state === "pending"
+                ? "bg-amber-500/12 border-amber-500/40 text-amber-100"
+                : mpReturnBanner.state === "checking"
+                ? "bg-sky-500/12 border-sky-500/40 text-sky-100"
+                : "bg-red-500/12 border-red-500/40 text-red-100"
+            }`}
+          >
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <CheckCircle2
+                size={20}
+                className={`shrink-0 ${
+                  mpReturnBanner.state === "approved"
+                    ? "text-emerald-400"
+                    : mpReturnBanner.state === "pending"
+                    ? "text-amber-400"
+                    : mpReturnBanner.state === "checking"
+                    ? "text-sky-400 animate-pulse"
+                    : "text-red-400"
+                }`}
+              />
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-xs font-mono font-black uppercase tracking-wider">
+                  Mercado Pago ·{" "}
+                  {mpReturnBanner.state === "approved"
+                    ? "Pagamento Confirmado"
+                    : mpReturnBanner.state === "pending"
+                    ? "Pagamento Pendente"
+                    : mpReturnBanner.state === "checking"
+                    ? "Verificando"
+                    : "Atenção"}
+                </span>
+                <span className="text-xs sm:text-sm font-medium opacity-95">
+                  {mpReturnBanner.message}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {mpReturnBanner.state === "pending" && mpReturnBanner.order && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResumedMpOrder(mpReturnBanner.order || null);
+                    setSelectedPlanForCheckout(mpReturnBanner.order!.plan_id);
+                  }}
+                  className="h-9 px-3.5 rounded-[8px] bg-amber-400 text-[#0B0B0C] font-black text-xs cursor-pointer hover:brightness-105 transition-all"
+                >
+                  Abrir pedido
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMpReturnBanner(null)}
+                className="w-8 h-8 rounded-[8px] bg-black/25 hover:bg-black/40 flex items-center justify-center cursor-pointer"
+                aria-label="Fechar aviso"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 1. HERO BANNER — SUPERFÍCIE DESTAQUE LARANJA SUTIL */}
         <div 
           className="relative w-full rounded-[20px] p-4 sm:p-8 border border-white/[0.08] gm-surface-accent overflow-hidden"
@@ -1215,8 +1379,12 @@ export default function Plans() {
       {selectedPlanForCheckout && (
         <PlanCheckoutModal
           isOpen={Boolean(selectedPlanForCheckout)}
-          onClose={() => setSelectedPlanForCheckout(null)}
+          onClose={() => {
+            setSelectedPlanForCheckout(null);
+            setResumedMpOrder(null);
+          }}
           selectedPlanId={selectedPlanForCheckout}
+          initialOrder={resumedMpOrder}
           onPlanActivated={() => {
             refreshLocal();
             void refreshCloud();

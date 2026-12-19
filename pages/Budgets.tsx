@@ -1717,10 +1717,12 @@ export default function Budgets() {
             <button
               type="button"
               onClick={openNewBudgetWithCheck}
-              className="gm-primary-solid-btn h-11 lg:h-12 px-5 lg:px-6 rounded-full font-extrabold text-[13.5px] lg:text-[14px] tracking-[-0.015em] inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-10px_rgba(254,84,11,0.55)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+              className="gm-primary-solid-btn h-11 px-4 font-bold text-[14px] tracking-[-0.01em] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap group"
               title="Criar novo orçamento"
             >
-              <Plus size={17} strokeWidth={2.7} className="shrink-0" />
+              <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
+                <Plus size={18} strokeWidth={2.5} className="w-[18px] h-[18px] shrink-0" />
+              </span>
               <span>Novo Orçamento</span>
             </button>
           </div>
@@ -1732,10 +1734,12 @@ export default function Budgets() {
         <button
           type="button"
           onClick={openNewBudgetWithCheck}
-          className="gm-primary-solid-btn gm-budgets-mobile-cta w-full h-[46px] px-5 rounded-full font-extrabold text-[14px] tracking-[-0.015em] inline-flex items-center justify-center gap-2 shadow-[0_12px_26px_-10px_rgba(254,84,11,0.52)] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+          className="gm-primary-solid-btn gm-budgets-mobile-cta w-full h-[46px] px-5 rounded-full font-extrabold text-[14px] tracking-[-0.015em] inline-flex items-center justify-center gap-2 shadow-[0_12px_26px_-10px_rgba(254,84,11,0.52)] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap group"
           title="Criar novo orçamento"
         >
-          <Plus size={18} strokeWidth={2.7} className="shrink-0" />
+          <span className="gm-plus-icon-wrapper inline-flex items-center justify-center shrink-0">
+            <Plus size={18} strokeWidth={2.7} className="shrink-0" />
+          </span>
           <span>Novo Orçamento</span>
         </button>
       </div>

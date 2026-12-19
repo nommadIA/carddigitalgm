@@ -13,8 +13,11 @@ import {
   handleMediaAuthStatus,
   handleMediaAuthCookies,
   ensureYtDlpBinary,
+  verifyMediaCaller,
 } from "./server/mediaEngine.ts";
+import { handleSocialMediaExtractHttp } from "./server/socialMediaEngine.ts";
 import { attachPushMiddlewares } from "./server/pushEngine.ts";
+import { attachMercadoPagoMiddlewares } from "./server/mercadoPagoEngine.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,6 +41,7 @@ const middlewareRegistry = {
 };
 
 attachPushMiddlewares(middlewareRegistry);
+attachMercadoPagoMiddlewares(middlewareRegistry);
 void ensureYtDlpBinary().catch((err) => {
   console.warn("[MediaEngine] yt-dlp warmup warning:", (err as Error)?.message || err);
 });
@@ -118,7 +122,7 @@ async function handleMediaRoutes(
   }
 
   if (pathname === "/api/media-auth-status") {
-    handleMediaAuthStatus(req, res);
+    await handleMediaAuthStatus(req, res);
     return true;
   }
 
@@ -136,6 +140,13 @@ async function handleMediaRoutes(
     if (req.method !== "POST") {
       res.statusCode = 405;
       res.end("Method Not Allowed");
+      return true;
+    }
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.end(JSON.stringify({ success: false, error: "Faça login na sua conta para usar o Motor de Download." }));
       return true;
     }
     let body = "";
@@ -171,7 +182,19 @@ async function handleMediaRoutes(
     return true;
   }
 
+  if (pathname === "/api/media-social") {
+    await handleSocialMediaExtractHttp(req, res);
+    return true;
+  }
+
   if (pathname === "/api/media-download") {
+    const caller = await verifyMediaCaller(req);
+    if (!caller) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.end(JSON.stringify({ success: false, error: "Faça login na sua conta para baixar mídias." }));
+      return true;
+    }
     await streamMediaDownload(req, res);
     return true;
   }
@@ -182,7 +205,7 @@ async function handleMediaRoutes(
   }
 
   if (pathname === "/api/media-job-status") {
-    handleMediaJobStatus(req, res);
+    await handleMediaJobStatus(req, res);
     return true;
   }
 
@@ -197,7 +220,7 @@ async function handleMediaRoutes(
   }
 
   if (pathname === "/api/media-job-file") {
-    handleMediaJobFile(req, res);
+    await handleMediaJobFile(req, res);
     return true;
   }
 
@@ -264,7 +287,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/health") {
       res.statusCode = 200;
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ ok: true, mediaEngine: true, pushEngine: true }));
+      res.end(JSON.stringify({ ok: true, mediaEngine: true, pushEngine: true, mercadoPago: true }));
       return;
     }
 

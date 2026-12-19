@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  CreditCard,
   Crown,
   ExternalLink,
   FileText,
@@ -41,6 +42,7 @@ import {
   BannerSlotId,
   BannerSlotMeta,
   CAROUSEL_BANNER_SLOTS,
+  CHECKOUT_BANNER_SLOTS,
   DEFAULT_ICON_CONFIG,
   DEFAULT_VARIANT,
   DOWNLOADER_BANNER_SLOTS,
@@ -58,6 +60,7 @@ import {
   uploadGlobalBannerIcon,
   uploadGlobalBannerImage,
 } from "../lib/globalBanners";
+import defaultCheckoutBanner from "../src/assets/images/checkout_premium_banner_1797617286558.jpg";
 import { useGlobalBanners } from "../store/GlobalBannersContext";
 import { useAuth } from "../store/AuthContext";
 
@@ -107,6 +110,8 @@ function getDefaultSlotIcon(slotId: BannerSlotId) {
       return ShieldCheck;
     case "motor_download":
       return HardDriveDownload;
+    case "checkout_mercadopago":
+      return CreditCard;
     default:
       return LayoutGrid;
   }
@@ -345,6 +350,7 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
   const isPlan = meta.group === "plans";
   const isLogin = meta.group === "login";
   const isDownloader = meta.group === "downloader";
+  const isCheckout = meta.group === "checkout";
   const isFullPlan = meta.id.startsWith("plan_full_");
   const isVideoVariant = isBannerVideoUrl(variant.url);
   const isGifVariant = isBannerGifUrl(variant.url);
@@ -1139,6 +1145,90 @@ const BannerSlotEditorCard: React.FC<SlotCardProps> = ({
               </div>
             )}
           </div>
+        ) : isCheckout ? (
+          <div
+            ref={previewRef}
+            onPointerDown={handlePreviewPointerDown}
+            onPointerMove={handlePreviewPointerMove}
+            onPointerUp={handlePreviewPointerUp}
+            onPointerCancel={handlePreviewPointerUp}
+            onWheel={handlePreviewWheel}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            className={`relative overflow-hidden rounded-[22px] border border-white/14 select-none touch-none flex flex-col justify-between transition-all bg-[#0B0D12] ${
+              device === "mobile"
+                ? "w-full max-w-[360px] min-h-[178px] p-4"
+                : "w-full min-h-[214px] p-6"
+            } ${
+              variant.url
+                ? dragging
+                  ? "cursor-grabbing"
+                  : "cursor-grab"
+                : "cursor-default"
+            }`}
+          >
+            <img
+              src={variant.url || defaultCheckoutBanner}
+              alt={meta.title}
+              draggable={false}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover absolute inset-0 pointer-events-none select-none"
+              style={
+                variant.url
+                  ? {
+                      objectPosition: `${variant.posX}% ${variant.posY}%`,
+                      transform: `scale(${variant.zoom})`,
+                      transformOrigin: `${variant.posX}% ${variant.posY}%`,
+                    }
+                  : { objectPosition: "50% 50%" }
+              }
+            />
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  "linear-gradient(100deg, rgba(8,10,14,0.88) 0%, rgba(8,10,14,0.56) 52%, rgba(8,10,14,0.72) 100%)",
+              }}
+            />
+            <div
+              className="absolute inset-x-0 bottom-0 h-20 pointer-events-none"
+              style={{
+                background:
+                  "linear-gradient(180deg, rgba(9,11,14,0) 0%, rgba(9,11,14,0.92) 100%)",
+              }}
+            />
+
+            <div className="relative z-10 flex items-center justify-between gap-2 pointer-events-none">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[11px] bg-white/[0.08] border border-white/15 backdrop-blur-md">
+                <span className="w-2 h-2 rounded-full bg-[#FFE600]" />
+                <span className="text-[11px] font-extrabold text-white tracking-tight">
+                  Mercado Pago · Checkout Oficial
+                </span>
+              </div>
+              <span className="text-[10.5px] font-semibold text-white/75">
+                {variant.url ? "Banner personalizado ativo" : "Arte padrão premium"}
+              </span>
+            </div>
+
+            <div className="relative z-10 flex items-end justify-between gap-3 pt-6 pointer-events-none">
+              <div className="min-w-0">
+                <span className="text-[20px] sm:text-[23px] font-black text-white tracking-tight block leading-tight truncate">
+                  Plano Criador
+                </span>
+                <span className="text-[11.5px] text-white/80 font-medium block mt-0.5 truncate tabular-nums">
+                  {meta.sampleSub} · {device === "desktop" ? "1600 × 480 px" : "960 × 420 px"}
+                </span>
+              </div>
+              {variant.url && (
+                <div className="px-2.5 py-1 rounded-full bg-[#0B0C10]/85 border border-white/15 text-[10.5px] font-bold text-white tabular-nums inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <Move size={10.5} className="text-[var(--gm-primary,#FE540B)]" />
+                  <span>
+                    X {variant.posX.toFixed(1)}% · Y {variant.posY.toFixed(1)}%
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
         ) : (
           <div
             ref={previewRef}
@@ -1601,7 +1691,9 @@ export default function AdminBannersPage({
           ? "login"
           : rawTabParam === "downloader"
             ? "downloader"
-            : "top";
+            : rawTabParam === "checkout"
+              ? "checkout"
+              : "top";
   const focusSlotParam = embedded
     ? null
     : ((searchParams.get("slot") || null) as BannerSlotId | null);
@@ -1630,7 +1722,8 @@ export default function AdminBannersPage({
       tabParam === "top" ||
       tabParam === "plans" ||
       tabParam === "login" ||
-      tabParam === "downloader"
+      tabParam === "downloader" ||
+      tabParam === "checkout"
     ) {
       setActiveTab(tabParam);
     }
@@ -1649,6 +1742,7 @@ export default function AdminBannersPage({
     if (activeTab === "plans") return PLAN_BANNER_SLOTS;
     if (activeTab === "login") return LOGIN_BANNER_SLOTS;
     if (activeTab === "downloader") return DOWNLOADER_BANNER_SLOTS;
+    if (activeTab === "checkout") return CHECKOUT_BANNER_SLOTS;
     return TOP_BANNER_SLOTS;
   }, [activeTab]);
 
@@ -1876,7 +1970,9 @@ export default function AdminBannersPage({
                   ? "Vitrine da Tela de Login"
                   : activeTab === "downloader"
                     ? "Banner do Motor de Download"
-                    : "Banners de Fundo do Topo"}
+                    : activeTab === "checkout"
+                      ? "Banner do Checkout Mercado Pago"
+                      : "Banners de Fundo do Topo"}
           </h1>
           {activeTab === "login" && (
             <button
@@ -1898,7 +1994,9 @@ export default function AdminBannersPage({
                 ? "Substitua a área do logo animado na tela de login por uma imagem banner, GIF animado ou vídeo em loop, com enquadramento independente para Desktop e Smartphone. Ao salvar, a vitrine é publicada globalmente para todos os acessos."
                 : activeTab === "downloader"
                   ? "Personalize o banner de fundo (Desktop e Smartphone) da barra premium do Motor de Download na página inicial. Quando não houver imagem personalizada, o visual gradiente padrão é exibido automaticamente."
-                  : "Personalize a imagem de plano de fundo (Desktop e Smartphone) dos banners do topo de cada página do aplicativo. Ao salvar, a atualização vai direto para o banco de dados e aparece automaticamente para todas as contas."}
+                  : activeTab === "checkout"
+                    ? "Substitua o banner superior exibido na página de checkout e pagamento do Mercado Pago para Desktop e Smartphone. Ao salvar, a arte fica visível automaticamente para todos os usuários do aplicativo."
+                    : "Personalize a imagem de plano de fundo (Desktop e Smartphone) dos banners do topo de cada página do aplicativo. Ao salvar, a atualização vai direto para o banco de dados e aparece automaticamente para todas as contas."}
         </p>
       </div>
 
@@ -1922,7 +2020,7 @@ export default function AdminBannersPage({
         </div>
       )}
 
-      {/* Alternador entre Banners do Topo, Cards Animados, Planos, Motor de Download e Tela de Login */}
+      {/* Alternador entre Banners do Topo, Cards Animados, Planos, Checkout, Motor de Download e Tela de Login */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           className="gm-banner-device-switch grid grid-cols-1 sm:inline-flex sm:flex-wrap items-center p-1 rounded-[16px] sm:rounded-full border gap-1 w-full sm:w-auto"
@@ -1965,6 +2063,17 @@ export default function AdminBannersPage({
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === "checkout"}
+            onClick={() => handleTabSwitch("checkout")}
+            className={`gm-banner-device-btn h-9.5 sm:h-9 px-4 rounded-[12px] sm:rounded-full text-[13px] font-bold inline-flex items-center justify-center w-full sm:w-auto transition-all cursor-pointer ${
+              activeTab === "checkout" ? "is-active" : ""
+            }`}
+          >
+            Checkout Mercado Pago ({CHECKOUT_BANNER_SLOTS.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === "downloader"}
             onClick={() => handleTabSwitch("downloader")}
             className={`gm-banner-device-btn h-9.5 sm:h-9 px-4 rounded-[12px] sm:rounded-full text-[13px] font-bold inline-flex items-center justify-center w-full sm:w-auto transition-all cursor-pointer ${
@@ -2002,7 +2111,9 @@ export default function AdminBannersPage({
                   ? "Desktop 1440 × 1080 px (4:3) · Mobile 1080 × 540 px (2:1)"
                   : activeTab === "downloader"
                     ? "Desktop 1600 × 240 px · Mobile 900 × 260 px"
-                    : "Desktop 1600 × 440 px · Mobile 900 × 520 px"}
+                    : activeTab === "checkout"
+                      ? "Desktop 1600 × 480 px · Mobile 960 × 420 px"
+                      : "Desktop 1600 × 440 px · Mobile 900 × 520 px"}
           </span>
         </div>
         <div>
@@ -2181,8 +2292,8 @@ export default function AdminBannersPage({
             </div>
           </div>
         </div>
-      ) : activeTab === "login" || activeTab === "downloader" ? (
-        <div className={activeTab === "downloader" ? "max-w-4xl" : "max-w-3xl"}>
+      ) : activeTab === "login" || activeTab === "downloader" || activeTab === "checkout" ? (
+        <div className={activeTab === "downloader" || activeTab === "checkout" ? "max-w-4xl" : "max-w-3xl"}>
           {visibleSlots.map((meta) => (
             <BannerSlotEditorCard
               key={meta.id}
