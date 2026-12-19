@@ -820,7 +820,7 @@ export async function createMercadoPagoCheckout(params: {
     return { ok: false, statusCode: 400, error: "Conta/empresa inválida para iniciar o pagamento." };
   }
   const tenantOwnerRes = await fetch(
-    `${serverCfg.url}/rest/v1/tenants?select=id&id=eq.${encodeURIComponent(params.tenantId)}&created_by=eq.${encodeURIComponent(params.caller.id)}&limit=1`,
+    `${serverCfg.url}/rest/v1/tenants?select=id,created_by&id=eq.${encodeURIComponent(params.tenantId)}&limit=1`,
     { headers: { apikey: serverCfg.apiKey, Authorization: serverCfg.bearer, Accept: "application/json" } }
   );
   if (!tenantOwnerRes.ok) {
@@ -828,7 +828,25 @@ export async function createMercadoPagoCheckout(params: {
   }
   const tenantOwnerRows: any[] = await tenantOwnerRes.json().catch(() => []);
   if (tenantOwnerRows.length === 0) {
-    return { ok: false, statusCode: 403, error: "Somente o criador/proprietário da conta pode contratar um plano." };
+    return { ok: false, statusCode: 404, error: "Empresa não encontrada." };
+  }
+
+  // O criador original continua válido em contas legadas; proprietários e admins
+  // atuais também podem contratar, sem liberar compras para membros comuns.
+  let canPurchaseForTenant = tenantOwnerRows[0]?.created_by === params.caller.id;
+  if (!canPurchaseForTenant) {
+    const membershipRes = await fetch(
+      `${serverCfg.url}/rest/v1/tenant_memberships?select=role&tenant_id=eq.${encodeURIComponent(params.tenantId)}&user_id=eq.${encodeURIComponent(params.caller.id)}&role=in.(owner,admin)&limit=1`,
+      { headers: { apikey: serverCfg.apiKey, Authorization: serverCfg.bearer, Accept: "application/json" } }
+    );
+    if (!membershipRes.ok) {
+      return { ok: false, statusCode: 503, error: "Não foi possível confirmar a permissão de compra da conta." };
+    }
+    const memberships: any[] = await membershipRes.json().catch(() => []);
+    canPurchaseForTenant = memberships.length > 0;
+  }
+  if (!canPurchaseForTenant) {
+    return { ok: false, statusCode: 403, error: "Somente o proprietário ou administrador da empresa pode contratar um plano." };
   }
 
   const { totalAmount, planName } = await fetchAuthoritativePlanAmount(
