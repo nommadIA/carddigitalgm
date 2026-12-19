@@ -120,7 +120,8 @@ function isMercadoPagoModeSafeForContext(
   const isTestToken = accessToken.startsWith("TEST-");
   if (context === "deploy-preview") return mode === "sandbox" && isTestToken;
   if (context === "production") return mode === "live" && !isTestToken;
-  return mode !== "unconfigured" && Boolean(accessToken);
+  // Fail closed: não permitir checkout quando o runtime não identifica o contexto.
+  return false;
 }
 
 function getSupabaseServerConfig(bearerHeader?: string | null): {
