@@ -1071,6 +1071,14 @@ export async function createMercadoPagoCheckout(params: {
       mpJson?.cause?.[0]?.description ||
       "Não foi possível criar o checkout no Mercado Pago."
     );
+    // Retorna apenas metadados de diagnóstico da resposta do MP; nunca registra credenciais.
+    const mpErrorCode = String(mpJson?.code || mpJson?.error || "").slice(0, 100);
+    const mpBlockedBy = String(mpJson?.blocked_by || "").slice(0, 80);
+    const mpDiagnostic = [
+      `HTTP ${mpRes.status}`,
+      mpErrorCode ? `código ${mpErrorCode}` : "",
+      mpBlockedBy ? `bloqueio ${mpBlockedBy}` : "",
+    ].filter(Boolean).join(" · ");
     order = {
       ...order,
       status: "cancelled",
@@ -1079,7 +1087,7 @@ export async function createMercadoPagoCheckout(params: {
       updated_at: new Date().toISOString(),
     };
     await upsertOrderRecord(order, params.bearerHeader);
-    return { ok: false, statusCode: 502, error: mpErrMsg };
+    return { ok: false, statusCode: 502, error: `Mercado Pago recusou o checkout (${mpDiagnostic}): ${mpErrMsg}` };
   }
 
   preferenceId = String(mpJson.id || "");
