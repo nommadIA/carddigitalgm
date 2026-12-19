@@ -914,7 +914,8 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
   }
 
   // Também consulta pagamentos associados por paymentIdHint ou external_reference
-  if (nextStatus !== "approved") {
+  // Um pedido recorrente já aprovado ainda precisa consultar cada nova cobrança.
+  if (params.paymentIdHint || nextStatus !== "approved") {
     let matchedPayment: any = null;
 
     if (params.paymentIdHint && /^\d+$/.test(String(params.paymentIdHint).trim())) {
