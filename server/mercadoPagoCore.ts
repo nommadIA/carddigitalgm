@@ -953,7 +953,7 @@ export async function createMercadoPagoCheckout(params: {
   });
 
   const mpJson: any = await mpRes.json().catch(() => ({}));
-  if (!mpRes.ok || (!mpJson?.init_point && !mpJson?.sandbox_init_point)) {
+  if (!mpRes.ok || !mpJson?.init_point) {
     const mpErrMsg = String(
       mpJson?.message ||
       mpJson?.cause?.[0]?.description ||
@@ -971,11 +971,9 @@ export async function createMercadoPagoCheckout(params: {
   }
 
   preferenceId = String(mpJson.id || "");
-  checkoutUrl = String(
-    mp.mode === "sandbox" && mpJson.sandbox_init_point
-      ? mpJson.sandbox_init_point
-      : mpJson.init_point
-  );
+  // Mercado Pago indica usar init_point también em integrações de teste;
+  // sandbox_init_point é um campo legado e não deve ser usado no fluxo atual.
+  checkoutUrl = String(mpJson.init_point);
   order = {
     ...order,
     mp_preference_id: preferenceId,
