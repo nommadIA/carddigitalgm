@@ -1018,7 +1018,7 @@ declare
   p record;
   tables text[] := array[
     'clients','budgets','expenses','notes','market_items',
-    'shopping_items','finance_monthly_archives','finance_reports'
+    'finance_monthly_archives','finance_reports'
   ];
 begin
   foreach t in array tables loop
@@ -1051,6 +1051,60 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Cria/atualiza as tabelas usadas pelo módulo Mercado em instalações novas e antigas.
+create table if not exists public.shopping_items (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid references public.tenants(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade default auth.uid(),
+  name text not null,
+  quantity numeric default 1,
+  unit_price numeric default 0,
+  is_checked boolean default false,
+  bought_at timestamptz,
+  created_at timestamptz default now(),
+  deleted_at timestamptz,
+  deleted_by uuid
+);
+alter table public.shopping_items
+  add column if not exists user_id uuid references auth.users(id) on delete cascade default auth.uid();
+alter table public.shopping_items add column if not exists deleted_at timestamptz;
+alter table public.shopping_items add column if not exists deleted_by uuid;
+
+update public.shopping_items s
+set user_id = a.owner
+from public.app_settings a
+where s.user_id is null
+  and s.tenant_id = a.tenant_id
+  and a.owner is not null;
+
+create table if not exists public.market_transactions (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid references public.tenants(id) on delete cascade,
+  amount numeric not null,
+  note text,
+  items jsonb,
+  created_by uuid default auth.uid(),
+  created_at timestamptz default now()
+);
+alter table public.market_transactions add column if not exists items jsonb;
+
+create table if not exists public.market_catalog_items (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text,
+  brand text,
+  typical_unit_price numeric default 0,
+  default_unit text default 'un',
+  is_active boolean default true,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.market_wallet (
+  tenant_id uuid primary key references public.tenants(id) on delete cascade,
+  balance numeric default 0,
+  updated_at timestamptz default now()
+);
 
 -- 5) Carteira e transações financeiras: saldo somente leitura para membros.
 -- Créditos entram apenas por RPC Master; gastos e histórico são vinculados ao tenant.
@@ -1213,8 +1267,15 @@ begin
      or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then
     raise exception 'tenant_access_denied';
   end if;
-  delete from public.shopping_items
-  where tenant_id = p_tenant_id and deleted_at is not null;
+  if public.is_master_admin() then
+    delete from public.shopping_items
+    where tenant_id = p_tenant_id and deleted_at is not null;
+  else
+    delete from public.shopping_items
+    where tenant_id = p_tenant_id
+      and user_id = auth.uid()
+      and deleted_at is not null;
+  end if;
   return 'ok';
 end;
 $$;
@@ -1228,6 +1289,46 @@ grant execute on function public.market_wallet_topup(uuid, numeric, text) to aut
 grant execute on function public.market_wallet_spend(uuid, numeric, text, jsonb) to authenticated;
 grant execute on function public.market_wallet_reset(uuid) to authenticated;
 grant execute on function public.market_trash_delete_permanently(uuid) to authenticated;
+
+-- Lista de compras é privada por usuário dentro do tenant.
+alter table public.shopping_items enable row level security;
+do $$
+declare p record;
+begin
+  for p in select policyname from pg_policies where schemaname='public' and tablename='shopping_items'
+  loop execute format('drop policy if exists %I on public.shopping_items', p.policyname); end loop;
+end $$;
+revoke all on public.shopping_items from public, anon, authenticated;
+grant select, insert, update, delete on public.shopping_items to authenticated;
+
+create policy shopping_items_select_own on public.shopping_items
+for select to authenticated
+using (
+  public.is_master_admin()
+  or (user_id = auth.uid() and public.is_tenant_member(tenant_id))
+);
+create policy shopping_items_insert_own on public.shopping_items
+for insert to authenticated
+with check (
+  user_id = auth.uid()
+  and (public.is_master_admin() or public.is_tenant_member(tenant_id))
+);
+create policy shopping_items_update_own on public.shopping_items
+for update to authenticated
+using (
+  public.is_master_admin()
+  or (user_id = auth.uid() and public.is_tenant_member(tenant_id))
+)
+with check (
+  public.is_master_admin()
+  or (user_id = auth.uid() and public.is_tenant_member(tenant_id))
+);
+create policy shopping_items_delete_own on public.shopping_items
+for delete to authenticated
+using (
+  public.is_master_admin()
+  or (user_id = auth.uid() and public.is_tenant_member(tenant_id))
+);
 
 -- 5) budget_items herda autorização do orçamento pai.
 do $$
