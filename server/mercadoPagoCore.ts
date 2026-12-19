@@ -256,39 +256,43 @@ export async function fetchAuthoritativePlanAmount(
   let monthlyPrice = def.defaultMonthly;
 
   const cfg = getSupabaseServerConfig(bearerHeader);
-  if (cfg) {
-    try {
-      const res = await fetch(
-        `${cfg.url}/rest/v1/app_settings?select=app_plans_config,bio_config&tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}&limit=1`,
-        {
-          headers: {
-            apikey: cfg.apiKey,
-            Authorization: cfg.bearer,
-            Accept: "application/json",
-          },
-        }
-      );
-      if (res.ok) {
-        const rows: any[] = await res.json().catch(() => []);
-        const masterRow = Array.isArray(rows) ? rows[0] : null;
-        const plansCfg = masterRow?.app_plans_config || masterRow?.bio_config?.plans_config;
-        if (plansCfg && typeof plansCfg === "object") {
-          const customPrice =
-            planId === "basico"
-              ? Number(plansCfg.priceBasico)
-              : planId === "avancado"
-                ? Number(plansCfg.priceAvancado)
-                : Number(plansCfg.priceIntermediario);
-          if (Number.isFinite(customPrice) && customPrice >= 1 && customPrice <= 50000) {
-            monthlyPrice = customPrice;
-          }
-        }
-      }
-    } catch {
-      // fallback to defaults
-    }
+  if (!cfg?.isServiceRole) {
+    throw new Error("Credencial segura do servidor indisponível para consultar os preços oficiais.");
   }
 
+  const res = await fetch(
+    `${cfg.url}/rest/v1/app_settings?select=app_plans_config,bio_config&tenant_id=eq.${encodeURIComponent(MASTER_TENANT_ID)}&limit=1`,
+    {
+      headers: {
+        apikey: cfg.apiKey,
+        Authorization: cfg.bearer,
+        Accept: "application/json",
+      },
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Falha ao consultar os preços oficiais dos planos (${res.status}).`);
+  }
+
+  const rows: any[] = await res.json().catch(() => []);
+  const masterRow = Array.isArray(rows) ? rows[0] : null;
+  if (!masterRow) {
+    throw new Error("Configuração principal de preços não encontrada.");
+  }
+
+  const plansCfg = masterRow.app_plans_config || masterRow.bio_config?.plans_config;
+  if (plansCfg && typeof plansCfg === "object") {
+    const customPrice =
+      planId === "basico"
+        ? Number(plansCfg.priceBasico)
+        : planId === "avancado"
+          ? Number(plansCfg.priceAvancado)
+          : Number(plansCfg.priceIntermediario);
+    if (!Number.isFinite(customPrice) || customPrice < 1 || customPrice > 50000) {
+      throw new Error(`Preço oficial inválido ou não configurado para o plano ${def.name}.`);
+    }
+    monthlyPrice = customPrice;
+  }
   const totalAmount =
     periodDays === 365
       ? roundBrl(monthlyPrice * 12 * (1 - ANNUAL_DISCOUNT_RATE))
