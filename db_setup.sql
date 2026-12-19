@@ -1351,6 +1351,48 @@ create table if not exists public.tenant_security (
 alter table public.tenant_security enable row level security;
 revoke all on public.tenant_security from public, anon, authenticated;
 
+create or replace function public.hash_tenant_pin(p_pin text)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
+begin
+  if to_regprocedure('extensions.crypt(text,text)') is not null
+     and to_regprocedure('extensions.gen_salt(text,integer)') is not null then
+    execute 'select extensions.crypt($1, extensions.gen_salt(''bf''))'
+      into v_hash using p_pin;
+  elsif to_regprocedure('public.crypt(text,text)') is not null
+     and to_regprocedure('public.gen_salt(text,integer)') is not null then
+    execute 'select public.crypt($1, public.gen_salt(''bf''))'
+      into v_hash using p_pin;
+  else
+    raise exception 'pgcrypto_extension_not_found';
+  end if;
+  return v_hash;
+end;
+$$;
+
+create or replace function public.verify_tenant_pin(p_pin text, p_hash text)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare v_valid boolean;
+begin
+  if p_hash is null then return false; end if;
+  if to_regprocedure('extensions.crypt(text,text)') is not null then
+    execute 'select extensions.crypt($1, $2) = $2'
+      into v_valid using p_pin, p_hash;
+  elsif to_regprocedure('public.crypt(text,text)') is not null then
+    execute 'select public.crypt($1, $2) = $2'
+      into v_valid using p_pin, p_hash;
+  else
+    raise exception 'pgcrypto_extension_not_found';
+  end if;
+  return coalesce(v_valid, false);
+end;
+$$;
+
+revoke all on function public.hash_tenant_pin(text) from public, anon, authenticated;
+revoke all on function public.verify_tenant_pin(text, text) from public, anon, authenticated;
+
 create or replace function public.set_delete_password(new_pass text, p_tenant_id uuid)
 returns text language plpgsql security definer set search_path = ''
 as $$
@@ -1363,7 +1405,7 @@ begin
     raise exception 'tenant_access_denied';
   end if;
   insert into public.tenant_security (tenant_id, pin_hash, updated_at)
-  values (p_tenant_id, crypt(trim(new_pass), gen_salt('bf')), now())
+  values (p_tenant_id, public.hash_tenant_pin(trim(new_pass)), now())
   on conflict (tenant_id) do update
     set pin_hash = excluded.pin_hash, updated_at = excluded.updated_at;
   return 'ok';
@@ -1378,7 +1420,7 @@ begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
   select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
-  if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  if v_hash is null or not public.verify_tenant_pin(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
   delete from public.clients where id = p_client_id and tenant_id = p_tenant_id;
   if not found then raise exception 'record_not_found_or_forbidden'; end if;
   return 'ok';
@@ -1393,7 +1435,7 @@ begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
   select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
-  if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  if v_hash is null or not public.verify_tenant_pin(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
   delete from public.budgets where id = p_budget_id and tenant_id = p_tenant_id;
   if not found then raise exception 'record_not_found_or_forbidden'; end if;
   return 'ok';
@@ -1408,7 +1450,7 @@ begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
   select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
-  if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  if v_hash is null or not public.verify_tenant_pin(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
   delete from public.expenses where id = p_expense_id and tenant_id = p_tenant_id;
   if not found then raise exception 'record_not_found_or_forbidden'; end if;
   return 'ok';
@@ -1423,7 +1465,7 @@ begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
   select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
-  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  if v_hash is null or not public.verify_tenant_pin(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
   delete from public.clients where tenant_id = p_tenant_id and deleted_at is not null;
   return 'ok';
 end;
@@ -1437,7 +1479,7 @@ begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
   select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
-  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  if v_hash is null or not public.verify_tenant_pin(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
   delete from public.budgets where tenant_id = p_tenant_id and deleted_at is not null;
   return 'ok';
 end;
@@ -1451,7 +1493,7 @@ begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
   select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
-  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  if v_hash is null or not public.verify_tenant_pin(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
   delete from public.expenses where tenant_id = p_tenant_id and deleted_at is not null;
   return 'ok';
 end;
@@ -1465,7 +1507,7 @@ begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
   select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
-  if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
+  if v_hash is null or not public.verify_tenant_pin(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
   delete from public.clients where tenant_id = p_tenant_id and deleted_at is not null;
   delete from public.budgets where tenant_id = p_tenant_id and deleted_at is not null;
   delete from public.expenses where tenant_id = p_tenant_id and deleted_at is not null;
