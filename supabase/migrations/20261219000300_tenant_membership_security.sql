@@ -110,6 +110,7 @@ $$;
 
 -- Membership is no longer publicly enumerable or self-assignable.
 drop policy if exists "Users can view their memberships" on public.tenant_memberships;
+drop policy if exists allow_insert_tenant_memberships on public.tenant_memberships;
 drop policy if exists allow_select_tenant_memberships on public.tenant_memberships;
 drop policy if exists allow_insert_tenant_memberships on public.tenant_memberships;
 drop policy if exists tenant_isolation_policy on public.tenant_memberships;
