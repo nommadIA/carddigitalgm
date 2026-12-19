@@ -985,17 +985,6 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
     return { ok: false, statusCode: 404, error: "Pedido não encontrado." };
   }
 
-  // Se já foi aprovado e ativado anteriormente, retorna diretamente
-  if (order.status === "approved" && order.activated_at) {
-    return {
-      ok: true,
-      statusCode: 200,
-      order,
-      approved: true,
-      message: `Pagamento já confirmado! Plano ${order.plan_name} ativo.`,
-    };
-  }
-
   let mpStatus = order.mp_status || "pending";
   let mpStatusDetail = order.mp_status_detail || null;
   let mpPaymentId = order.mp_payment_id || null;
@@ -1029,12 +1018,13 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
   }
 
   // Também consulta pagamentos associados por paymentIdHint ou external_reference
-  if (nextStatus !== "approved") {
+  {
     let matchedPayment: any = null;
+    const paymentIdToCheck = String(params.paymentIdHint || order.mp_payment_id || "").trim();
 
-    if (params.paymentIdHint && /^\d+$/.test(String(params.paymentIdHint).trim())) {
+    if (paymentIdToCheck && /^\d+$/.test(paymentIdToCheck)) {
       const payRes = await fetch(
-        `https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(params.paymentIdHint).trim())}`,
+        `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentIdToCheck)}`,
         { headers: { Authorization: `Bearer ${mp.accessToken}` } }
       );
       if (payRes.ok) {
@@ -1098,6 +1088,7 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
   let activatedAt = order.activated_at;
   let expiresAt = order.expires_at;
   let shouldNotifyApproved = false;
+  const shouldNotifyRefund = order.status === "approved" && nextStatus === "refunded";
 
   if (nextStatus === "approved" && !order.activated_at) {
     const activation = await activateUserSubscriptionServerSide(
@@ -1129,6 +1120,19 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
   };
 
   await upsertOrderRecord(updatedOrder, params.bearerHeader);
+
+  if (shouldNotifyRefund) {
+    await sendSystemAndPushNotification({
+      targetTenantId: MASTER_TENANT_ID,
+      targetEmail: "gmedificacao@gmail.com",
+      title: "Estorno/chargeback detectado · Mercado Pago",
+      message: `O pagamento do pedido ${updatedOrder.id} (${updatedOrder.user_email}) foi estornado ou contestado. O pedido foi marcado como reembolsado; revise manualmente o acesso antes de qualquer nova liberação.`,
+      url: "/admin/usuarios",
+      createdBy: "mercadopago_webhook",
+      priority: "critical",
+      bearerHeader: params.bearerHeader,
+    });
+  }
 
   if (shouldNotifyApproved) {
     const formattedAmt = `R$ ${updatedOrder.amount.toFixed(2).replace(".", ",")}`;
