@@ -376,6 +376,9 @@ begin
 
   delete from public.expenses
   where tenant_id = p_tenant_id and deleted_at is not null;
+
+  delete from public.shopping_items
+  where tenant_id = p_tenant_id and deleted_at is not null;
 end;
 $function$;
 
