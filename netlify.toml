@@ -8,7 +8,6 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
-  external_node_modules = ["web-push"]
 
 [[redirects]]
   from = "/api/push/*"
