@@ -198,6 +198,15 @@ revoke all on function public.public_budget_decision(uuid, text, text, text, tex
 grant execute on function public.get_public_budget(uuid) to anon, authenticated, service_role;
 grant execute on function public.public_budget_decision(uuid, text, text, text, text) to anon, authenticated, service_role;
 
+-- Pin search_path on authenticated helper RPCs before restoring their grants.
+alter function public.current_tenant_id() set search_path = '';
+alter function public.get_my_tenants() set search_path = '';
+alter function public.dashboard_overview_summary(uuid) set search_path = '';
+alter function public.finance_archive_month(uuid, date) set search_path = '';
+alter function public.is_tenant_member(uuid) set search_path = '';
+alter function public.is_tenant_admin(uuid) set search_path = '';
+alter function public.is_master_admin() set search_path = '';
+
 -- These helpers are called from tenant-scoped RLS policies. Revoking PUBLIC
 -- also removes inherited EXECUTE from authenticated, so grant them explicitly.
 grant execute on function public.is_tenant_member(uuid) to authenticated, service_role;
