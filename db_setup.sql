@@ -933,7 +933,7 @@ begin
   loop execute format('drop policy if exists %I on public.tenant_memberships', p.policyname); end loop;
 end $$;
 
-revoke all on public.tenants, public.tenant_memberships from anon;
+revoke all on public.tenants, public.tenant_memberships from public, anon;
 revoke insert, update, delete on public.tenants, public.tenant_memberships from authenticated;
 grant select on public.tenants, public.tenant_memberships to authenticated;
 
@@ -957,7 +957,7 @@ begin
   loop execute format('drop policy if exists %I on public.app_settings', p.policyname); end loop;
 end $$;
 
-revoke all on public.app_settings from anon;
+revoke all on public.app_settings from public, anon;
 grant select, insert, update, delete on public.app_settings to authenticated;
 
 create policy app_settings_select_scoped on public.app_settings
@@ -1030,7 +1030,7 @@ begin
       execute format('alter table public.%I enable row level security', t);
       for p in select policyname from pg_policies where schemaname='public' and tablename=t
       loop execute format('drop policy if exists %I on public.%I', p.policyname, t); end loop;
-      execute format('revoke all on public.%I from anon', t);
+      execute format('revoke all on public.%I from public, anon', t);
       execute format('grant select, insert, update, delete on public.%I to authenticated', t);
       execute format(
         'create policy %I on public.%I for select to authenticated using (public.is_master_admin() or public.is_tenant_member(tenant_id))',
@@ -1060,7 +1060,7 @@ begin
     alter table public.budget_items enable row level security;
     for p in select policyname from pg_policies where schemaname='public' and tablename='budget_items'
     loop execute format('drop policy if exists %I on public.budget_items', p.policyname); end loop;
-    revoke all on public.budget_items from anon;
+    revoke all on public.budget_items from public, anon;
     grant select, insert, update, delete on public.budget_items to authenticated;
 
     create policy budget_items_select_scoped on public.budget_items
@@ -1108,7 +1108,7 @@ begin
   loop execute format('drop policy if exists %I on public.subscriptions', p.policyname); end loop;
 end $$;
 
-revoke all on public.subscriptions from anon;
+revoke all on public.subscriptions from public, anon;
 grant select, insert, update, delete on public.subscriptions to authenticated;
 
 create policy subscriptions_select_scoped on public.subscriptions
@@ -1166,7 +1166,7 @@ begin
     alter table public.user_notifications enable row level security;
     for p in select policyname from pg_policies where schemaname='public' and tablename='user_notifications'
     loop execute format('drop policy if exists %I on public.user_notifications', p.policyname); end loop;
-    revoke all on public.user_notifications from anon, authenticated;
+    revoke all on public.user_notifications from public, anon, authenticated;
     grant select, insert on public.user_notifications to authenticated;
     grant update (read) on public.user_notifications to authenticated;
 
@@ -1199,7 +1199,7 @@ begin
     alter table public.market_catalog_items enable row level security;
     for p in select policyname from pg_policies where schemaname='public' and tablename='market_catalog_items'
     loop execute format('drop policy if exists %I on public.market_catalog_items', p.policyname); end loop;
-    revoke insert, update, delete on public.market_catalog_items from anon, authenticated;
+    revoke all on public.market_catalog_items from public, anon, authenticated;
     grant select on public.market_catalog_items to anon, authenticated;
     create policy market_catalog_public_read on public.market_catalog_items
     for select to anon, authenticated using (true);
@@ -1213,7 +1213,7 @@ begin
     alter table public.app_global_banners enable row level security;
     for p in select policyname from pg_policies where schemaname='public' and tablename='app_global_banners'
     loop execute format('drop policy if exists %I on public.app_global_banners', p.policyname); end loop;
-    revoke insert, update, delete on public.app_global_banners from anon, authenticated;
+    revoke all on public.app_global_banners from public, anon, authenticated;
     grant select on public.app_global_banners to anon, authenticated;
     create policy app_global_banners_public_read on public.app_global_banners
     for select to anon, authenticated using (true);
@@ -1551,7 +1551,7 @@ do $$
 begin
   if to_regclass('public.app_security') is not null then
     alter table public.app_security enable row level security;
-    revoke all on public.app_security from anon, authenticated;
+    revoke all on public.app_security from public, anon, authenticated;
   end if;
 end $$;
 
