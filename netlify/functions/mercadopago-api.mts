@@ -99,23 +99,21 @@ export default async (req: Request): Promise<Response> => {
         process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
       );
       const supabaseServiceRoleConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-      const checks = {
-        token: cfg.configured,
-        webhookSecret: Boolean(cfg.webhookSecret),
-        supabaseUrl: supabaseUrlConfigured,
-        supabaseServiceRole: supabaseServiceRoleConfigured,
-      };
-      const missing = Object.entries(checks)
-        .filter(([, configured]) => !configured)
-        .map(([key]) => key);
+      const checks = [
+        ["MERCADOPAGO_ACCESS_TOKEN", cfg.configured],
+        ["MERCADOPAGO_WEBHOOK_SECRET", Boolean(cfg.webhookSecret)],
+        ["SUPABASE_URL", supabaseUrlConfigured],
+        ["SUPABASE_SERVICE_ROLE_KEY", supabaseServiceRoleConfigured],
+      ] as const;
+      const missing = checks.filter(([, configured]) => !configured).map(([name]) => name);
       return json(req, {
         ok: true,
         configured: missing.length === 0,
         mode: cfg.mode,
-        tokenConfigured: checks.token,
-        webhookSecretConfigured: checks.webhookSecret,
-        supabaseUrlConfigured: checks.supabaseUrl,
-        supabaseServiceRoleConfigured: checks.supabaseServiceRole,
+        tokenConfigured: cfg.configured,
+        webhookSecretConfigured: Boolean(cfg.webhookSecret),
+        supabaseUrlConfigured,
+        supabaseServiceRoleConfigured,
         missing,
       });
     }
