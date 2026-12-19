@@ -101,7 +101,7 @@ export default async (req: Request): Promise<Response> => {
         process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
       );
       const supabaseServiceRoleConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-      const context = String(process.env.CONTEXT || "");
+      const context = String(process.env.MERCADOPAGO_DEPLOY_CONTEXT || "").trim().toLowerCase();
       const isTestToken = Boolean(cfg.accessToken) && cfg.accessToken.startsWith("TEST-");
       const contextModeMatches =
         (context === "deploy-preview" && cfg.mode === "sandbox" && isTestToken) ||
