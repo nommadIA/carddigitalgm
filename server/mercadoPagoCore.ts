@@ -12,9 +12,7 @@
  *  - Notificação imediata no painel e Web Push para o Administrador Master (mesmo com app fechado)
  */
 import crypto from "node:crypto";
-// Carregamento ESM explícito: web-push é publicado como ES Module.
-const webPushModuleName: string = "web-push";
-const webpush = (await import(webPushModuleName)) as typeof import("web-push");
+
 export type MpPlanId = "basico" | "intermediario" | "avancado";
 export type MpPeriodDays = 30 | 365;
 export type MpBillingType = "one_time" | "recurring";
@@ -738,6 +736,9 @@ async function sendSystemAndPushNotification(params: {
   if (!vapidPublic || !vapidPrivate) return;
 
   try {
+    // Carrega web-push somente quando uma notificação realmente precisa ser enviada.
+    // O endpoint de diagnóstico/checkout não deve inicializar esta dependência ESM.
+    const webpush = await import("web-push");
     webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
   } catch {
     // already configured or invalid
