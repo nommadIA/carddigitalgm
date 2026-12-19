@@ -573,8 +573,8 @@ async function sendSystemAndPushNotification(params: {
         Prefer: "return=minimal",
       },
       body: JSON.stringify({
-        target_tenant_id: params.targetTenantId || null,
-        target_email: cleanEmail,
+        tenant_id: params.targetTenantId || null,
+        user_email: cleanEmail,
         title: params.title.slice(0, 140),
         message: params.message.slice(0, 420),
         type: "system",
