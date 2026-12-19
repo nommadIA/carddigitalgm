@@ -12,10 +12,7 @@
  *  - Notificação imediata no painel e Web Push para o Administrador Master (mesmo com app fechado)
  */
 import crypto from "node:crypto";
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const webpush = require("web-push") as typeof import("web-push");
+import webpush from "web-push";
 
 export type MpPlanId = "basico" | "intermediario" | "avancado";
 export type MpPeriodDays = 30 | 365;
