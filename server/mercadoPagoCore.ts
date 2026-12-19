@@ -114,12 +114,13 @@ export function getMercadoPagoConfig(): {
 
 function isMercadoPagoModeSafeForContext(
   mode: "live" | "sandbox" | "unconfigured",
-  accessToken: string
+  _accessToken: string
 ): boolean {
   const context = getEnv("MERCADOPAGO_DEPLOY_CONTEXT").toLowerCase();
-  const isTestToken = accessToken.startsWith("TEST-");
-  if (context === "deploy-preview") return mode === "sandbox" && isTestToken;
-  if (context === "production") return mode === "live" && !isTestToken;
+  // Mercado Pago Checkout Pro test tokens can use the APP_USR- prefix too.
+  // The environment is determined by the deploy context and explicit mode.
+  if (context === "deploy-preview") return mode === "sandbox";
+  if (context === "production") return mode === "live";
   // Fail closed: não permitir checkout quando o runtime não identifica o contexto.
   return false;
 }
