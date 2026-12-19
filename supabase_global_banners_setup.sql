@@ -8,6 +8,24 @@
 --   - ESCRITA (INSERT/UPDATE/DELETE): Exclusiva da conta ADM Master
 -- ============================================================================
 
+create or replace function public.is_official_branding_admin()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select auth.uid() is not null
+     and lower(coalesce(auth.jwt() ->> 'email', '')) in (
+       'gmedificacao@gmail.com',
+       'carddigitalgm@gmail.com',
+       'gmcomunicacao@gmail.com',
+       'admin@carddigital.com'
+     );
+$$;
+
+revoke all on function public.is_official_branding_admin() from public, anon;
+grant execute on function public.is_official_branding_admin() to authenticated, service_role;
+
 create table if not exists public.app_global_banners (
   id text primary key default 'global',
   payload jsonb not null default '{"version":1,"slots":{}}'::jsonb,
