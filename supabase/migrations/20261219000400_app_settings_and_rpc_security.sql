@@ -204,6 +204,12 @@ grant execute on function public.is_tenant_member(uuid) to authenticated, servic
 grant execute on function public.is_tenant_admin(uuid) to authenticated, service_role;
 grant execute on function public.is_master_admin() to authenticated, service_role;
 
+-- Authenticated application RPCs that scope results to auth.uid() or tenant membership.
+grant execute on function public.current_tenant_id() to authenticated, service_role;
+grant execute on function public.get_my_tenants() to authenticated, service_role;
+grant execute on function public.dashboard_overview_summary(uuid) to authenticated, service_role;
+grant execute on function public.finance_archive_month(uuid, date) to authenticated, service_role;
+
 -- Administrative/schema-management functions are server-side only.
 revoke all on function public.admin_delete_user(uuid) from public, anon, authenticated;
 grant execute on function public.admin_delete_user(uuid) to service_role;
