@@ -4,7 +4,7 @@ import {
   isPinSecurityActive,
   isSessionUnlocked,
   setSessionUnlocked,
-  verifyPinResetToken,
+  isPinRecoveryAuthorized,
   clearPinResetData,
 } from "../../lib/securityPin";
 import PinLockModal from "./PinLockModal";
@@ -25,33 +25,30 @@ export default function DevicePinGate({ children }: DevicePinGateProps) {
       return;
     }
 
-    // Verifica se acessou via link de redefinição de PIN por e-mail
-    try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("reset_pin") === "true") {
-        const emailParam = params.get("email") || user.email;
-        const tokenParam = params.get("token");
-
-        if (tokenParam) {
-          if (verifyPinResetToken(emailParam, tokenParam)) {
-            setIsResettingViaUrl(true);
-            setIsLocked(false);
-            return;
-          }
-        } else {
-          // Acesso direto autenticado via link de recuperação do Supabase
-          setIsResettingViaUrl(true);
-          setIsLocked(false);
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn("Erro ao verificar parâmetro reset_pin:", e);
+    // Só permite redefinir o PIN após o Supabase emitir PASSWORD_RECOVERY.
+    const params = new URLSearchParams(window.location.search);
+    const isPinResetRoute = params.get("reset_pin") === "true";
+    if (isPinResetRoute && isPinRecoveryAuthorized(user.email)) {
+      setIsResettingViaUrl(true);
+      setIsLocked(false);
+      return;
     }
+
+    const handleRecoveryAuthorized = (event: Event) => {
+      const detail = (event as CustomEvent<{ email?: string }>).detail;
+      if (
+        isPinResetRoute &&
+        detail?.email?.trim().toLowerCase() === user.email.trim().toLowerCase()
+      ) {
+        setIsResettingViaUrl(true);
+        setIsLocked(false);
+      }
+    };
+    window.addEventListener("gm:pin_recovery_authorized", handleRecoveryAuthorized);
 
     const checkLockStatus = () => {
       const pinActive = isPinSecurityActive(user.email);
-      const unlocked = isSessionUnlocked();
+      const unlocked = isSessionUnlocked(user.email);
       setIsLocked(pinActive && !unlocked);
     };
 
@@ -65,13 +62,14 @@ export default function DevicePinGate({ children }: DevicePinGateProps) {
     window.addEventListener("storage", handleLockEvent);
 
     return () => {
+      window.removeEventListener("gm:pin_recovery_authorized", handleRecoveryAuthorized);
       window.removeEventListener("gm:lock_session", handleLockEvent);
       window.removeEventListener("storage", handleLockEvent);
     };
   }, [user]);
 
   const handleUnlock = () => {
-    setSessionUnlocked(true);
+    if (user?.email) setSessionUnlocked(true, user.email);
     setIsLocked(false);
     setJustUnlocked(true);
     setTimeout(() => {
