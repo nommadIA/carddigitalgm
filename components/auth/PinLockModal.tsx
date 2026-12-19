@@ -20,7 +20,6 @@ import {
   verifySecurityPin,
   saveSecurityPin,
   requestPinResetLink,
-  verifyEmergencyPinResetCode,
   maskEmail,
   clearPinResetData,
 } from "../../lib/securityPin";
@@ -189,7 +188,6 @@ export default function PinLockModal({
   const [isSendingReset, setIsSendingReset] = useState<boolean>(false);
   const [resetSentSuccess, setResetSentSuccess] = useState<boolean>(false);
   const [resetStatusMsg, setResetStatusMsg] = useState<string>("");
-  const [emergencyCodeInput, setEmergencyCodeInput] = useState<string>("");
 
   // Estado do plano de fundo cadastrado da aplicação
   const [bgInfo, setBgInfo] = useState<BackgroundInfo>(() => resolveAppBackground());
@@ -262,7 +260,6 @@ export default function PinLockModal({
       setIsShaking(false);
       setIsForgotView(false);
       setResetSentSuccess(false);
-      setEmergencyCodeInput("");
       setResetStatusMsg("");
 
       if (currentMode === "verify") {
@@ -321,8 +318,8 @@ export default function PinLockModal({
 
           if (nextPin.length === 4) {
             // Validar com animação de desbloqueio
-            setTimeout(() => {
-              if (verifySecurityPin(nextPin, email)) {
+            setTimeout(async () => {
+              if (await verifySecurityPin(nextPin, email)) {
                 setPhase("unlocking");
                 try {
                   playUiSound("success");
@@ -351,8 +348,8 @@ export default function PinLockModal({
             }
 
             if (nextPin.length === 4) {
-              setTimeout(() => {
-                if (verifySecurityPin(nextPin, email)) {
+              setTimeout(async () => {
+                if (await verifySecurityPin(nextPin, email)) {
                   try {
                     playUiSound("success");
                   } catch {
@@ -397,9 +394,13 @@ export default function PinLockModal({
             }
 
             if (nextPin.length === 4) {
-              setTimeout(() => {
+              setTimeout(async () => {
                 if (nextPin === confirmPin) {
-                  saveSecurityPin(nextPin, email);
+                  const saved = await saveSecurityPin(nextPin, email);
+                  if (!saved) {
+                    triggerError("Não foi possível proteger o PIN neste dispositivo. Tente novamente.");
+                    return;
+                  }
                   setPhase("unlocking");
                   try {
                     playUiSound("success");
@@ -448,9 +449,13 @@ export default function PinLockModal({
             }
 
             if (nextPin.length === 4) {
-              setTimeout(() => {
+              setTimeout(async () => {
                 if (nextPin === confirmPin) {
-                  saveSecurityPin(nextPin, email);
+                  const saved = await saveSecurityPin(nextPin, email);
+                  if (!saved) {
+                    triggerError("Não foi possível proteger o PIN neste dispositivo. Tente novamente.");
+                    return;
+                  }
                   setPhase("unlocking");
                   try {
                     playUiSound("success");
@@ -523,39 +528,6 @@ export default function PinLockModal({
       } catch {}
     } finally {
       setIsSendingReset(false);
-    }
-  };
-
-  // Validação manual do código temporário de emergência
-  const handleVerifyEmergencyCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email) return;
-    setErrorMsg("");
-
-    if (emergencyCodeInput.trim().length !== 6) {
-      setErrorMsg("Digite o código de 6 dígitos completo.");
-      try {
-        playUiSound("alert");
-      } catch {}
-      return;
-    }
-
-    if (verifyEmergencyPinResetCode(email, emergencyCodeInput.trim())) {
-      try {
-        playUiSound("success");
-      } catch {}
-      clearPinResetData(email);
-      // Muda para criar um novo PIN
-      setCurrentMode("setup");
-      setSetupStep("create");
-      setIsForgotView(false);
-      setPin("");
-      setConfirmPin("");
-    } else {
-      setErrorMsg("Código inválido ou expirado. Verifique os dígitos.");
-      try {
-        playUiSound("alert");
-      } catch {}
     }
   };
 
@@ -904,7 +876,7 @@ export default function PinLockModal({
             </h3>
 
             <p className="text-xs text-[#CBD5E1] mt-1 mb-3 px-1 leading-relaxed">
-              Enviaremos um link e código de autorização seguro para o e-mail cadastrado nesta conta:
+              Enviaremos um link seguro de recuperação para o e-mail cadastrado nesta conta:
             </p>
 
             <div className="w-full py-2 px-3 rounded-[4px] bg-[#0B0B0C] border border-[#26262A] text-xs font-mono text-[#F2F2F3] mb-4 truncate flex items-center justify-center gap-2">
@@ -924,29 +896,6 @@ export default function PinLockModal({
                   </p>
                 </div>
 
-                <form onSubmit={handleVerifyEmergencyCode} className="w-full flex flex-col gap-2">
-                  <label className="text-[11px] text-[#8B8B92] font-medium">
-                    Ou digite o código de 6 dígitos recebido:
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={emergencyCodeInput}
-                      onChange={(e) =>
-                        setEmergencyCodeInput(e.target.value.replace(/\D/g, ""))
-                      }
-                      placeholder="000000"
-                      className="flex-1 h-10 rounded-[4px] bg-[#0B0B0C] border border-[#26262A] text-center font-mono text-base tracking-widest text-white placeholder-[#8B8B92] focus:outline-none focus:border-[var(--gm-primary,#FE540B)]"
-                    />
-                    <button
-                      type="submit"
-                      className="h-10 px-4 rounded-[6px] bg-[var(--gm-primary,#FE540B)] text-[#0B0B0C] font-black text-xs uppercase tracking-wider hover:brightness-110 transition-colors cursor-pointer shrink-0"
-                    >
-                      Validar
-                    </button>
-                  </div>
-                </form>
               </div>
             ) : (
               <button
