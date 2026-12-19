@@ -79,7 +79,6 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
       setUser(profile);
 
       if (userIsAdmin) {
-        localStorage.setItem("gm_master_admin_session", "true");
         setTenantId(MASTER_TENANT_ID);
         localStorage.setItem("tenant_id", MASTER_TENANT_ID);
         fetchSettingsSupabase(MASTER_TENANT_ID).then((s) => {
@@ -342,7 +341,6 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
     signInWithGoogle,
     signInWithPassword,
     signUpWithEmail,
-    loginAsMasterAdmin,
     signOut
   }), [user, tenantId, checked, isAdmin]);
 
