@@ -4,7 +4,8 @@ export const ADMIN_EMAIL = "gmedificacao@gmail.com";
 // Lista de e-mails com acesso total administrativo irrestrito
 export const ADMIN_EMAILS = [
   "gmedificacao@gmail.com",
-  "gmedificação@gmail.com",
+  "carddigitalgm@gmail.com",
+  "gmcomunicacao@gmail.com",
   "admin@carddigital.com",
 ];
 
@@ -15,7 +16,7 @@ export function isUserAdminEmail(email?: string | null): boolean {
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
-  return clean === "gmedificacao@gmail.com" || clean === "admin@carddigital.com";
+  return ADMIN_EMAILS.includes(clean);
 }
 
 export const CURRENCY_FORMATTER = new Intl.NumberFormat("pt-BR", {
