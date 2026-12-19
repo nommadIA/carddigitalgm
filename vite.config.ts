@@ -196,8 +196,6 @@ export default defineConfig(({ mode }) => {
     }
   }
 
-  const geminiKey = env.VITE_GEMINI_API_KEY || env.GEMINI_API_KEY || "";
-
   return {
     base: "/",
     server: {
