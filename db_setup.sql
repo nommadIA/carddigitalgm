@@ -1327,7 +1327,7 @@ using (
   end
 );
 
--- 10) PIN de exclusão por tenant. Não usa senha padrão compartilhada.
+-- 10) PIN de exclusão por tenant. Cada RPC recebe o tenant ativo e valida membership.
 create table if not exists public.tenant_security (
   tenant_id uuid primary key references public.tenants(id) on delete cascade,
   pin_hash text not null,
@@ -1336,193 +1336,158 @@ create table if not exists public.tenant_security (
 alter table public.tenant_security enable row level security;
 revoke all on public.tenant_security from public, anon, authenticated;
 
-create or replace function public.set_delete_password(new_pass text)
-returns text
-language plpgsql
-security definer
-set search_path = ''
+create or replace function public.set_delete_password(new_pass text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
 as $$
-declare v_tenant_id uuid;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
   if new_pass is null or length(trim(new_pass)) < 4 or length(trim(new_pass)) > 128 then
     raise exception 'invalid_password_length';
   end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then
     raise exception 'tenant_access_denied';
   end if;
   insert into public.tenant_security (tenant_id, pin_hash, updated_at)
-  values (v_tenant_id, crypt(trim(new_pass), gen_salt('bf')), now())
+  values (p_tenant_id, crypt(trim(new_pass), gen_salt('bf')), now())
   on conflict (tenant_id) do update
     set pin_hash = excluded.pin_hash, updated_at = excluded.updated_at;
   return 'ok';
 end;
 $$;
 
-create or replace function public.hard_delete_client(p_client_id uuid, p_password text)
-returns text language plpgsql security definer set search_path = '' as $$
-declare v_tenant_id uuid; v_hash text;
+create or replace function public.hard_delete_client(p_client_id uuid, p_password text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
-  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
   if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
-  delete from public.clients where id = p_client_id and tenant_id = v_tenant_id;
+  delete from public.clients where id = p_client_id and tenant_id = p_tenant_id;
   if not found then raise exception 'record_not_found_or_forbidden'; end if;
   return 'ok';
 end;
 $$;
 
-create or replace function public.hard_delete_budget(p_budget_id uuid, p_password text)
-returns text language plpgsql security definer set search_path = '' as $$
-declare v_tenant_id uuid; v_hash text;
+create or replace function public.hard_delete_budget(p_budget_id uuid, p_password text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
-  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
   if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
-  delete from public.budgets where id = p_budget_id and tenant_id = v_tenant_id;
+  delete from public.budgets where id = p_budget_id and tenant_id = p_tenant_id;
   if not found then raise exception 'record_not_found_or_forbidden'; end if;
   return 'ok';
 end;
 $$;
 
-create or replace function public.hard_delete_expense(p_expense_id uuid, p_password text)
-returns text language plpgsql security definer set search_path = '' as $$
-declare v_tenant_id uuid; v_hash text;
+create or replace function public.hard_delete_expense(p_expense_id uuid, p_password text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
-  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
   if v_hash is null or v_hash <> crypt(coalesce(p_password,''), v_hash) then raise exception 'invalid_app_password'; end if;
-  delete from public.expenses where id = p_expense_id and tenant_id = v_tenant_id;
+  delete from public.expenses where id = p_expense_id and tenant_id = p_tenant_id;
   if not found then raise exception 'record_not_found_or_forbidden'; end if;
   return 'ok';
 end;
 $$;
 
-create or replace function public.hard_delete_clients_trash(pin text)
-returns text language plpgsql security definer set search_path = '' as $$
-declare v_tenant_id uuid; v_hash text;
+create or replace function public.hard_delete_clients_trash(pin text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
-  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
   if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
-  delete from public.clients where tenant_id = v_tenant_id and deleted_at is not null;
+  delete from public.clients where tenant_id = p_tenant_id and deleted_at is not null;
   return 'ok';
 end;
 $$;
 
-create or replace function public.hard_delete_budgets_trash(pin text)
-returns text language plpgsql security definer set search_path = '' as $$
-declare v_tenant_id uuid; v_hash text;
+create or replace function public.hard_delete_budgets_trash(pin text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
-  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
   if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
-  delete from public.budgets where tenant_id = v_tenant_id and deleted_at is not null;
+  delete from public.budgets where tenant_id = p_tenant_id and deleted_at is not null;
   return 'ok';
 end;
 $$;
 
-create or replace function public.hard_delete_expenses_trash(pin text)
-returns text language plpgsql security definer set search_path = '' as $$
-declare v_tenant_id uuid; v_hash text;
+create or replace function public.hard_delete_expenses_trash(pin text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
-  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
   if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
-  delete from public.expenses where tenant_id = v_tenant_id and deleted_at is not null;
+  delete from public.expenses where tenant_id = p_tenant_id and deleted_at is not null;
   return 'ok';
 end;
 $$;
 
-create or replace function public.hard_delete_trash(pin text)
-returns text language plpgsql security definer set search_path = '' as $$
-declare v_tenant_id uuid; v_hash text;
+create or replace function public.hard_delete_trash(pin text, p_tenant_id uuid)
+returns text language plpgsql security definer set search_path = ''
+as $$
+declare v_hash text;
 begin
   if auth.uid() is null then raise exception 'authentication_required'; end if;
-  if public.is_master_admin() then
-    v_tenant_id := '6f4ee596-eb5e-415f-9189-d571ad85ed95'::uuid;
-  else
-    select m.tenant_id into v_tenant_id from public.tenant_memberships m
-    where m.user_id = auth.uid() order by m.created_at asc limit 1;
-  end if;
-  if v_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(v_tenant_id)) then raise exception 'tenant_access_denied'; end if;
-  select pin_hash into v_hash from public.tenant_security where tenant_id = v_tenant_id;
+  if p_tenant_id is null or not (public.is_master_admin() or public.is_tenant_member(p_tenant_id)) then raise exception 'tenant_access_denied'; end if;
+  select pin_hash into v_hash from public.tenant_security where tenant_id = p_tenant_id;
   if v_hash is null or v_hash <> crypt(coalesce(pin,''), v_hash) then raise exception 'invalid_app_password'; end if;
-  delete from public.clients where tenant_id = v_tenant_id and deleted_at is not null;
-  delete from public.budgets where tenant_id = v_tenant_id and deleted_at is not null;
-  delete from public.expenses where tenant_id = v_tenant_id and deleted_at is not null;
+  delete from public.clients where tenant_id = p_tenant_id and deleted_at is not null;
+  delete from public.budgets where tenant_id = p_tenant_id and deleted_at is not null;
+  delete from public.expenses where tenant_id = p_tenant_id and deleted_at is not null;
   if to_regclass('public.shopping_items') is not null then
-    execute 'delete from public.shopping_items where tenant_id = $1 and deleted_at is not null' using v_tenant_id;
+    execute 'delete from public.shopping_items where tenant_id = $1 and deleted_at is not null' using p_tenant_id;
   end if;
   return 'ok';
 end;
 $$;
 
-revoke all on function public.set_delete_password(text) from public, anon;
-revoke all on function public.hard_delete_client(uuid, text) from public, anon;
-revoke all on function public.hard_delete_budget(uuid, text) from public, anon;
-revoke all on function public.hard_delete_expense(uuid, text) from public, anon;
-revoke all on function public.hard_delete_clients_trash(text) from public, anon;
-revoke all on function public.hard_delete_budgets_trash(text) from public, anon;
-revoke all on function public.hard_delete_expenses_trash(text) from public, anon;
-revoke all on function public.hard_delete_trash(text) from public, anon;
+-- Remove assinaturas antigas das RPCs que não recebiam tenant_id.
+drop function if exists public.set_delete_password(text);
+drop function if exists public.hard_delete_client(uuid, text);
+drop function if exists public.hard_delete_budget(uuid, text);
+drop function if exists public.hard_delete_expense(uuid, text);
+drop function if exists public.hard_delete_clients_trash(text);
+drop function if exists public.hard_delete_budgets_trash(text);
+drop function if exists public.hard_delete_expenses_trash(text);
+drop function if exists public.hard_delete_trash(text);
 
-grant execute on function public.set_delete_password(text) to authenticated;
-grant execute on function public.hard_delete_client(uuid, text) to authenticated;
-grant execute on function public.hard_delete_budget(uuid, text) to authenticated;
-grant execute on function public.hard_delete_expense(uuid, text) to authenticated;
-grant execute on function public.hard_delete_clients_trash(text) to authenticated;
-grant execute on function public.hard_delete_budgets_trash(text) to authenticated;
-grant execute on function public.hard_delete_expenses_trash(text) to authenticated;
-grant execute on function public.hard_delete_trash(text) to authenticated;
+revoke all on function public.set_delete_password(text, uuid) from public, anon;
+revoke all on function public.hard_delete_client(uuid, text, uuid) from public, anon;
+revoke all on function public.hard_delete_budget(uuid, text, uuid) from public, anon;
+revoke all on function public.hard_delete_expense(uuid, text, uuid) from public, anon;
+revoke all on function public.hard_delete_clients_trash(text, uuid) from public, anon;
+revoke all on function public.hard_delete_budgets_trash(text, uuid) from public, anon;
+revoke all on function public.hard_delete_expenses_trash(text, uuid) from public, anon;
+revoke all on function public.hard_delete_trash(text, uuid) from public, anon;
+
+grant execute on function public.set_delete_password(text, uuid) to authenticated;
+grant execute on function public.hard_delete_client(uuid, text, uuid) to authenticated;
+grant execute on function public.hard_delete_budget(uuid, text, uuid) to authenticated;
+grant execute on function public.hard_delete_expense(uuid, text, uuid) to authenticated;
+grant execute on function public.hard_delete_clients_trash(text, uuid) to authenticated;
+grant execute on function public.hard_delete_budgets_trash(text, uuid) to authenticated;
+grant execute on function public.hard_delete_expenses_trash(text, uuid) to authenticated;
+grant execute on function public.hard_delete_trash(text, uuid) to authenticated;
 
 -- 11) Dados de segurança: nunca disponibilizar hashes de PIN/senha ao navegador.
 do $$
