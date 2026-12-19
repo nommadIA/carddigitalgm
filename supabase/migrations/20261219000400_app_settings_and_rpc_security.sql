@@ -651,4 +651,26 @@ $function$;
 revoke all on function public.set_app_pin(text) from public, anon;
 grant execute on function public.set_app_pin(text) to authenticated, service_role;
 
+
+create or replace function public.verify_app_pin(pin text)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $function$
+declare v_hash text;
+begin
+  if auth.uid() is null then return false; end if;
+
+  select pin_hash into v_hash
+  from public.app_security
+  where user_id = auth.uid();
+
+  return coalesce(v_hash is not null and extensions.crypt(pin, v_hash) = v_hash, false);
+end;
+$function$;
+
+revoke all on function public.verify_app_pin(text) from public, anon;
+grant execute on function public.verify_app_pin(text) to authenticated, service_role;
+
 commit;
