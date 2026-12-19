@@ -276,7 +276,7 @@ begin
     for p in select policyname from pg_policies where schemaname='public' and tablename='user_notifications'
     loop execute format('drop policy if exists %I on public.user_notifications', p.policyname); end loop;
     revoke all on public.user_notifications from anon;
-    revoke insert, update, delete on public.user_notifications from authenticated;
+    revoke all on public.user_notifications from authenticated;
     grant select on public.user_notifications to authenticated;
     grant update (read) on public.user_notifications to authenticated;
 
