@@ -688,7 +688,7 @@ begin
   on conflict (tenant_id) do nothing;
 
   update public.market_wallet
-  set balance = balance + p_amount, updated_at = now()
+  set balance = coalesce(balance, 0) + p_amount, updated_at = now()
   where tenant_id = p_tenant_id
   returning balance into v_new_balance;
 
@@ -724,7 +724,7 @@ begin
   values (p_tenant_id, 0)
   on conflict (tenant_id) do nothing;
 
-  select balance into v_balance
+  select coalesce(balance, 0) into v_balance
   from public.market_wallet
   where tenant_id = p_tenant_id
   for update;
@@ -734,7 +734,7 @@ begin
   end if;
 
   update public.market_wallet
-  set balance = balance - p_amount, updated_at = now()
+  set balance = coalesce(balance, 0) - p_amount, updated_at = now()
   where tenant_id = p_tenant_id
   returning balance into v_new_balance;
 
