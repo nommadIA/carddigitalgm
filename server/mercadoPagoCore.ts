@@ -1056,37 +1056,31 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
     let matchedPayment: any = null;
     const paymentIdToCheck = String(params.paymentIdHint || order.mp_payment_id || "").trim();
 
-    if (paymentIdToCheck && /^\d+$/.test(paymentIdToCheck)) {
+    if (paymentIdToCheck && /^\\d+$/.test(paymentIdToCheck)) {
       const payRes = await fetch(
         `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentIdToCheck)}`,
         { headers: { Authorization: `Bearer ${mp.accessToken}` } }
       );
       if (payRes.ok) {
         const payData: any = await payRes.json().catch(() => null);
-        if (payData && String(payData.external_reference || "") === order.id) {
-          matchedPayment = payData;
-        }
+        if (payData && String(payData.external_reference || "").trim() === order.id) matchedPayment = payData;
+      } else if (payRes.status !== 404) {
+        return { ok: false, statusCode: 503, error: `Não foi possível consultar o pagamento no Mercado Pago (HTTP ${payRes.status}).` };
       }
     }
-
     if (!matchedPayment) {
       const searchRes = await fetch(
         `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(order.id)}&sort=date_created&criteria=desc&limit=5`,
         { headers: { Authorization: `Bearer ${mp.accessToken}` } }
       );
-      if (searchRes.ok) {
-        const searchData: any = await searchRes.json().catch(() => null);
-        const results: any[] = Array.isArray(searchData?.results) ? searchData.results : [];
-        matchedPayment =
-          results.find((p) =>
-            String(p?.external_reference || "") === order.id &&
-            String(p?.status || "").toLowerCase() === "approved"
-          ) ||
-          results.find((p) => String(p?.external_reference || "") === order.id) ||
-          null;
-      }
+      if (!searchRes.ok) return { ok: false, statusCode: 503, error: `Falha ao pesquisar pagamentos no Mercado Pago (HTTP ${searchRes.status}).` };
+      const searchData: any = await searchRes.json().catch(() => null);
+      if (!searchData || !Array.isArray(searchData.results)) return { ok: false, statusCode: 503, error: "Resposta inválida na consulta de pagamentos do Mercado Pago." };
+      const results: any[] = searchData.results;
+      matchedPayment =
+        results.find((p) => String(p?.external_reference || "").trim() === order.id && String(p?.status || "").toLowerCase() === "approved") ||
+        results.find((p) => String(p?.external_reference || "").trim() === order.id) || null;
     }
-
     if (matchedPayment) {
       mpPaymentId = String(matchedPayment.id || "");
       mpStatus = String(matchedPayment.status || "pending").toLowerCase();
@@ -1097,7 +1091,9 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
       const paidCurrency = String(matchedPayment.currency_id || "").toUpperCase();
       const amountMatches = Number.isFinite(paidAmount) &&
         Math.round(paidAmount * 100) === Math.round(Number(order.amount) * 100);
-      if (mpStatus === "approved" && paidCurrency === "BRL" && amountMatches) {
+      const paymentModeMatches = typeof matchedPayment.live_mode !== "boolean" || matchedPayment.live_mode === (mp.mode === "live");
+      const metadataOrderMatches = !matchedPayment.metadata?.order_id || String(matchedPayment.metadata.order_id) === order.id;
+      if (mpStatus === "approved" && paidCurrency === "BRL" && amountMatches && paymentModeMatches && metadataOrderMatches) {
         nextStatus = "approved";
       } else if (mpStatus === "approved") {
         return {
@@ -1105,7 +1101,7 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
           statusCode: 409,
           order,
           approved: false,
-          error: "Pagamento aprovado pelo gateway, mas valor ou moeda não corresponde ao pedido.",
+          error: "Pagamento aprovado pelo gateway, mas ambiente, referência, valor ou moeda não corresponde ao pedido.",
         };
       } else if (mpStatus === "rejected") {
         nextStatus = "rejected";
