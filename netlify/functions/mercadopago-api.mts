@@ -101,7 +101,7 @@ export default async (req: Request): Promise<Response> => {
         process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
       );
       const supabaseServiceRoleConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-      const context = String(process.env.MERCADOPAGO_DEPLOY_CONTEXT || "").trim().toLowerCase();
+      const context = String(process.env.MERCADOPAGO_DEPLOY_CONTEXT || process.env.CONTEXT || "").trim().toLowerCase();
       // Mercado Pago Checkout Pro test Access Tokens may also start with APP_USR-.
       // Validate the selected environment by deploy context + configured mode, not token prefix.
       const contextModeMatches =
