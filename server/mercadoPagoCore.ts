@@ -116,7 +116,7 @@ function isMercadoPagoModeSafeForContext(
   mode: "live" | "sandbox" | "unconfigured",
   _accessToken: string
 ): boolean {
-  const context = getEnv("MERCADOPAGO_DEPLOY_CONTEXT").toLowerCase();
+  const context = (getEnv("MERCADOPAGO_DEPLOY_CONTEXT") || getEnv("CONTEXT")).toLowerCase();
   // Mercado Pago Checkout Pro test tokens can use the APP_USR- prefix too.
   // The environment is determined by the deploy context and explicit mode.
   if (context === "deploy-preview") return mode === "sandbox";
@@ -237,7 +237,8 @@ export function sanitizeSafeOrigin(rawOrigin: unknown, fallbackOrigin?: string):
   const deployPrimeUrl = getEnv("DEPLOY_PRIME_URL");
   // Netlify Deploy Previews must return to their own preview host so sandbox
   // webhooks are received by the same preview deployment, not production.
-  const isDeployPreview = getEnv("MERCADOPAGO_DEPLOY_CONTEXT").toLowerCase() === "deploy-preview";
+  const deployContext = (getEnv("MERCADOPAGO_DEPLOY_CONTEXT") || getEnv("CONTEXT")).toLowerCase();
+  const isDeployPreview = deployContext === "deploy-preview";
   const candidates = isDeployPreview
     ? [deployPrimeUrl, requestOrigin, appUrl, String(fallbackOrigin || "").trim()]
     : [appUrl, requestOrigin, String(fallbackOrigin || "").trim()];
