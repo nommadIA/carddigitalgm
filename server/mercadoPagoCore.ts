@@ -1150,8 +1150,12 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
   error?: string;
 }> {
   const mp = getMercadoPagoConfig();
-  if (!mp.configured) {
-    return { ok: false, statusCode: 503, error: "Mercado Pago não configurado no servidor." };
+  if (!mp.configured || !isMercadoPagoModeSafeForContext(mp.mode, mp.accessToken)) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: "Verificação bloqueada: o ambiente do Mercado Pago não corresponde ao contexto deste deploy.",
+    };
   }
 
   const order = await fetchOrderById(params.orderId, params.bearerHeader);
@@ -1175,7 +1179,7 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
       );
       if (mpRes.ok) {
         const preData: any = await mpRes.json().catch(() => ({}));
-        if (!preData.external_reference || preData.external_reference === order.id) {
+        if (String(preData.external_reference || "").trim() === order.id) {
           mpPreapprovalId = String(preData.id || preId);
           mpStatus = String(preData.status || "pending").toLowerCase();
           mpStatusDetail = String(preData.reason || "subscription");
