@@ -526,7 +526,7 @@ async function activateUserSubscriptionServerSide(
   if (!cfg?.isServiceRole) {
     throw new Error("SUPABASE_SERVICE_ROLE_KEY ausente: ativação segura indisponível.");
   }
-  if (!order.mp_payment_id || !/^\\d+$/.test(order.mp_payment_id)) {
+  if (!order.mp_payment_id || !/^\d+$/.test(order.mp_payment_id)) {
     throw new Error("ID de pagamento Mercado Pago inválido para ativação.");
   }
 
@@ -571,7 +571,7 @@ async function revokeUserSubscriptionServerSide(order: MpOrderRecord): Promise<v
   if (!cfg?.isServiceRole) {
     throw new Error("SUPABASE_SERVICE_ROLE_KEY ausente: revogação segura indisponível.");
   }
-  if (!order.mp_payment_id || !/^\\d+$/.test(order.mp_payment_id)) {
+  if (!order.mp_payment_id || !/^\d+$/.test(order.mp_payment_id)) {
     throw new Error("ID de pagamento inválido para processar estorno.");
   }
   const response = await fetch(`${cfg.url}/rest/v1/rpc/mp_revoke_order_atomic`, {
@@ -1006,7 +1006,7 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
     let matchedPayment: any = null;
     const paymentIdToCheck = String(params.paymentIdHint || order.mp_payment_id || "").trim();
 
-    if (paymentIdToCheck && /^\\d+$/.test(paymentIdToCheck)) {
+    if (paymentIdToCheck && /^\d+$/.test(paymentIdToCheck)) {
       const payRes = await fetch(
         `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentIdToCheck)}`,
         { headers: { Authorization: `Bearer ${mp.accessToken}` } }
