@@ -520,6 +520,8 @@ export async function listAllOrdersForAdmin(
  */
 async function activateUserSubscriptionServerSide(
   order: MpOrderRecord,
+  paidAmount: number,
+  paidCurrency: string,
   bearerHeader?: string | null
 ): Promise<{ activatedAt: string; expiresAt: string; alreadyApplied: boolean }> {
   const cfg = getSupabaseServerConfig(bearerHeader);
@@ -542,8 +544,8 @@ async function activateUserSubscriptionServerSide(
     body: JSON.stringify({
       p_order_id: order.id,
       p_mp_payment_id: order.mp_payment_id,
-      p_paid_amount: order.amount,
-      p_currency: "BRL",
+      p_paid_amount: paidAmount,
+      p_currency: paidCurrency,
       p_payment_method: order.payment_method || "Mercado Pago",
       p_mp_status: "approved",
       p_mp_status_detail: order.mp_status_detail || "approved",
@@ -969,6 +971,8 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
   let mpStatus = order.mp_status || "pending";
   let mpStatusDetail = order.mp_status_detail || null;
   let mpPaymentId = order.mp_payment_id || null;
+  let verifiedPaidAmount: number | null = null;
+  let verifiedPaidCurrency: string | null = null;
   let mpPreapprovalId = order.mp_preapproval_id || null;
   let paymentMethod = order.payment_method || null;
   let nextStatus: MpOrderStatus = order.status;
@@ -1039,6 +1043,8 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
 
       const paidAmount = Number(matchedPayment.transaction_amount);
       const paidCurrency = String(matchedPayment.currency_id || "").toUpperCase();
+      verifiedPaidAmount = paidAmount;
+      verifiedPaidCurrency = paidCurrency;
       const amountMatches = Number.isFinite(paidAmount) &&
         Math.round(paidAmount * 100) === Math.round(Number(order.amount) * 100);
       const paymentModeMatches = typeof matchedPayment.live_mode !== "boolean" || matchedPayment.live_mode === (mp.mode === "live");
@@ -1071,6 +1077,9 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
   const shouldNotifyRefund = order.status === "approved" && nextStatus === "refunded";
 
   if (nextStatus === "approved" && !order.activated_at) {
+    if (verifiedPaidAmount === null || verifiedPaidCurrency !== "BRL") {
+      return { ok: false, statusCode: 409, order, approved: false, error: "Dados financeiros verificados ausentes para ativação." };
+    }
     const activation = await activateUserSubscriptionServerSide(
       {
         ...order,
@@ -1078,6 +1087,8 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
         mp_preapproval_id: mpPreapprovalId,
         payment_method: paymentMethod,
       },
+      verifiedPaidAmount,
+      verifiedPaidCurrency,
       params.bearerHeader
     );
     activatedAt = activation.activatedAt;
