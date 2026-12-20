@@ -521,188 +521,44 @@ export async function listAllOrdersForAdmin(
 async function activateUserSubscriptionServerSide(
   order: MpOrderRecord,
   bearerHeader?: string | null
-): Promise<{ activatedAt: string; expiresAt: string }> {
-  const now = new Date();
-  const activatedAt = now.toISOString();
-  let expiresAt = new Date(now.getTime() + order.period_days * 86400000).toISOString();
-  const cleanEmail = order.user_email.trim().toLowerCase();
-  const planName = PLAN_LABELS[order.plan_id]?.name || order.plan_name;
-  const paymentInfo = [
-    "Pago via Mercado Pago",
-    order.billing_type === "recurring" ? "Assinatura automática" : "Compra avulsa",
-    `${order.period_days} dias`,
-    `R$ ${order.amount.toFixed(2).replace(".", ",")}`,
-    order.payment_method ? `(${order.payment_method})` : "",
-    order.mp_payment_id ? `#${order.mp_payment_id}` : order.mp_preapproval_id ? `#${order.mp_preapproval_id}` : "",
-    `Pedido ${order.id}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
+): Promise<{ activatedAt: string; expiresAt: string; alreadyApplied: boolean }> {
   const cfg = getSupabaseServerConfig(bearerHeader);
-  if (!cfg || !cfg.isServiceRole) {
+  if (!cfg?.isServiceRole) {
     throw new Error("SUPABASE_SERVICE_ROLE_KEY ausente: ativação segura indisponível.");
   }
-
-  // 1. Atualiza subscriptions; qualquer falha interrompe a confirmação.
-  {
-    const findRes = await fetch(
-      `${cfg.url}/rest/v1/subscriptions?select=id,expires_at,notes&user_email=ilike.${encodeURIComponent(cleanEmail)}&limit=1`,
-      {
-        headers: {
-          apikey: cfg.apiKey,
-          Authorization: cfg.bearer,
-          Accept: "application/json",
-        },
-      }
-    );
-    if (!findRes.ok) throw new Error(`Falha ao consultar assinatura: ${findRes.status}`);
-    const existingRows: any[] = await findRes.json();
-    const existingId = existingRows?.[0]?.id;
-    const currentExpiry = existingRows?.[0]?.expires_at ? new Date(existingRows[0].expires_at) : null;
-    const alreadyApplied = String(existingRows?.[0]?.notes || "").includes(`Pedido ${order.id}`);
-    if (alreadyApplied && currentExpiry && Number.isFinite(currentExpiry.getTime())) {
-      // Webhook repetido após uma gravação parcial: não estender o mesmo pedido duas vezes.
-      expiresAt = currentExpiry.toISOString();
-    } else {
-      const extensionBase = currentExpiry && Number.isFinite(currentExpiry.getTime()) && currentExpiry > now
-        ? currentExpiry
-        : now;
-      expiresAt = new Date(extensionBase.getTime() + order.period_days * 86400000).toISOString();
-    }
-
-    const subPayload: Record<string, any> = {
-      user_email: cleanEmail,
-      user_name: order.user_name,
-      phone: order.whatsapp || null,
-      plan_id: order.plan_id,
-      status: "ativo",
-      gateway: "mercadopago",
-      starts_at: activatedAt,
-      expires_at: expiresAt,
-      requested_plan_id: null,
-      requested_at: null,
-      notes: paymentInfo,
-      updated_at: activatedAt,
-    };
-    if (order.tenant_id && /^[0-9a-f-]{36}$/i.test(order.tenant_id)) {
-      subPayload.tenant_id = order.tenant_id;
-    }
-    if (order.user_id && /^[0-9a-f-]{36}$/i.test(order.user_id)) {
-      subPayload.user_id = order.user_id;
-    }
-
-    if (existingId) {
-      const saveRes = await fetch(`${cfg.url}/rest/v1/subscriptions?id=eq.${encodeURIComponent(existingId)}`, {
-        method: "PATCH",
-        headers: {
-          apikey: cfg.apiKey,
-          Authorization: cfg.bearer,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal",
-        },
-        body: JSON.stringify(subPayload),
-      });
-      if (!saveRes.ok) throw new Error(`Falha ao atualizar assinatura: ${saveRes.status}`);
-    } else {
-      const saveRes = await fetch(`${cfg.url}/rest/v1/subscriptions`, {
-        method: "POST",
-        headers: {
-          apikey: cfg.apiKey,
-          Authorization: cfg.bearer,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal",
-        },
-        body: JSON.stringify(subPayload),
-      });
-      if (!saveRes.ok) throw new Error(`Falha ao criar assinatura: ${saveRes.status}`);
-    }
+  if (!order.mp_payment_id || !/^\\d+$/.test(order.mp_payment_id)) {
+    throw new Error("ID de pagamento Mercado Pago inválido para ativação.");
   }
 
-  // 2. Atualiza users_registry no registro master app_settings (Painel ADM /admin/usuarios)
-  {
-    const getRes = await fetch(
-      `${cfg.url}/rest/v1/app_settings?select=id,app_plans_config&id=eq.${encodeURIComponent(MASTER_RECORD_ID)}&limit=1`,
-      {
-        headers: {
-          apikey: cfg.apiKey,
-          Authorization: cfg.bearer,
-          Accept: "application/json",
-        },
-      }
-    );
-    if (!getRes.ok) throw new Error(`Falha ao consultar cadastro master: ${getRes.status}`);
-    const rows: any[] = await getRes.json();
-    const masterRow = rows?.[0];
-    if (!masterRow) throw new Error("Registro master app_settings não encontrado.");
-    if (masterRow) {
-      const existingPlans =
-        masterRow.app_plans_config && typeof masterRow.app_plans_config === "object"
-          ? masterRow.app_plans_config
-          : {};
-      const registry: any[] = Array.isArray(existingPlans.users_registry)
-        ? [...existingPlans.users_registry]
-        : [];
-
-      const idx = registry.findIndex(
-        (u: any) =>
-          String(u?.email || "").trim().toLowerCase() === cleanEmail ||
-          (order.tenant_id && u?.tenantId === order.tenant_id)
-      );
-
-      const nextRecord = {
-        ...(idx >= 0 ? registry[idx] : {}),
-        id: (idx >= 0 && registry[idx]?.id) || order.user_id || `mp_${Date.now()}`,
-        tenantId: order.tenant_id || (idx >= 0 ? registry[idx]?.tenantId : undefined),
-        name: order.user_name || (idx >= 0 ? registry[idx]?.name : cleanEmail.split("@")[0]),
-        email: cleanEmail,
-        phone: order.whatsapp || (idx >= 0 ? registry[idx]?.phone : undefined),
-        createdAt: (idx >= 0 && registry[idx]?.createdAt) || activatedAt,
-        status: "ativo",
-        planId: order.plan_id,
-        planName,
-        daysRemaining: order.period_days,
-        expiresAt,
-        requestedPlanId: null,
-        requestedAt: null,
-        requestedGateway: "mercadopago",
-        receiptSent: true,
-        notes: paymentInfo,
-      };
-
-      if (idx >= 0) {
-        registry[idx] = nextRecord;
-      } else {
-        registry.unshift(nextRecord);
-      }
-
-      const nextAppPlansConfig = {
-        ...existingPlans,
-        users_registry: registry,
-        users_registry_updated_at: activatedAt,
-      };
-
-      const registrySaveRes = await fetch(
-        `${cfg.url}/rest/v1/app_settings?id=eq.${encodeURIComponent(MASTER_RECORD_ID)}`,
-        {
-          method: "PATCH",
-          headers: {
-            apikey: cfg.apiKey,
-            Authorization: cfg.bearer,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal",
-          },
-          body: JSON.stringify({
-            app_plans_config: nextAppPlansConfig,
-            updated_at: activatedAt,
-          }),
-        }
-      );
-      if (!registrySaveRes.ok) throw new Error(`Falha ao atualizar users_registry: ${registrySaveRes.status}`);
-    }
+  // A RPC executa em uma única transação: assinatura, registro ADM, ledger idempotente e pedido.
+  const response = await fetch(`${cfg.url}/rest/v1/rpc/mp_activate_order_atomic`, {
+    method: "POST",
+    headers: {
+      apikey: cfg.apiKey,
+      Authorization: cfg.bearer,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      p_order_id: order.id,
+      p_mp_payment_id: order.mp_payment_id,
+      p_paid_amount: order.amount,
+      p_currency: "BRL",
+      p_payment_method: order.payment_method || "Mercado Pago",
+      p_mp_status: "approved",
+      p_mp_status_detail: order.mp_status_detail || "approved",
+    }),
+  });
+  const result: any = await response.json().catch(() => null);
+  if (!response.ok || !result?.activated_at || !result?.expires_at) {
+    const detail = String(result?.message || result?.details || result?.hint || "").slice(0, 300);
+    throw new Error(`Falha na ativação atômica do pedido (${response.status})${detail ? `: ${detail}` : ""}.`);
   }
-
-  return { activatedAt, expiresAt };
+  return {
+    activatedAt: String(result.activated_at),
+    expiresAt: String(result.expires_at),
+    alreadyApplied: Boolean(result.already_applied),
+  };
 }
 
 /**
