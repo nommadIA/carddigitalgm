@@ -1458,7 +1458,8 @@ export async function processMercadoPagoWebhook(params: {
       { headers: { Authorization: `Bearer ${mp.accessToken}` } }
     );
     if (!payRes.ok) {
-      return { ok: true, statusCode: 200, detail: "payment_lookup_failed" };
+      // Falha transitória na consulta: responder 5xx para permitir nova tentativa do webhook.
+      return { ok: false, statusCode: 503, detail: "payment_lookup_failed_retryable" };
     }
     const payData: any = await payRes.json().catch(() => null);
     const externalRef = String(payData?.external_reference || "").trim();
@@ -1487,7 +1488,8 @@ export async function processMercadoPagoWebhook(params: {
       { headers: { Authorization: `Bearer ${mp.accessToken}` } }
     );
     if (!preRes.ok) {
-      return { ok: true, statusCode: 200, detail: "preapproval_lookup_failed" };
+      // Falha transitória na consulta: responder 5xx para permitir nova tentativa do webhook.
+      return { ok: false, statusCode: 503, detail: "preapproval_lookup_failed_retryable" };
     }
     const preData: any = await preRes.json().catch(() => null);
     const externalRef = String(preData?.external_reference || "").trim();
