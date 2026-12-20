@@ -1047,9 +1047,20 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
       verifiedPaidCurrency = paidCurrency;
       const amountMatches = Number.isFinite(paidAmount) &&
         Math.round(paidAmount * 100) === Math.round(Number(order.amount) * 100);
-      const paymentModeMatches = typeof matchedPayment.live_mode !== "boolean" || matchedPayment.live_mode === (mp.mode === "live");
-      const metadataOrderMatches = !matchedPayment.metadata?.order_id || String(matchedPayment.metadata.order_id) === order.id;
-      if (mpStatus === "approved" && paidCurrency === "BRL" && amountMatches && paymentModeMatches && metadataOrderMatches) {
+      const paymentModeMatches =
+        typeof matchedPayment.live_mode === "boolean" &&
+        matchedPayment.live_mode === (mp.mode === "live");
+      const metadata = matchedPayment.metadata && typeof matchedPayment.metadata === "object"
+        ? matchedPayment.metadata
+        : {};
+      const metadataMatches =
+        (!metadata.order_id || String(metadata.order_id) === order.id) &&
+        (!metadata.plan_id || String(metadata.plan_id) === order.plan_id) &&
+        (!metadata.period_days || Number(metadata.period_days) === order.period_days) &&
+        (!metadata.user_id || String(metadata.user_id) === String(order.user_id || "")) &&
+        (!metadata.tenant_id || String(metadata.tenant_id) === String(order.tenant_id || "")) &&
+        (!metadata.user_email || String(metadata.user_email).trim().toLowerCase() === order.user_email.trim().toLowerCase());
+      if (mpStatus === "approved" && paidCurrency === "BRL" && amountMatches && paymentModeMatches && metadataMatches) {
         nextStatus = "approved";
       } else if (mpStatus === "approved") {
         return {
@@ -1057,7 +1068,7 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
           statusCode: 409,
           order,
           approved: false,
-          error: "Pagamento aprovado pelo gateway, mas ambiente, referência, valor ou moeda não corresponde ao pedido.",
+          error: "Pagamento aprovado pelo gateway, mas ambiente, referência, titularidade, plano, valor ou moeda não corresponde ao pedido.",
         };
       } else if (mpStatus === "rejected") {
         nextStatus = "rejected";
