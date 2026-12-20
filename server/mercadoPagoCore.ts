@@ -980,7 +980,10 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
         `https://api.mercadopago.com/preapproval/${encodeURIComponent(preId)}`,
         { headers: { Authorization: `Bearer ${mp.accessToken}` } }
       );
-      if (mpRes.ok) {
+      if (!mpRes.ok) {
+        return { ok: false, statusCode: 503, error: `Não foi possível consultar a assinatura no Mercado Pago (HTTP ${mpRes.status}).` };
+      }
+      {
         const preData: any = await mpRes.json().catch(() => ({}));
         if (String(preData.external_reference || "").trim() === order.id) {
           mpPreapprovalId = String(preData.id || preId);
@@ -1064,7 +1067,7 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
 
   let activatedAt = order.activated_at;
   let expiresAt = order.expires_at;
-  let shouldNotifyApproved = false;
+  let shouldNotifyApproved = nextStatus === "approved" && !order.admin_notified_approved;
   const shouldNotifyRefund = order.status === "approved" && nextStatus === "refunded";
 
   if (nextStatus === "approved" && !order.activated_at) {
@@ -1079,7 +1082,7 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
     );
     activatedAt = activation.activatedAt;
     expiresAt = activation.expiresAt;
-    shouldNotifyApproved = !order.admin_notified_approved;
+    shouldNotifyApproved = shouldNotifyApproved && !activation.alreadyApplied;
   }
 
   const updatedOrder: MpOrderRecord = {
