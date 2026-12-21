@@ -1267,30 +1267,38 @@ export function verifyMercadoPagoWebhookSignature(params: {
   const sigHeader = String(params.xSignature || "").trim();
   if (!sigHeader) return false;
 
-  let ts = "";
-  let v1 = "";
+  // O header pode conter parâmetros em qualquer ordem. Aceitar somente
+  // timestamp decimal e digest SHA-256 hexadecimal completo.
+  const signatureParts = new Map<string, string>();
   for (const part of sigHeader.split(",")) {
-    const [k, v] = part.split("=").map((s) => s.trim());
-    if (k === "ts") ts = v || "";
-    if (k === "v1") v1 = v || "";
+    const separator = part.indexOf("=");
+    if (separator <= 0) continue;
+    const key = part.slice(0, separator).trim().toLowerCase();
+    const value = part.slice(separator + 1).trim();
+    if (key && value) signatureParts.set(key, value);
   }
-  if (!ts || !v1) return false;
+  const ts = signatureParts.get("ts") || "";
+  const v1 = signatureParts.get("v1") || "";
+  if (!/^\\d+$/.test(ts) || !/^[a-fA-F0-9]{64}$/.test(v1)) return false;
 
+  // O SDK oficial omite do manifest os pares cujos valores não chegaram.
+  // Não normalizar request-id: seu valor deve ser usado exatamente como recebido.
   const manifestParts: string[] = [];
-  if (params.dataId) manifestParts.push(`id:${String(params.dataId).trim()};`);
-  if (params.xRequestId) manifestParts.push(`request-id:${params.xRequestId};`);
+  const dataId = String(params.dataId || "").trim();
+  const requestId = String(params.xRequestId || "");
+  if (dataId) manifestParts.push(`id:${dataId};`);
+  if (requestId) manifestParts.push(`request-id:${requestId};`);
   manifestParts.push(`ts:${ts};`);
   const manifest = manifestParts.join("");
 
   const expected = crypto
     .createHmac("sha256", webhookSecret)
-    .update(manifest)
-    .digest("hex");
+    .update(manifest, "utf8")
+    .digest();
 
   try {
-    const a = Buffer.from(expected, "hex");
-    const b = Buffer.from(v1, "hex");
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    const received = Buffer.from(v1, "hex");
+    return received.length === expected.length && crypto.timingSafeEqual(expected, received);
   } catch {
     return false;
   }
@@ -1323,20 +1331,25 @@ export async function processMercadoPagoWebhook(params: {
   // Mercado Pago assina o data.id da URL (query string), não o valor do JSON.
   // Priorize sempre o identificador efetivamente assinado; o body é fallback
   // apenas para integrações antigas que não enviem query string.
+  // A assinatura é calculada com o data.id da query string da URL.
+  // O body não substitui esse valor: ele não é a fonte do identificador assinado.
   const queryDataId = String(
-    params.queryParams.get("data.id") || params.queryParams.get("id") || ""
+    params.queryParams.get("data.id") || params.queryParams.get("data_id") || ""
   ).trim();
-  const bodyDataId = String(params.body?.data?.id || "").trim();
-  const dataId = queryDataId || bodyDataId;
+  const dataId = queryDataId;
 
   if (!dataId) {
-    return { ok: true, statusCode: 200, detail: "ignored_no_data_id" };
+    return { ok: false, statusCode: 400, detail: "missing_signed_query_data_id" };
   }
 
+  // IMPORTANTE: para eventos Orders, a documentação determina usar o ID em
+  // minúsculas somente no manifest HMAC. Preservamos dataId original abaixo
+  // para consultar /v1/orders/{id}, pois o recurso pode vir em maiúsculas.
+  const signatureDataId = topic === "order" ? dataId.toLowerCase() : dataId;
   const validSig = verifyMercadoPagoWebhookSignature({
     xSignature: params.xSignature,
     xRequestId: params.xRequestId,
-    dataId,
+    dataId: signatureDataId,
   });
   if (!validSig) {
     return { ok: false, statusCode: 401, detail: "invalid_webhook_signature" };
