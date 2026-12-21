@@ -897,8 +897,61 @@ export async function createMercadoPagoCheckout(params: {
   }
 
   preferenceId = String(mpJson.id || "");
-  // Mercado Pago indica usar init_point también em integrações de teste;
-  // sandbox_init_point é um campo legado e não deve ser usado no fluxo atual.
+  if (!preferenceId) {
+    order = {
+      ...order,
+      status: "cancelled",
+      mp_status: "preference_missing_id",
+      mp_status_detail: "Mercado Pago não retornou o identificador da preferência.",
+      updated_at: new Date().toISOString(),
+    };
+    await upsertOrderRecord(order, params.bearerHeader);
+    return { ok: false, statusCode: 502, error: "Mercado Pago não retornou o identificador da preferência." };
+  }
+
+  // Confere o ambiente diretamente na preferência criada. O modo declarado
+  // nas variáveis do Netlify, sozinho, não prova que o token pertence ao vendedor
+  // de teste. Isso impede que um Deploy Preview abra um checkout de produção.
+  const preferenceCheckRes = await fetch(
+    `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
+    { headers: { Authorization: `Bearer ${mp.accessToken}` } }
+  );
+  if (!preferenceCheckRes.ok) {
+    order = {
+      ...order,
+      status: "cancelled",
+      mp_preference_id: preferenceId,
+      mp_status: "preference_environment_check_failed",
+      mp_status_detail: `Falha ao confirmar ambiente da preferência (HTTP ${preferenceCheckRes.status}).`,
+      updated_at: new Date().toISOString(),
+    };
+    await upsertOrderRecord(order, params.bearerHeader);
+    return { ok: false, statusCode: 503, error: "Não foi possível confirmar com segurança o ambiente do checkout. Nenhum link de pagamento foi liberado." };
+  }
+  const preferenceCheck: any = await preferenceCheckRes.json().catch(() => null);
+  const expectedLiveMode = mp.mode === "live";
+  if (
+    typeof preferenceCheck?.live_mode !== "boolean" ||
+    preferenceCheck.live_mode !== expectedLiveMode
+  ) {
+    order = {
+      ...order,
+      status: "cancelled",
+      mp_preference_id: preferenceId,
+      mp_status: "preference_environment_mismatch",
+      mp_status_detail: `Preferência live_mode=${String(preferenceCheck?.live_mode)}; ambiente configurado=${mp.mode}.`,
+      updated_at: new Date().toISOString(),
+    };
+    await upsertOrderRecord(order, params.bearerHeader);
+    return {
+      ok: false,
+      statusCode: 409,
+      error: "O Mercado Pago criou a preferência em um ambiente diferente do configurado neste deploy. O checkout foi bloqueado para evitar cobrança no ambiente errado.",
+    };
+  }
+
+  // Mercado Pago exige init_point também para integrações de teste;
+  // sandbox_init_point não deve ser usado.
   checkoutUrl = String(mpJson.init_point);
   order = {
     ...order,
