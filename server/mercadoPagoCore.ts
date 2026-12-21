@@ -1063,12 +1063,17 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
       if (mpStatus === "approved" && paidCurrency === "BRL" && amountMatches && paymentModeMatches && metadataMatches) {
         nextStatus = "approved";
       } else if (mpStatus === "approved") {
+        const mismatchReasons: string[] = [];
+        if (paidCurrency !== "BRL") mismatchReasons.push("currency_mismatch");
+        if (!amountMatches) mismatchReasons.push("amount_mismatch");
+        if (!paymentModeMatches) mismatchReasons.push("live_mode_mismatch");
+        if (!metadataMatches) mismatchReasons.push("metadata_mismatch");
         return {
           ok: false,
           statusCode: 409,
           order,
           approved: false,
-          error: "Pagamento aprovado pelo gateway, mas ambiente, referência, titularidade, plano, valor ou moeda não corresponde ao pedido.",
+          error: `approved_payment_validation_failed:${mismatchReasons.join(",") || "unknown"}`,
         };
       } else if (mpStatus === "rejected") {
         nextStatus = "rejected";
