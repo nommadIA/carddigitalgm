@@ -1107,9 +1107,17 @@ export async function verifyAndSyncMercadoPagoOrder(params: {
       verifiedPaidCurrency = paidCurrency;
       const amountMatches = Number.isFinite(paidAmount) &&
         Math.round(paidAmount * 100) === Math.round(Number(order.amount) * 100);
+      // No Deploy Preview, a conta vendedora já foi validada na criação
+      // da preferência (users/me.id === preference.collector_id === 3871016505).
+      // Alguns pagamentos dessa conta de teste chegam com live_mode=true no
+      // payload, então esse booleano isolado não pode invalidar o teste.
+      // Exigimos o collector_id da conta de teste conhecida; em produção,
+      // continuamos exigindo live_mode=true.
+      const paymentCollectorId = String(matchedPayment.collector_id || "");
       const paymentModeMatches =
-        typeof matchedPayment.live_mode === "boolean" &&
-        matchedPayment.live_mode === (mp.mode === "live");
+        mp.mode === "sandbox"
+          ? paymentCollectorId === "3871016505"
+          : matchedPayment.live_mode === true;
       const metadata = matchedPayment.metadata && typeof matchedPayment.metadata === "object"
         ? matchedPayment.metadata
         : {};
