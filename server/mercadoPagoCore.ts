@@ -1346,11 +1346,16 @@ export async function processMercadoPagoWebhook(params: {
       paymentIdHint: dataId,
     });
     if (!syncResult.ok) {
-      // Retorna erro transitório para o Mercado Pago tentar novamente.
+      // Preserve the internal failure category in the diagnostic detail.
+      // Do not expose payment payloads, credentials, or personal data.
+      const safeFailure = String(syncResult.error || "unknown")
+        .toLowerCase()
+        .replace(/[^a-z0-9_.:-]+/g, "_")
+        .slice(0, 120);
       return {
         ok: false,
         statusCode: syncResult.statusCode >= 500 ? syncResult.statusCode : 500,
-        detail: "payment_sync_failed",
+        detail: `payment_sync_failed_http_${syncResult.statusCode}_${safeFailure}`,
       };
     }
     return { ok: true, statusCode: 200, detail: `processed_payment_${dataId}` };
