@@ -183,7 +183,7 @@ const AppRoutes = () => {
   const pathSegments = location.pathname.split('/').filter(Boolean);
   const firstSegment = pathSegments[0]?.toLowerCase();
   const reserved = [
-    'pix', 'login', 'register', 'bio', 'auth', 'update-password',
+    'api', 'pix', 'login', 'register', 'bio', 'auth', 'update-password',
     'budgets', 'clients', 'expenses', 'market', 'notes', 'financial',
     'minha-bio', 'configuracoes', 'dashboard', 'planos', 'admin'
   ];

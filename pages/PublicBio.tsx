@@ -60,7 +60,7 @@ export default function PublicBio() {
     const segment = window.location.pathname.split('/').filter(Boolean)[0];
     if (segment) {
       const reserved = [
-        'pix', 'login', 'register', 'bio', 'auth', 'update-password', 
+        'api', 'pix', 'login', 'register', 'bio', 'auth', 'update-password', 
         'budgets', 'clients', 'expenses', 'market', 'notes', 'financial', 
         'minha-bio', 'configuracoes', 'dashboard'
       ];
