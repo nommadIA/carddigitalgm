@@ -1275,8 +1275,59 @@ export async function processMercadoPagoWebhook(params: {
     return { ok: false, statusCode: 401, detail: "invalid_webhook_signature" };
   }
 
-  // 1. Evento de pagamento avulso / parcela (payment)
-  if (topic === "payment" || (!topic && /^\d+$/.test(dataId))) {
+  // 1. Checkout Pro via Orders API (novo fluxo): o recurso chega como type=order
+  // e usa IDs ORDTST... no Sandbox. Nunca confiar no corpo do webhook: reconsultar
+  // a Order na API oficial e extrair a referência numérica do pagamento associado.
+  if (topic === "order") {
+    const orderRes = await fetch(
+      `https://api.mercadopago.com/v1/orders/${encodeURIComponent(dataId)}`,
+      { headers: { Authorization: `Bearer ${mp.accessToken}` } }
+    );
+    if (!orderRes.ok) {
+      return { ok: false, statusCode: 503, detail: "order_lookup_failed_retryable" };
+    }
+    const orderData: any = await orderRes.json().catch(() => null);
+    const externalRef = String(orderData?.external_reference || "").trim();
+    if (!externalRef) {
+      return { ok: true, statusCode: 200, detail: "order_without_external_reference" };
+    }
+
+    const payments: any[] = Array.isArray(orderData?.transactions?.payments)
+      ? orderData.transactions.payments
+      : [];
+    const approvedPayment = payments.find((p) =>
+      ["processed", "approved", "accredited"].includes(String(p?.status || "").toLowerCase()) &&
+      /^\\d+$/.test(String(p?.reference?.id || ""))
+    );
+    const anyReferencedPayment = payments.find((p) =>
+      /^\\d+$/.test(String(p?.reference?.id || ""))
+    );
+    const paymentId = String(
+      approvedPayment?.reference?.id || anyReferencedPayment?.reference?.id || ""
+    ).trim();
+
+    if (!paymentId) {
+      // A Order pode ser notificada antes da referência de pagamento estar disponível.
+      // Retornar 503 permite reentrega; jamais ativar apenas pelo status da Order.
+      return { ok: false, statusCode: 503, detail: "order_payment_reference_missing_retryable" };
+    }
+
+    const syncResult = await verifyAndSyncMercadoPagoOrder({
+      orderId: externalRef,
+      paymentIdHint: paymentId,
+    });
+    if (!syncResult.ok) {
+      return {
+        ok: false,
+        statusCode: syncResult.statusCode >= 500 ? syncResult.statusCode : 500,
+        detail: "order_sync_failed",
+      };
+    }
+    return { ok: true, statusCode: 200, detail: `processed_order_${dataId}` };
+  }
+
+  // 2. Evento clássico de pagamento avulso (Preferences API / payment)
+  if (topic === "payment" || (!topic && /^\\d+$/.test(dataId))) {
     const payRes = await fetch(
       `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`,
       { headers: { Authorization: `Bearer ${mp.accessToken}` } }
@@ -1305,7 +1356,7 @@ export async function processMercadoPagoWebhook(params: {
     return { ok: true, statusCode: 200, detail: `processed_payment_${dataId}` };
   }
 
-  // 2. Evento de assinatura recorrente (subscription_preapproval)
+  // 3. Evento de assinatura recorrente (subscription_preapproval)
   if (topic === "subscription_preapproval" || topic === "preapproval") {
     const preRes = await fetch(
       `https://api.mercadopago.com/preapproval/${encodeURIComponent(dataId)}`,
