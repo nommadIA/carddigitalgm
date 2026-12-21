@@ -1255,12 +1255,14 @@ export async function processMercadoPagoWebhook(params: {
     .trim()
     .toLowerCase();
 
-  const dataId = String(
-    params.body?.data?.id ||
-      params.queryParams.get("data.id") ||
-      params.queryParams.get("id") ||
-      ""
+  // Mercado Pago assina o data.id da URL (query string), não o valor do JSON.
+  // Priorize sempre o identificador efetivamente assinado; o body é fallback
+  // apenas para integrações antigas que não enviem query string.
+  const queryDataId = String(
+    params.queryParams.get("data.id") || params.queryParams.get("id") || ""
   ).trim();
+  const bodyDataId = String(params.body?.data?.id || "").trim();
+  const dataId = queryDataId || bodyDataId;
 
   if (!dataId) {
     return { ok: true, statusCode: 200, detail: "ignored_no_data_id" };
@@ -1317,10 +1319,12 @@ export async function processMercadoPagoWebhook(params: {
       paymentIdHint: paymentId,
     });
     if (!syncResult.ok) {
+      const safeFailure = String(syncResult.error || "unknown")
+        .toLowerCase().replace(/[^a-z0-9_.:-]+/g, "_").slice(0, 120);
       return {
         ok: false,
         statusCode: syncResult.statusCode >= 500 ? syncResult.statusCode : 500,
-        detail: "order_sync_failed",
+        detail: `order_sync_failed_http_${syncResult.statusCode}_${safeFailure}`,
       };
     }
     return { ok: true, statusCode: 200, detail: `processed_order_${dataId}` };
@@ -1381,10 +1385,12 @@ export async function processMercadoPagoWebhook(params: {
       preapprovalIdHint: dataId,
     });
     if (!syncResult.ok) {
+      const safeFailure = String(syncResult.error || "unknown")
+        .toLowerCase().replace(/[^a-z0-9_.:-]+/g, "_").slice(0, 120);
       return {
         ok: false,
         statusCode: syncResult.statusCode >= 500 ? syncResult.statusCode : 500,
-        detail: "preapproval_sync_failed",
+        detail: `preapproval_sync_failed_http_${syncResult.statusCode}_${safeFailure}`,
       };
     }
     return { ok: true, statusCode: 200, detail: `processed_preapproval_${dataId}` };
