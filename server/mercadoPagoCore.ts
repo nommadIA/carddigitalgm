@@ -1297,10 +1297,10 @@ export async function processMercadoPagoWebhook(params: {
       : [];
     const approvedPayment = payments.find((p) =>
       ["processed", "approved", "accredited"].includes(String(p?.status || "").toLowerCase()) &&
-      /^\\d+$/.test(String(p?.reference?.id || ""))
+      /^\d+$/.test(String(p?.reference?.id || ""))
     );
     const anyReferencedPayment = payments.find((p) =>
-      /^\\d+$/.test(String(p?.reference?.id || ""))
+      /^\d+$/.test(String(p?.reference?.id || ""))
     );
     const paymentId = String(
       approvedPayment?.reference?.id || anyReferencedPayment?.reference?.id || ""
@@ -1327,7 +1327,7 @@ export async function processMercadoPagoWebhook(params: {
   }
 
   // 2. Evento clássico de pagamento avulso (Preferences API / payment)
-  if (topic === "payment" || (!topic && /^\\d+$/.test(dataId))) {
+  if (topic === "payment" || (!topic && /^\d+$/.test(dataId))) {
     const payRes = await fetch(
       `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`,
       { headers: { Authorization: `Bearer ${mp.accessToken}` } }
