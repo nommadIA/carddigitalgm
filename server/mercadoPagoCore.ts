@@ -1279,7 +1279,7 @@ export function verifyMercadoPagoWebhookSignature(params: {
   }
   const ts = signatureParts.get("ts") || "";
   const v1 = signatureParts.get("v1") || "";
-  if (!/^\\d+$/.test(ts) || !/^[a-fA-F0-9]{64}$/.test(v1)) return false;
+  if (!/^\d+$/.test(ts) || !/^[a-fA-F0-9]{64}$/.test(v1)) return false;
 
   // O SDK oficial omite do manifest os pares cujos valores não chegaram.
   // Não normalizar request-id: seu valor deve ser usado exatamente como recebido.
@@ -1329,8 +1329,6 @@ export async function processMercadoPagoWebhook(params: {
     .toLowerCase();
 
   // Mercado Pago assina o data.id da URL (query string), não o valor do JSON.
-  // Priorize sempre o identificador efetivamente assinado; o body é fallback
-  // apenas para integrações antigas que não enviem query string.
   // A assinatura é calculada com o data.id da query string da URL.
   // O body não substitui esse valor: ele não é a fonte do identificador assinado.
   const queryDataId = String(
