@@ -1334,7 +1334,7 @@ export async function processMercadoPagoWebhook(params: {
   // A assinatura é calculada com o data.id da query string da URL.
   // O body não substitui esse valor: ele não é a fonte do identificador assinado.
   const queryDataId = String(
-    params.queryParams.get("data.id") || params.queryParams.get("data_id") || ""
+    params.queryParams.get("data.id") || ""
   ).trim();
   const dataId = queryDataId;
 
