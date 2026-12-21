@@ -147,6 +147,9 @@ export default function Financial() {
     let budgetsQ = supabase
       .from("budgets")
       .select("*")
+      // Orçamentos excluídos (soft delete) não podem compor o Financeiro.
+      .is("deleted_at", null)
+      .or("is_deleted.is.null,is_deleted.eq.false")
       .or(`completed_at.gte.${startISO}T00:00:00,created_at.gte.${startISO}T00:00:00`);
 
     if (tenantId) budgetsQ = budgetsQ.eq("tenant_id", tenantId);
