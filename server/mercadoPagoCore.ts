@@ -1212,7 +1212,7 @@ export function verifyMercadoPagoWebhookSignature(params: {
   if (!ts || !v1) return false;
 
   const manifestParts: string[] = [];
-  if (params.dataId) manifestParts.push(`id:${String(params.dataId).toLowerCase()};`);
+  if (params.dataId) manifestParts.push(`id:${String(params.dataId).trim()};`);
   if (params.xRequestId) manifestParts.push(`request-id:${params.xRequestId};`);
   manifestParts.push(`ts:${ts};`);
   const manifest = manifestParts.join("");
