@@ -185,7 +185,9 @@ export default function PlanCheckoutModal({
       setShowManualPix(false);
     }
 
-    fetchPlansConfigFromCloud(tenantId)
+    // O checkout usa os preços globais do ADM Master, iguais aos validados no servidor.
+    // Não usar preço local do tenant, que poderia divergir do valor efetivamente cobrado.
+    fetchPlansConfigFromCloud()
       .then((cloud) => {
         if (isMounted && cloud) setConfig(cloud);
       })
