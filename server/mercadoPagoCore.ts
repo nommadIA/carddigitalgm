@@ -909,44 +909,51 @@ export async function createMercadoPagoCheckout(params: {
     return { ok: false, statusCode: 502, error: "Mercado Pago não retornou o identificador da preferência." };
   }
 
-  // Confere o ambiente diretamente na preferência criada. O modo declarado
-  // nas variáveis do Netlify, sozinho, não prova que o token pertence ao vendedor
-  // de teste. Isso impede que um Deploy Preview abra um checkout de produção.
+  // Valida a identidade autenticada pelo token e compara com o vendedor
+  // registrado na preferência. O recurso Checkout Preference não expõe live_mode;
+  // essa propriedade existe no recurso Payment, portanto não pode ser usada aqui.
+  const accountRes = await fetch("https://api.mercadopago.com/users/me", {
+    headers: { Authorization: `Bearer ${mp.accessToken}` },
+  });
+  const account: any = await accountRes.json().catch(() => null);
   const preferenceCheckRes = await fetch(
     `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenceId)}`,
     { headers: { Authorization: `Bearer ${mp.accessToken}` } }
   );
-  if (!preferenceCheckRes.ok) {
+  const preferenceCheck: any = preferenceCheckRes.ok
+    ? await preferenceCheckRes.json().catch(() => null)
+    : null;
+  const authenticatedSellerId = String(account?.id || "");
+  const preferenceSellerId = String(preferenceCheck?.collector_id || "");
+  const expectedTestSellerId = "3871016505";
+  const sellerIdentityMatches =
+    accountRes.ok &&
+    preferenceCheckRes.ok &&
+    authenticatedSellerId.length > 0 &&
+    preferenceSellerId.length > 0 &&
+    authenticatedSellerId === preferenceSellerId &&
+    (mp.mode !== "sandbox" || authenticatedSellerId === expectedTestSellerId);
+
+  if (!sellerIdentityMatches) {
     order = {
       ...order,
       status: "cancelled",
       mp_preference_id: preferenceId,
-      mp_status: "preference_environment_check_failed",
-      mp_status_detail: `Falha ao confirmar ambiente da preferência (HTTP ${preferenceCheckRes.status}).`,
-      updated_at: new Date().toISOString(),
-    };
-    await upsertOrderRecord(order, params.bearerHeader);
-    return { ok: false, statusCode: 503, error: "Não foi possível confirmar com segurança o ambiente do checkout. Nenhum link de pagamento foi liberado." };
-  }
-  const preferenceCheck: any = await preferenceCheckRes.json().catch(() => null);
-  const expectedLiveMode = mp.mode === "live";
-  if (
-    typeof preferenceCheck?.live_mode !== "boolean" ||
-    preferenceCheck.live_mode !== expectedLiveMode
-  ) {
-    order = {
-      ...order,
-      status: "cancelled",
-      mp_preference_id: preferenceId,
-      mp_status: "preference_environment_mismatch",
-      mp_status_detail: `Preferência live_mode=${String(preferenceCheck?.live_mode)}; ambiente configurado=${mp.mode}.`,
+      mp_status: "preference_seller_identity_mismatch",
+      mp_status_detail: [
+        `users_me_http=${accountRes.status}`,
+        `preference_http=${preferenceCheckRes.status}`,
+        `authenticated_seller=${authenticatedSellerId || "missing"}`,
+        `preference_collector=${preferenceSellerId || "missing"}`,
+        `configured_mode=${mp.mode}`,
+      ].join("; ").slice(0, 500),
       updated_at: new Date().toISOString(),
     };
     await upsertOrderRecord(order, params.bearerHeader);
     return {
       ok: false,
       statusCode: 409,
-      error: "O Mercado Pago criou a preferência em um ambiente diferente do configurado neste deploy. O checkout foi bloqueado para evitar cobrança no ambiente errado.",
+      error: "Não foi possível confirmar que a preferência pertence à conta vendedora esperada para este ambiente. O checkout foi bloqueado por segurança.",
     };
   }
 
