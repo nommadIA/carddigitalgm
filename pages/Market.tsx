@@ -72,6 +72,27 @@ const SUPERMARKET_FOOD_SUGGESTIONS = [
 const Market = () => {
   const { tenantId, user } = useAuth();
   const { subscription, canAccess, checkQuota, isExpired } = usePlanAccess();
+  const [canManageWallet, setCanManageWallet] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const checkWalletAdmin = async () => {
+      if (!tenantId || !user?.id) {
+        if (active) setCanManageWallet(false);
+        return;
+      }
+
+      const { data, error } = await supabase.rpc("is_tenant_admin", {
+        p_tenant_id: tenantId,
+      });
+      if (active) setCanManageWallet(!error && data === true);
+    };
+
+    void checkWalletAdmin();
+    return () => {
+      active = false;
+    };
+  }, [tenantId, user?.id]);
   const marketAccess = canAccess("market");
   const [lockModal, setLockModal] = useState<{
     title: string;
@@ -874,6 +895,10 @@ const Market = () => {
   };
 
   const handleTopUp = async () => {
+      if (!canManageWallet) {
+          alert("Somente o administrador da empresa pode recarregar a carteira.");
+          return;
+      }
       const amt = Number(topUpAmount);
       if(amt <= 0) return;
 
@@ -1082,15 +1107,17 @@ const Market = () => {
                             <AnimatedNumber value={availableBalanceDisplay} currency decimals={2} replayKey={String(showHistory)} />
                         </div>
                         <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setTopUpModalOpen(true)}
-                              className="w-10 h-10 rounded-[12px] bg-[#17171C] hover:bg-[#1D1D24] border border-white/[0.1] hover:border-[var(--gm-primary,#FE540B)]/40 text-[#F4F7FA] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                              title="Adicionar Saldo"
-                              aria-label="Adicionar Saldo"
-                            >
-                                <Plus size={18} />
-                            </button>
+                            {canManageWallet && (
+                              <button
+                                type="button"
+                                onClick={() => setTopUpModalOpen(true)}
+                                className="w-10 h-10 rounded-[12px] bg-[#17171C] hover:bg-[#1D1D24] border border-white/[0.1] hover:border-[var(--gm-primary,#FE540B)]/40 text-[#F4F7FA] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                                title="Adicionar Saldo"
+                                aria-label="Adicionar Saldo"
+                              >
+                                  <Plus size={18} />
+                              </button>
+                            )}
                             {walletBalance > 0 && (
                                 <button
                                     type="button"
@@ -1628,7 +1655,7 @@ const Market = () => {
        </div>
 
        <AnimatePresence>
-        {topUpModalOpen && (
+        {topUpModalOpen && canManageWallet && (
             <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 overflow-hidden" onClick={() => setTopUpModalOpen(false)}>
                 <motion.div 
                     initial={{ opacity: 0 }}

@@ -360,7 +360,7 @@
         ];
         var isSite = (window.location.href.indexOf('/bio') !== -1 || hash.indexOf('/bio') !== -1) ||
                      (path && !reserved.includes(path)) ||
-                     (host.endsWith('.netlify.app') && !host.startsWith('carddigital')) ||
+                     (host.endsWith('.netlify.app') && !/(?:^|--)carddigitalgmapp$|(?:^|--)appcarddigitalgm$/.test(host.replace(/\.netlify\.app$/, ''))) ||
                      (!host.includes('.run.app') && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('carddigital'));
         if (isSite) {
           document.write('<style>#gm-splash { display: none !important; visibility: hidden !important; }</style>');
@@ -437,7 +437,7 @@
             ];
             var isSite = (window.location.href.indexOf('/bio') !== -1 || hash.indexOf('/bio') !== -1) ||
                          (path && !reserved.includes(path)) ||
-                         (host.endsWith('.netlify.app') && !host.startsWith('carddigital')) ||
+                         (host.endsWith('.netlify.app') && !/(?:^|--)carddigitalgmapp$|(?:^|--)appcarddigitalgm$/.test(host.replace(/\.netlify\.app$/, ''))) ||
                          (!host.includes('.run.app') && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('carddigital'));
             if (isSite) {
               var s = document.getElementById('gm-splash');
@@ -546,7 +546,7 @@
       ];
       var isSiteRoute = (window.location.href.indexOf('/bio') !== -1 || hash.indexOf('/bio') !== -1) ||
                         (path && !reserved.includes(path)) ||
-                        (host.endsWith('.netlify.app') && !host.startsWith('carddigital')) ||
+                        (host.endsWith('.netlify.app') && !/(?:^|--)carddigitalgmapp$|(?:^|--)appcarddigitalgm$/.test(host.replace(/\.netlify\.app$/, ''))) ||
                         (!host.includes('.run.app') && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('carddigital'));
 
       if (isSiteRoute) {

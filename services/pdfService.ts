@@ -1,7 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, PDFPage, PDFFont, PDFString, PDFName } from "pdf-lib";
 import QRCode from "qrcode";
 import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import html2canvas from "html2canvas";
 import { buildPixPayload } from "../lib/pix";
 import type { AppSettings } from "../lib/settings";

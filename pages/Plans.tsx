@@ -420,7 +420,7 @@ export default function Plans() {
     },
     {
       q: "Como posso pagar a assinatura do meu plano?",
-      a: "Você pode pagar via Pix instantâneo com código QR Code / Copia e Cola diretamente no aplicativo (com ativação imediata) ou via Cartão de Crédito com parcelamento ou cobrança recorrente segura.",
+      a: "Você pode pagar via Pix instantâneo, cartão de crédito em até 12x ou boleto pelo Mercado Pago. O plano é liberado após a confirmação do pagamento.",
     },
     {
       q: "Posso trocar de plano ou fazer upgrade depois?",
@@ -428,7 +428,7 @@ export default function Plans() {
     },
     {
       q: "E se eu quiser cancelar minha assinatura?",
-      a: "Não há carência, fidelidade ou multas. Você tem total liberdade para cancelar sua assinatura quando desejar diretamente pelo aplicativo ou falando com o nosso suporte.",
+      a: "A renovação é manual: ao fim do período contratado, basta escolher um novo plano e confirmar outro pagamento. Não há cobrança recorrente automática.",
     },
     {
       q: "O que acontece com os meus dados se o plano expirar?",

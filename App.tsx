@@ -150,7 +150,9 @@ const AppRoutes = () => {
       hostname === "127.0.0.1" ||
       hostname.includes(".run.app") ||
       hostname === "carddigitalgmapp.netlify.app" ||
-      hostname === "carddigitalgm.netlify.app"
+      hostname === "carddigitalgm.netlify.app" ||
+      /(?:^|--)carddigitalgmapp\.netlify\.app$/.test(hostname) ||
+      /(?:^|--)appcarddigitalgm\.netlify\.app$/.test(hostname)
     ) {
       return null;
     }
