@@ -260,7 +260,7 @@ export default async (req: Request): Promise<Response> => {
       // Persiste somente diagnóstico técnico não sensível para auditoria via Supabase.
       // Não grava IDs de pagamento/pedido, assinatura, token, e-mail ou payload.
       try {
-        const supabaseUrl = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").replace(/\\/+$/, "");
+        const supabaseUrl = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").replace(/\/+$/, "");
         const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
         if (supabaseUrl && serviceKey) {
           await fetch(`${supabaseUrl}/rest/v1/mp_webhook_diagnostics`, {
