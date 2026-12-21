@@ -1,0 +1,21 @@
+name: Export source ZIP
+on:
+  push:
+    branches:
+      - export/carddigitalgm-source-zip
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Create source archive
+        run: git archive --format=zip --prefix=CardDigitalGM/ HEAD -o CardDigitalGM-atualizado.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CardDigitalGM-atualizado
+          path: CardDigitalGM-atualizado.zip
+          retention-days: 7
