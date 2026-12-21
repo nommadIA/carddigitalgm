@@ -242,18 +242,50 @@ export default async (req: Request): Promise<Response> => {
       });
       // Diagnóstico sem dados sensíveis: nunca registrar assinatura, segredo,
       // token, ID do recurso ou conteúdo do pagamento.
-      console.info("[MP webhook diagnostic]", JSON.stringify({
+      const webhookDiagnostic = {
         method: req.method,
+        event_type: String(body?.type || body?.topic || url.searchParams.get("type") || url.searchParams.get("topic") || "unknown").slice(0, 80),
+        has_query_data_id: url.searchParams.has("data.id") || url.searchParams.has("id"),
+        has_body_data_id: Boolean(body?.data?.id),
+        has_signature: Boolean(req.headers.get("x-signature")),
+        has_request_id: Boolean(req.headers.get("x-request-id")),
+        status_code: result.statusCode,
+        detail: String(result.detail || "not_provided").slice(0, 180),
+      };
+      console.info("[MP webhook diagnostic]", JSON.stringify({
+        ...webhookDiagnostic,
         bodyParseFailed,
-        hasQueryDataId: url.searchParams.has("data.id") || url.searchParams.has("id"),
-        hasQueryType: url.searchParams.has("type") || url.searchParams.has("topic"),
-        hasBodyDataId: Boolean(body?.data?.id),
-        hasBodyType: Boolean(body?.type || body?.topic),
-        hasXSignature: Boolean(req.headers.get("x-signature")),
-        hasXRequestId: Boolean(req.headers.get("x-request-id")),
-        statusCode: result.statusCode,
-        detail: typeof result.detail === "string" ? result.detail : "not_provided",
       }));
+
+      // Persiste somente diagnóstico técnico não sensível para auditoria via Supabase.
+      // Não grava IDs de pagamento/pedido, assinatura, token, e-mail ou payload.
+      try {
+        const supabaseUrl = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").replace(/\\/+$/, "");
+        const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+        if (supabaseUrl && serviceKey) {
+          await fetch(`${supabaseUrl}/rest/v1/mp_webhook_diagnostics`, {
+            method: "POST",
+            headers: {
+              apikey: serviceKey,
+              Authorization: `Bearer ${serviceKey}`,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal",
+            },
+            body: JSON.stringify({
+              method: webhookDiagnostic.method,
+              event_type: webhookDiagnostic.event_type,
+              status_code: webhookDiagnostic.status_code,
+              detail: webhookDiagnostic.detail,
+              has_query_data_id: webhookDiagnostic.has_query_data_id,
+              has_body_data_id: webhookDiagnostic.has_body_data_id,
+              has_signature: webhookDiagnostic.has_signature,
+              has_request_id: webhookDiagnostic.has_request_id,
+            }),
+          });
+        }
+      } catch (diagnosticError) {
+        console.warn("[MP webhook diagnostic persistence failed]", String(diagnosticError).slice(0, 120));
+      }
       return json(req, result, result.statusCode);
     }
 
