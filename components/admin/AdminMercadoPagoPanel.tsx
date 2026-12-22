@@ -35,6 +35,35 @@ interface AdminMercadoPagoPanelProps {
   onManualApproveOrder: (order: MpOrderRecord) => void;
 }
 
+// Oculta somente os pedidos existentes durante a fase de testes. Os registros e
+// assinaturas permanecem intactos no Supabase; novos pedidos continuam visíveis.
+const HIDDEN_LEGACY_TEST_ORDER_IDS = new Set<string>([
+  "faaf8dca-0d0a-4908-952d-2f52c0067948",
+  "a867e38d-b32e-465b-a0ef-b6656be946a5",
+  "15c404b7-4d53-42b8-8a47-47e5961c51b7",
+  "95f237f6-3ba0-45da-adb1-1a2be6c446cb",
+  "53191523-5482-4175-a88a-7727966ec0fa",
+  "612ebbfd-ecb4-4261-9ceb-9e0b1134a31e",
+  "b2041e9a-8ecb-4436-92f2-e75ae1702921",
+  "6c388714-d9c3-4cd8-b9f7-a77b3ae5d564",
+  "25e193bc-510f-4899-9d6c-7f67a8036b7f",
+  "7b89becf-80ff-4287-9d8e-8ea109e9e5a0",
+  "c620bec4-823a-4c22-a529-04a9a038cd2d",
+  "6b34645a-1be7-498c-8068-a25fc2160915",
+  "1dbdb874-9edc-4d40-ad88-15f67febc015",
+  "301f2676-9848-4c7e-8619-4668886a04c1",
+  "54cac44e-2588-4317-8204-d28635fef527",
+  "3c7ff15a-6668-492c-a1e6-bf1a83b63acb",
+  "4df56971-6211-468f-b7af-8386edf3a14c",
+  "0a633554-97ec-4f87-8885-ed452c2cf6a6",
+  "61130337-827e-4230-ab00-96776e2707ee",
+  "5a443621-c071-46f8-90b9-ecc29ec09c52",
+  "43198d42-924e-4302-baf8-c358a9b446dd",
+  "7c775376-719f-4770-9046-b4ecdba41da0",
+  "77e0a620-9623-4621-b50f-80033b1544a6",
+  "c9976843-cb94-4d0d-9b50-4023ac53cb05",
+]);
+
 const STATUS_META: Record<
   MpOrderStatus,
   { label: string; badgeClass: string }
@@ -112,6 +141,7 @@ export default function AdminMercadoPagoPanel({
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
+      if (HIDDEN_LEGACY_TEST_ORDER_IDS.has(o.id)) return false;
       if (statusFilter === "approved" && o.status !== "approved") return false;
       if (statusFilter === "pending" && o.status !== "pending") return false;
       if (
