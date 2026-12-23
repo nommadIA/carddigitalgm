@@ -432,10 +432,10 @@ export default function Configuracoes() {
   const hasActiveSection = Object.values(openSections).some(Boolean);
 
   const getSectionBtnClass = (isOpen: boolean) => {
-    return `gm-settings-nav-btn group relative flex items-center justify-between gap-3 min-h-[54px] px-4 py-3 rounded-[16px] border text-left outline-none cursor-pointer transition-all duration-150 active:scale-[0.985] text-[13.5px] sm:text-[14px] font-semibold ${
+    return `gm-settings-nav-btn group relative flex items-center justify-between gap-3 min-h-[52px] px-4 py-3 rounded-[16px] border text-left outline-none cursor-pointer transition-all duration-200 active:scale-[0.985] text-[13.5px] sm:text-[14px] font-semibold ${
       isOpen
-        ? "is-open w-full sm:w-auto sm:min-w-[360px] bg-[#181A24] border-[var(--gm-primary)] text-[#F8FAFC] font-bold"
-        : "w-full bg-[#13151D] border-white/[0.08] text-[#E2E8F0] hover:border-[var(--gm-primary)]/45 hover:bg-[#181B26] hover:text-white"
+        ? "is-open w-full sm:w-auto sm:min-w-[360px] text-white font-bold"
+        : "w-full text-white"
     }`;
   };
 
@@ -1836,16 +1836,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.personalization)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.personalization ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <Palette className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <Palette className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Personalização</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.personalization && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.personalization ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.personalization ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -1860,16 +1860,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.colors)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.colors ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <Paintbrush className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <Paintbrush className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Cores & Fonte</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.colors && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.colors ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.colors ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -1884,16 +1884,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.background)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.background ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <ImageIcon className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <ImageIcon className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Imagem de Fundo</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.background && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.background ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.background ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -1908,16 +1908,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.pix)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.pix ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <CreditCard className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <CreditCard className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Dados PIX</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.pix && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.pix ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.pix ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -1932,8 +1932,8 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.timbrado)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.timbrado ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <FileText className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <FileText className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Papel Timbrado</span>
                       </span>
@@ -1944,9 +1944,9 @@ export default function Configuracoes() {
                           </span>
                         )}
                         {openSections.timbrado && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.timbrado ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.timbrado ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -1961,8 +1961,8 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.push)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.push ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <Bell className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <Bell className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Notificações Push</span>
                       </span>
@@ -1973,9 +1973,9 @@ export default function Configuracoes() {
                           </span>
                         )}
                         {openSections.push && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.push ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.push ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -1990,16 +1990,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.sounds)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.sounds ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <Volume2 className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <Volume2 className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Sons do Sistema</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.sounds && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.sounds ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.sounds ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -2014,16 +2014,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.tutorial)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.tutorial ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <HelpCircle className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <HelpCircle className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Tutorial & Suporte</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.tutorial && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.tutorial ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.tutorial ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -2038,16 +2038,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.security)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.security ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <ShieldCheck className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <ShieldCheck className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Segurança & PIN</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.security && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.security ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.security ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -2062,16 +2062,16 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.qrcode)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.qrcode ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <QrCode className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <QrCode className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Gerador de QR Code</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {openSections.qrcode && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.qrcode ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.qrcode ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -2086,21 +2086,21 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.officialLogo)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.officialLogo ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <Crown className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <Crown className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Logo Oficial do App</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {!openSections.officialLogo && (
-                          <span className="text-[10.5px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2 py-0.5 rounded-full whitespace-nowrap">
+                          <span className="text-[10.5px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2 py-0.5 rounded-full whitespace-nowrap">
                             Master
                           </span>
                         )}
                         {openSections.officialLogo && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.officialLogo ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.officialLogo ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}
@@ -2115,21 +2115,21 @@ export default function Configuracoes() {
                       className={getSectionBtnClass(openSections.appBanners)}
                     >
                       <span className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`gm-settings-nav-ico w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${openSections.appBanners ? "bg-[var(--gm-primary)] text-white" : "bg-[var(--gm-primary)]/12 text-[var(--gm-primary)]"}`}>
-                          <FileImage className="w-4 h-4 shrink-0" />
+                        <span className="gm-settings-nav-ico inline-flex items-center justify-center shrink-0 text-[var(--gm-primary)] transition-colors">
+                          <FileImage className="w-[18px] h-[18px] shrink-0" />
                         </span>
                         <span className="truncate">Banner&apos;s App</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {!openSections.appBanners && (
-                          <span className="text-[10.5px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2 py-0.5 rounded-full whitespace-nowrap">
+                          <span className="text-[10.5px] font-bold text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2 py-0.5 rounded-full whitespace-nowrap">
                             Master
                           </span>
                         )}
                         {openSections.appBanners && (
-                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/12 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
+                          <span className="text-[11.5px] text-[var(--gm-primary)] bg-[var(--gm-primary)]/14 px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Recolher</span>
                         )}
-                        <ChevronDown className={"w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.appBanners ? "text-[var(--gm-primary)] rotate-180" : "text-[#94A3B8] group-hover:text-[var(--gm-primary)]")} />
+                        <ChevronDown className={"gm-settings-nav-chev w-4 h-4 shrink-0 transition-transform duration-200 " + (openSections.appBanners ? "text-[var(--gm-primary)] rotate-180" : "text-white/75 group-hover:text-white")} />
                       </div>
                     </button>
                   )}

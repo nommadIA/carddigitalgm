@@ -50,6 +50,7 @@ const routeLoaders: Record<string, LoaderFn> = {
   "/auth/callback": () => import("../pages/AuthCallback"),
   "/update-password": () => import("../pages/UpdatePassword"),
   "/public-bio": () => import("../pages/PublicBio"),
+  "/entrega": () => import("../pages/PublicDelivery"),
 };
 
 const preloadedPromises = new Map<string, Promise<unknown>>();
@@ -170,3 +171,4 @@ export const LazyPixCopy = lazyWithRetry(routeLoaders["/pix"]);
 export const LazyAuthCallback = lazyWithRetry(routeLoaders["/auth/callback"]);
 export const LazyUpdatePassword = lazyWithRetry(routeLoaders["/update-password"]);
 export const LazyPublicBio = lazyWithRetry(routeLoaders["/public-bio"]);
+export const LazyPublicDelivery = lazyWithRetry(routeLoaders["/entrega"]);

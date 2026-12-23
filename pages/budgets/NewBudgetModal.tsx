@@ -24,6 +24,16 @@ import {
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../store/AuthContext";
 import { pushToast } from "../../store/toast";
+import { fetchSettingsSupabase, readSettingsLocal } from "../../lib/settings";
+import AgencyDeliverySection from "../../components/budgets/AgencyDeliverySection";
+import {
+  DEFAULT_DELIVERY_CUSTOM_MESSAGE,
+  loadUserDeliveryDefaults,
+  normalizeExternalDownloadUrl,
+  readBudgetDeliveryLocal,
+  saveUserDeliveryDefaults,
+  syncPublicDeliveryShare,
+} from "../../lib/budgetDelivery";
 
 interface NewBudgetModalProps {
   open?: boolean;
@@ -261,6 +271,16 @@ export function NewBudgetModal({
   const [validityDays, setValidityDays] = useState<number>(5);
   const [deliveryDays, setDeliveryDays] = useState<number>(5);
 
+  // Entrega de Arquivos — Exclusivo Agência & Design (Card 1080×1080 + Texto + Link Drive/Site)
+  const [deliveryLink, setDeliveryLink] = useState<string>("");
+  const [deliveryCardUrl, setDeliveryCardUrl] = useState<string>("");
+  const [deliveryMessage, setDeliveryMessage] = useState<string>(DEFAULT_DELIVERY_CUSTOM_MESSAGE);
+  const [saveDeliveryAsDefault, setSaveDeliveryAsDefault] = useState<boolean>(true);
+  const [userBrandMeta, setUserBrandMeta] = useState<{
+    companyName?: string | null;
+    brandPrimary?: string | null;
+  }>({});
+
   const fetchClientsList = useCallback(async () => {
     try {
       let query = supabase
@@ -346,7 +366,41 @@ export function NewBudgetModal({
       setDiscount(0);
       setValidityDays(5);
       setDeliveryDays(5);
-      return;
+      setDeliveryLink("");
+      setSaveDeliveryAsDefault(true);
+
+      let cancelledNew = false;
+      if (effectiveTenantId) {
+        const localSettings = readSettingsLocal(effectiveTenantId);
+        if (localSettings) {
+          setUserBrandMeta({
+            companyName: localSettings.company_name,
+            brandPrimary: localSettings.brand_primary,
+          });
+        }
+        void fetchSettingsSupabase(effectiveTenantId)
+          .then((s) => {
+            if (!cancelledNew && s) {
+              setUserBrandMeta({
+                companyName: s.company_name,
+                brandPrimary: s.brand_primary,
+              });
+            }
+          })
+          .catch(() => {});
+        void loadUserDeliveryDefaults(effectiveTenantId).then((defs) => {
+          if (cancelledNew) return;
+          setDeliveryCardUrl(defs.cardUrl || "");
+          setDeliveryMessage(defs.customMessage || DEFAULT_DELIVERY_CUSTOM_MESSAGE);
+        });
+      } else {
+        setDeliveryCardUrl("");
+        setDeliveryMessage(DEFAULT_DELIVERY_CUSTOM_MESSAGE);
+      }
+
+      return () => {
+        cancelledNew = true;
+      };
     }
 
     let cancelled = false;
@@ -403,6 +457,47 @@ export function NewBudgetModal({
         setDiscount(Number(budget?.discount) || 0);
         setValidityDays(Number(budget?.validity_days) || 5);
         setDeliveryDays(Number(budget?.delivery_days) || 5);
+
+        // Carrega entrega de arquivos (Agência & Design) + personalizações individuais do usuário
+        const localBudgetDelivery = readBudgetDeliveryLocal(loadId);
+        const userDefs = effectiveTenantId
+          ? await loadUserDeliveryDefaults(effectiveTenantId).catch(() => null)
+          : null;
+        if (effectiveTenantId) {
+          const s =
+            (await fetchSettingsSupabase(effectiveTenantId).catch(() => null)) ||
+            readSettingsLocal(effectiveTenantId);
+          if (!cancelled && s) {
+            setUserBrandMeta({
+              companyName: s.company_name,
+              brandPrimary: s.brand_primary,
+            });
+          }
+        }
+        if (!cancelled) {
+          setDeliveryLink(
+            budgetToEditId
+              ? String(budget?.delivery_link || localBudgetDelivery?.deliveryLink || "")
+              : ""
+          );
+          setDeliveryCardUrl(
+            String(
+              budget?.delivery_card_url ||
+                localBudgetDelivery?.deliveryCardUrl ||
+                userDefs?.cardUrl ||
+                ""
+            )
+          );
+          setDeliveryMessage(
+            String(
+              budget?.delivery_message ??
+                localBudgetDelivery?.deliveryMessage ??
+                userDefs?.customMessage ??
+                DEFAULT_DELIVERY_CUSTOM_MESSAGE
+            )
+          );
+          setSaveDeliveryAsDefault(true);
+        }
 
         if (Array.isArray(bItems) && bItems.length > 0) {
           setItems(
@@ -682,6 +777,16 @@ export function NewBudgetModal({
         updated_at: new Date().toISOString(),
       };
 
+      if (budgetType === "agency") {
+        const cleanDeliveryLink = normalizeExternalDownloadUrl(deliveryLink);
+        budgetPayload.delivery_link = cleanDeliveryLink || null;
+        budgetPayload.delivery_card_url = deliveryCardUrl.trim() || null;
+        budgetPayload.delivery_message = deliveryMessage.trim() || null;
+        if (cleanDeliveryLink) {
+          budgetPayload.delivery_updated_at = new Date().toISOString();
+        }
+      }
+
       if (!budgetToEditId) {
         budgetPayload.status = "AGUARDANDO";
       }
@@ -726,6 +831,34 @@ export function NewBudgetModal({
       });
 
       await insertItemsWithAutoStrip(itemRows);
+
+      // Sincroniza compartilhamento público OpenGraph (WhatsApp/Telegram) + padrão individual do usuário (apenas Agência & Design)
+      if (budgetType === "agency") {
+        try {
+          await syncPublicDeliveryShare({
+            budgetId: savedBudgetId,
+            tenantId: effectiveTenantId,
+            clientName,
+            projectTitle: validItems[0]?.description?.trim().slice(0, 80) || "Arquivos do Projeto",
+            deliveryLink,
+            deliveryCardUrl,
+            deliveryMessage,
+          });
+        } catch {
+          // non-blocking
+        }
+
+        if (saveDeliveryAsDefault && (deliveryCardUrl.trim() || deliveryMessage.trim())) {
+          try {
+            await saveUserDeliveryDefaults(effectiveTenantId, {
+              cardUrl: deliveryCardUrl,
+              customMessage: deliveryMessage,
+            });
+          } catch {
+            // non-blocking
+          }
+        }
+      }
 
       try {
         const { broadcastAppNotification } = await import("../../lib/syncHub");
@@ -1212,7 +1345,10 @@ export function NewBudgetModal({
                             Descrição do Serviço / Produto
                           </label>
                           <textarea
-                            rows={2}
+                            rows={3}
+                            data-autogrow="true"
+                            data-autogrow-min="104"
+                            data-autogrow-max="320"
                             value={item.description}
                             onChange={(e) =>
                               updateItem(item.id, { description: e.target.value })
@@ -1224,7 +1360,7 @@ export function NewBudgetModal({
                                   : "Ex: 1.000 Cartões de Visita Couchê 300g Verniz Localizado"
                                 : `Serviço ${String(idx + 1).padStart(2, "0")} — ex: Identidade Visual / Social Media / Motion`
                             }
-                            className="gm-nb-field w-full px-3.5 py-2.5 rounded-[12px] text-[13.5px] leading-relaxed resize-y min-h-[64px]"
+                            className="gm-nb-field gm-autogrow-textarea w-full px-3.5 py-2.5 rounded-[12px] text-[13.5px] leading-relaxed resize-none min-h-[104px]"
                           />
                         </div>
 
@@ -1668,6 +1804,27 @@ export function NewBudgetModal({
                   </div>
                 </div>
               </section>
+
+              {/* 04. ENTREGA DE ARQUIVOS & CARD 1080x1080 — EXCLUSIVO AGÊNCIA & DESIGN */}
+              {!isPrintMode && (
+                <AgencyDeliverySection
+                  tenantId={effectiveTenantId}
+                  budgetId={budgetToEditId || null}
+                  clientName={selectedClientObj?.name}
+                  clientPhone={selectedClientObj?.phone}
+                  projectTitle={items[0]?.description?.trim().slice(0, 80)}
+                  companyName={userBrandMeta.companyName}
+                  brandPrimary={userBrandMeta.brandPrimary}
+                  deliveryLink={deliveryLink}
+                  onDeliveryLinkChange={setDeliveryLink}
+                  deliveryCardUrl={deliveryCardUrl}
+                  onDeliveryCardUrlChange={setDeliveryCardUrl}
+                  deliveryMessage={deliveryMessage}
+                  onDeliveryMessageChange={setDeliveryMessage}
+                  saveAsDefault={saveDeliveryAsDefault}
+                  onSaveAsDefaultChange={setSaveDeliveryAsDefault}
+                />
+              )}
             </div>
           )}
         </div>

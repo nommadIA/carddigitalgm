@@ -40,6 +40,18 @@
   force = true
 
 [[redirects]]
+  from = "/api/delivery-share/*"
+  to = "/.netlify/functions/delivery-share/api/delivery-share/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/entrega/*"
+  to = "/.netlify/functions/delivery-share/entrega/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

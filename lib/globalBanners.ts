@@ -573,37 +573,89 @@ export function resolveBannerVariantForViewport(
 let memoryBannersCache: GlobalBannersPayload | null = null;
 const preloadedBannerImages = new Map<string, HTMLImageElement>();
 
-export function preloadBannerUrl(url?: string | null): void {
+export function preloadBannerUrl(url?: string | null, priority: "high" | "low" = "low"): void {
   if (typeof window === "undefined" || !url || typeof url !== "string") return;
   const clean = url.trim();
   if (!clean || isBannerVideoUrl(clean)) return;
   if (preloadedBannerImages.has(clean)) return;
   try {
     const img = new Image();
-    img.decoding = "sync";
+    img.decoding = "async";
+    if ("fetchPriority" in img) {
+      (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = priority;
+    }
     img.referrerPolicy = "no-referrer";
     img.src = clean;
     preloadedBannerImages.set(clean, img);
-    if (typeof img.decode === "function") {
-      img.decode().catch(() => {});
-    }
   } catch {}
 }
 
 export function preloadGlobalBannerImages(payload?: GlobalBannersPayload | null): void {
   if (!payload || typeof window === "undefined") return;
+
+  const isMobile = window.innerWidth < 640;
+  const pickUrl = (cfg?: BannerSlotConfig | null): string | null => {
+    if (!cfg) return null;
+    return isMobile
+      ? (cfg.mobile?.url || cfg.desktop?.url || null)
+      : (cfg.desktop?.url || cfg.mobile?.url || null);
+  };
+
+  // 1) Prioridade imediata: apenas o banner da tela atual (e carrossel se estiver no Dashboard)
+  const pathname = window.location?.pathname || "/";
+  const activeHeroSlot = resolveTopBannerSlotFromPath(pathname);
+  const immediateSlots = new Set<BannerSlotId>([activeHeroSlot]);
+  if (pathname === "/" || pathname === "") {
+    immediateSlots.add("carousel_faturado");
+    immediateSlots.add("carousel_orcamentos");
+    immediateSlots.add("carousel_ticket");
+    immediateSlots.add("carousel_clientes");
+  }
+
+  const deferredUrls: string[] = [];
+
   if (payload.slots) {
-    for (const cfg of Object.values(payload.slots)) {
+    for (const [slotKey, cfg] of Object.entries(payload.slots) as [BannerSlotId, BannerSlotConfig | undefined][]) {
       if (!cfg) continue;
-      if (cfg.desktop?.url) preloadBannerUrl(cfg.desktop.url);
-      if (cfg.mobile?.url) preloadBannerUrl(cfg.mobile.url);
-      if (cfg.icon?.url) preloadBannerUrl(cfg.icon.url);
+      const variantUrl = pickUrl(cfg);
+      if (immediateSlots.has(slotKey)) {
+        if (variantUrl) preloadBannerUrl(variantUrl, "high");
+        if (cfg.icon?.url) preloadBannerUrl(cfg.icon.url, "high");
+      } else {
+        if (variantUrl) deferredUrls.push(variantUrl);
+        if (cfg.icon?.url) deferredUrls.push(cfg.icon.url);
+      }
     }
   }
-  if (Array.isArray(payload.iconGallery)) {
-    for (const item of payload.iconGallery) {
-      if (item?.url) preloadBannerUrl(item.url);
+
+  // 2) Respeita economia de dados / redes lentas antes de pré-carregar slots secundários
+  const navConn = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  if (
+    deferredUrls.length === 0 ||
+    navConn?.saveData ||
+    navConn?.effectiveType === "2g" ||
+    navConn?.effectiveType === "slow-2g"
+  ) {
+    return;
+  }
+
+  const preloadDeferred = () => {
+    for (const u of deferredUrls.slice(0, 10)) {
+      preloadBannerUrl(u, "low");
     }
+  };
+
+  const idleCb = (
+    window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    }
+  ).requestIdleCallback;
+  if (typeof idleCb === "function") {
+    idleCb(preloadDeferred, { timeout: 2500 });
+  } else {
+    window.setTimeout(preloadDeferred, 900);
   }
 }
 
@@ -693,7 +745,7 @@ async function fetchFromPublicManifest(): Promise<GlobalBannersPayload | null> {
       .from("tenant-assets")
       .getPublicUrl(MANIFEST_STORAGE_PATH);
     if (!data?.publicUrl) return null;
-    const res = await fetch(`${data.publicUrl}?t=${Date.now()}`, {
+    const res = await fetch(`${data.publicUrl}?t=${Math.floor(Date.now() / 30000)}`, {
       cache: "no-store",
     });
     if (!res.ok) return null;
@@ -714,8 +766,20 @@ export async function fetchGlobalBanners(): Promise<GlobalBannersPayload> {
   inFlightGlobalBannersPromise = (async () => {
     const cached = readGlobalBannersCache();
     try {
-      const [fromTable, fromSettings, fromManifest] = await Promise.all([
-        fetchFromDedicatedTable(),
+      // Fast-path ULTRACARDDIGITAL: 1 consulta indexada na tabela dedicada primeiro
+      const fromTable = await fetchFromDedicatedTable();
+      if (fromTable && countConfiguredSlots(fromTable) > 0) {
+        const resolved =
+          countConfiguredSlots(cached) > 0 &&
+          getTimeMs(cached.updated_at) > getTimeMs(fromTable.updated_at)
+            ? cached
+            : fromTable;
+        writeGlobalBannersCache(resolved);
+        return resolved;
+      }
+
+      // Fallback paralelo somente se a tabela dedicada estiver indisponível ou vazia
+      const [fromSettings, fromManifest] = await Promise.all([
         fetchFromMasterAppSettings(),
         fetchFromPublicManifest(),
       ]);
@@ -729,7 +793,6 @@ export async function fetchGlobalBanners(): Promise<GlobalBannersPayload> {
         return cached;
       }
 
-      // Ordena do mais recente para o mais antigo (desempate por maior número de slots válidos)
       candidates.sort((a, b) => {
         const diff = getTimeMs(b.updated_at) - getTimeMs(a.updated_at);
         if (diff !== 0) return diff;
@@ -739,7 +802,6 @@ export async function fetchGlobalBanners(): Promise<GlobalBannersPayload> {
       const primary = candidates[0];
       const nonEmptyCandidate = candidates.find((c) => countConfiguredSlots(c) > 0) || null;
 
-      // Protege contra sobrescrita acidental por payload vazio quando existe fonte válida ou cache ativo
       let resolved = primary;
       if (countConfiguredSlots(primary) === 0) {
         if (nonEmptyCandidate) {

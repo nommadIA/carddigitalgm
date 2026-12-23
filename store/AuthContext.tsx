@@ -332,13 +332,17 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
     await performSignOut(false);
   };
 
-  // Heartbeat multi-dispositivo + verificação automática de desvinculação remota
+  // Heartbeat multi-dispositivo + verificação automática de desvinculação remota (com throttle ULTRACARDDIGITAL)
   useEffect(() => {
     if (!checked || !user?.email) return;
     let active = true;
+    let lastSyncAt = 0;
 
     const syncDevice = async (forceWrite = false) => {
       if (!active || !user?.email) return;
+      const now = Date.now();
+      if (!forceWrite && now - lastSyncAt < 20000) return;
+      lastSyncAt = now;
       try {
         const res = await registerOrHeartbeatDeviceSession({
           tenantId,
@@ -361,8 +365,9 @@ export const AuthProvider = ({ children }: PropsWithChildren) => {
     void syncDevice(true);
 
     const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void syncDevice(false);
-    }, 25000);
+    }, 30000);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {

@@ -72,6 +72,12 @@ export interface Budget {
   delivery_days?: number;
   validity_days?: number;
 
+  // Entrega de Arquivos (Agência & Design)
+  delivery_link?: string | null;
+  delivery_card_url?: string | null;
+  delivery_message?: string | null;
+  delivery_updated_at?: string | null;
+
   deletedAt?: string | null;
 }
 
@@ -172,6 +178,10 @@ export interface AppSettings {
   // New Alarm Settings
   budget_approved_reminder_enabled?: boolean | null;
   budget_approved_reminder_times?: string[] | null;
+
+  // Entrega de Arquivos (Padrão individual do usuário)
+  delivery_card_url?: string | null;
+  delivery_custom_message?: string | null;
 
   created_at?: string;
   updated_at?: string;

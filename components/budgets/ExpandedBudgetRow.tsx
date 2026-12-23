@@ -21,10 +21,27 @@ import {
   AlertCircle,
   RotateCcw,
   Trash2,
-  Bell
+  Bell,
+  CloudDownload,
+  Send,
+  Image as ImageIcon,
 } from "lucide-react";
 import { WhatsAppIcon } from "../ui/WhatsAppIcon";
 import { CURRENCY_FORMATTER } from "../../constants";
+import {
+  buildDeliveryShareMessage,
+  buildTelegramShareUrl,
+  copyDeliveryBannerImageToClipboard,
+  DEFAULT_DELIVERY_HEADLINE,
+  getPublicDeliveryUrl,
+  isMobileDevice,
+  normalizeExternalDownloadUrl,
+  readBudgetDeliveryLocal,
+  resolvePublicDeliveryUrl,
+  shareDeliveryWithCardFile,
+} from "../../lib/budgetDelivery";
+import { pushToast } from "../../store/toast";
+import { openWhatsapp } from "../../services/whatsApp";
 
 export interface ExpandedBudgetRowProps {
   budgetId: string;
@@ -189,6 +206,32 @@ export default function ExpandedBudgetRow({
   const isPix = String(data.payment_method || "").toUpperCase().includes("PIX");
   const installments = Number(data.installments || 1);
   const installmentValue = installments > 1 && total > 0 ? total / installments : null;
+
+  // Detecta se é orçamento Agência & Design (apenas Agência & Design possui Entrega Inteligente)
+  const rawTypeStr = String(data.budget_type || data.type || "").toLowerCase();
+  const hasPrintItems = items.some(
+    (it: any) =>
+      String(it.service_type || "").toUpperCase().includes("IMP") ||
+      String(it.service_type || "").toUpperCase().includes("GRÁF") ||
+      Number(it.width_cm ?? it.width ?? 0) > 0
+  );
+  const isAgencyBudget =
+    !rawTypeStr.includes("print") &&
+    !rawTypeStr.includes("graf") &&
+    !rawTypeStr.includes("impres") &&
+    !hasPrintItems;
+
+  const localDelivery = readBudgetDeliveryLocal(budgetId);
+  const resolvedDeliveryLink = normalizeExternalDownloadUrl(
+    data.delivery_link || localDelivery?.deliveryLink || ""
+  );
+  const resolvedDeliveryCard = String(
+    data.delivery_card_url || localDelivery?.deliveryCardUrl || ""
+  ).trim();
+  const resolvedDeliveryMessage = String(
+    data.delivery_message ?? localDelivery?.deliveryMessage ?? ""
+  ).trim();
+  const deliveryShareUrl = getPublicDeliveryUrl(budgetId);
 
   return (
     <div className="p-5 sm:p-6 bg-[#0B0B0C] border-t border-[#26262A] text-sm text-[#CBD5E1] animate-fade-in flex flex-col gap-5 select-text">
@@ -365,6 +408,150 @@ export default function ExpandedBudgetRow({
           ) : null}
         </div>
       </div>
+
+      {/* 2.5 ENTREGA INTELIGENTE DE ARQUIVOS — EXCLUSIVO AGÊNCIA & DESIGN */}
+      {isAgencyBudget && (
+        <div className="p-4 rounded-md bg-[#131315] border border-[#26262A] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[var(--gm-primary)]">
+              <CloudDownload size={15} />
+              <span>Entrega de Arquivos · Card 1080×1080</span>
+            </div>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Pencil size={11} className="text-[var(--gm-primary)]" />
+                <span>{resolvedDeliveryLink ? "Editar Entrega" : "Adicionar Link / Drive"}</span>
+              </button>
+            )}
+          </div>
+
+          {resolvedDeliveryLink ? (
+            <div className="flex flex-col sm:flex-row items-start gap-3.5">
+              <div className="w-20 h-20 rounded-xl overflow-hidden bg-black/40 border border-white/10 shrink-0 flex items-center justify-center">
+                {resolvedDeliveryCard ? (
+                  <img
+                    src={resolvedDeliveryCard}
+                    alt="Card 1080x1080"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <ImageIcon size={22} className="text-zinc-500" />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-2 w-full">
+                <div>
+                  <p className="text-sm font-extrabold text-white">
+                    {DEFAULT_DELIVERY_HEADLINE}
+                  </p>
+                  {resolvedDeliveryMessage && (
+                    <p className="text-xs text-zinc-300 mt-0.5 whitespace-pre-line line-clamp-3">
+                      {resolvedDeliveryMessage}
+                    </p>
+                  )}
+                  <p className="text-[11px] font-mono text-[var(--gm-primary)] truncate mt-1">
+                    {resolvedDeliveryLink}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const publicOgUrl = await resolvePublicDeliveryUrl(budgetId);
+                      const preferredCardUrl = publicOgUrl || deliveryShareUrl;
+                      const mobile = isMobileDevice();
+                      if (mobile && !publicOgUrl && resolvedDeliveryCard && typeof navigator.share === "function") {
+                        try {
+                          const mode = await shareDeliveryWithCardFile({
+                            cardUrl: resolvedDeliveryCard,
+                            shareUrl: preferredCardUrl,
+                            deliveryLink: resolvedDeliveryLink,
+                            customMessage: resolvedDeliveryMessage,
+                            title: `${DEFAULT_DELIVERY_HEADLINE} · ${data.title || data.client_name || "Arquivos"}`,
+                          });
+                          if (mode === "native_file") return;
+                        } catch {}
+                      }
+                      const msg = buildDeliveryShareMessage({
+                        shareUrl: preferredCardUrl,
+                        deliveryLink: resolvedDeliveryLink,
+                        customMessage: resolvedDeliveryMessage,
+                        clientName: data.client_name || client.name,
+                        projectTitle: data.title,
+                      });
+                      openWhatsapp(clientWhatsapp, msg);
+                    }}
+                    className="h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <WhatsAppIcon size={13} />
+                    <span>Enviar WhatsApp</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const publicOgUrl = await resolvePublicDeliveryUrl(budgetId);
+                      const preferredCardUrl = publicOgUrl || deliveryShareUrl;
+                      const tgUrl = buildTelegramShareUrl({
+                        shareUrl: preferredCardUrl,
+                        cardUrl: resolvedDeliveryCard,
+                        deliveryLink: resolvedDeliveryLink,
+                        customMessage: resolvedDeliveryMessage,
+                      });
+                      window.open(tgUrl, "_blank", "noopener,noreferrer");
+                    }}
+                    className="h-8 px-3 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Send size={12} />
+                    <span>Telegram</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const publicOgUrl = await resolvePublicDeliveryUrl(budgetId);
+                      const preferredCardUrl = publicOgUrl || deliveryShareUrl;
+                      copyToClipboard(
+                        buildDeliveryShareMessage({
+                          shareUrl: preferredCardUrl,
+                          deliveryLink: resolvedDeliveryLink,
+                          customMessage: resolvedDeliveryMessage,
+                          clientName: data.client_name || client.name,
+                          projectTitle: data.title,
+                        }),
+                        "link"
+                      );
+                    }}
+                    className="h-8 px-3 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedLink ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    <span>{copiedLink ? "Copiado!" : "Copiar Card + Link"}</span>
+                  </button>
+
+                  <a
+                    href={deliveryShareUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="h-8 px-3 rounded-lg bg-[var(--gm-primary)]/15 hover:bg-[var(--gm-primary)]/25 text-[var(--gm-primary)] border border-[var(--gm-primary)]/30 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <span>Ver Página</span>
+                    <ExternalLink size={12} />
+                  </a>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-zinc-400">
+              Nenhum link de entrega adicionado ainda. Clique em <strong className="text-zinc-200">Adicionar Link / Drive</strong> para anexar os arquivos concluídos com seu card 1080×1080.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* 3. ITENS DETALHADOS DO ORÇAMENTO */}
       <div className="flex flex-col gap-3">

@@ -54,28 +54,50 @@ export const WhatsAppSelectorModal: React.FC = () => {
     return { isAndroid, isIOS, isMobile };
   };
 
+  const normalizeWhatsAppPhone = (pDigits: string) => {
+    const clean = (pDigits || '').replace(/\D/g, '');
+    if (!clean) return '';
+    // Se tiver 10 ou 11 dígitos (DDD + número brasileiro sem DDI), prefixa 55
+    if (clean.length === 10 || clean.length === 11) {
+      return `55${clean}`;
+    }
+    return clean;
+  };
+
   const executeDirectSend = (appType: string, pDigits: string, textMsg: string) => {
-    const { isAndroid } = getSystemDetails();
-    const cleanPhone = pDigits.replace(/\D/g, '');
+    const { isAndroid, isMobile } = getSystemDetails();
+    const cleanPhone = normalizeWhatsAppPhone(pDigits);
     const encodedText = encodeURIComponent(textMsg);
-    
+
     let url = '';
-    
-    if (appType === 'business') {
+
+    if (!isMobile) {
+      // Desktop: vai DIRETO para web.whatsapp.com/send (evita o bug de redirecionamento do wa.me/api.whatsapp.com
+      // que corrompe emojis UTF-8 de 4 bytes em "" no WhatsApp Web)
+      if (appType === 'desktop_app') {
+        url = cleanPhone
+          ? `whatsapp://send?phone=${cleanPhone}&text=${encodedText}`
+          : `whatsapp://send?text=${encodedText}`;
+      } else {
+        url = cleanPhone
+          ? `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodedText}`
+          : `https://web.whatsapp.com/send?text=${encodedText}`;
+      }
+    } else if (appType === 'business') {
       if (isAndroid) {
         // Explicit Android package intent targeting WhatsApp Business
         url = `intent://send?phone=${cleanPhone}&text=${encodedText}#Intent;package=com.whatsapp.w4b;scheme=whatsapp;end;`;
       } else {
-        // Universal WhatsApp Business deep link
-        url = cleanPhone 
-          ? `https://wa.me/${cleanPhone}?text=${encodedText}`
-          : `https://wa.me/?text=${encodedText}`;
+        // iOS WhatsApp Business / Universal link (preserva emojis nativamente no app)
+        url = cleanPhone
+          ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedText}`
+          : `https://api.whatsapp.com/send?text=${encodedText}`;
       }
     } else {
-      // Standard WhatsApp
-      url = cleanPhone 
-        ? `https://wa.me/${cleanPhone}?text=${encodedText}`
-        : `https://wa.me/?text=${encodedText}`;
+      // Mobile Standard WhatsApp (app nativo preserva 100% dos emojis)
+      url = cleanPhone
+        ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedText}`
+        : `https://api.whatsapp.com/send?text=${encodedText}`;
     }
 
     window.open(url, '_blank', 'noopener,noreferrer');

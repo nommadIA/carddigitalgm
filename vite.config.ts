@@ -19,10 +19,12 @@ import {
 import { handleSocialMediaExtractHttp } from "./server/socialMediaEngine";
 import { attachPushMiddlewares } from "./server/pushEngine";
 import { attachMercadoPagoMiddlewares } from "./server/mercadoPagoEngine";
+import { attachDeliveryShareMiddlewares } from "./server/deliveryShareEngine";
 
 function attachMediaMiddlewares(server: any) {
   attachPushMiddlewares(server);
   attachMercadoPagoMiddlewares(server);
+  attachDeliveryShareMiddlewares(server);
   void ensureYtDlpBinary().catch(() => {});
 
   server.middlewares.use("/api/media-auth-status", async (req: any, res: any) => {
@@ -219,6 +221,9 @@ export default defineConfig(({ mode }) => {
         "@": path.resolve("."),
       },
     },
+    esbuild: {
+      legalComments: "none",
+    },
     build: {
       target: ["es2020", "safari15"],
       minify: "esbuild",
@@ -228,10 +233,10 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks: {
             "vendor-react": ["react", "react-dom", "react-router-dom"],
-            "vendor-motion": ["framer-motion"],
+            "vendor-motion": ["framer-motion", "motion"],
             "vendor-icons": ["lucide-react"],
             "vendor-supabase": ["@supabase/supabase-js"],
-            "vendor-firebase": ["firebase/app", "firebase/messaging"],
+            "vendor-firebase": ["firebase/app", "firebase/auth", "firebase/messaging"],
             "vendor-charts": ["recharts"],
             "vendor-pdf": ["jspdf", "pdf-lib", "html2canvas"],
           },

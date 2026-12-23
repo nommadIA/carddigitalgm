@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-globals */
-// CardDigital GM — Service Worker Camada 2 & 3 (2º Plano + Web Push App Fechado)
-const SW_VERSION = "v14-ios-fluid-push";
-const STATIC_CACHE = "carddigital-gm-pwa-v14";
+// CardDigital GM — Service Worker ULTRACARDDIGITAL (Zero-Latency PWA + 2º Plano + Web Push)
+const SW_VERSION = "v15-ultracarddigital";
+const STATIC_CACHE = "carddigital-gm-pwa-v15";
 const REMINDERS_CACHE = "reminders-cache";
 const IS_DEV_HOST =
   self.location.hostname === "localhost" ||
@@ -75,16 +75,27 @@ self.addEventListener("activate", (event) => {
 });
 
 // =========================================================================
-// 2. FETCH (Offline PWA sem interferir em Vite dev, /api/* ou Supabase)
+// 2. FETCH (Offline PWA sem interferir em Vite dev, /api/*, Range/Vídeos iOS ou Supabase)
 // =========================================================================
 self.addEventListener("fetch", (event) => {
   if (IS_DEV_HOST) return;
   const req = event.request;
   if (req.method !== "GET") return;
+
+  // CRÍTICO iOS Safari: nunca intercepta Range requests (206 Partial Content) ou streams de vídeo/áudio
+  if (
+    req.headers.has("range") ||
+    req.destination === "video" ||
+    req.destination === "audio"
+  ) {
+    return;
+  }
+
   const url = new URL(req.url);
 
   if (url.origin !== self.location.origin) return;
   if (
+    /\.(mp4|webm|mov|m4v|mp3|ogg|wav)$/i.test(url.pathname) ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/.netlify/functions/") ||
     url.pathname.startsWith("/@") ||
@@ -93,7 +104,7 @@ self.addEventListener("fetch", (event) => {
     url.pathname === "/sw.js" ||
     url.pathname === "/firebase-messaging-sw.js" ||
     url.pathname === "/index.css" ||
-    /\.(tsx?|jsx?)$/i.test(url.pathname) && !url.pathname.startsWith("/assets/")
+    (/\.(tsx?|jsx?)$/i.test(url.pathname) && !url.pathname.startsWith("/assets/"))
   ) {
     return;
   }

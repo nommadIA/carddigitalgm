@@ -111,7 +111,8 @@
     <link rel="dns-prefetch" href="https://hbvqfpqnuzvzcvhnickt.supabase.co">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
     <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Funnel+Display:wght@400;600;700;800&family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Raleway:wght@400;600;700;800&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Funnel+Display:wght@400;600;700;800&family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Raleway:wght@400;600;700;800&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet"></noscript>
 
@@ -131,12 +132,16 @@
     color: #1E293B;
     color-scheme: light;
   }
+  html.gm-no-splash #gm-splash {
+    display: none !important;
+    visibility: hidden !important;
+  }
   /* Base - Carbon-Obsidian */
   .app-bg {
     background: var(--gm-bg, #09090B);
     min-height: 100dvh;
   }
-  
+
   /* “Frame” de preview */
   .frame {
     margin: 0 auto;
@@ -153,7 +158,7 @@
     overflow: hidden;
   }
 
-  /* SPLASH SCREEN STYLES (Modern & Adaptive) */
+  /* SPLASH SCREEN — ULTRACARDDIGITAL Video Intro (Mobile 9:16 & Desktop 16:9) */
   #gm-splash {
     position: fixed;
     inset: 0;
@@ -161,8 +166,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #09090B;
+    background: #000000;
     overflow: hidden;
+    will-change: opacity;
+    transform: translateZ(0);
   }
 
   #gm-splash.gm-splash-has-video {
@@ -199,20 +206,17 @@
     background: #000000;
     display: block;
     pointer-events: none;
-  }
-
-  #gm-splash.gm-splash-has-video {
-    background: #000000 !important;
+    transform: translateZ(0);
   }
 
   #gm-splash.gm-splash-video-fade {
     opacity: 0 !important;
     pointer-events: none !important;
-    transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
-  html.light #gm-splash,
-  html[data-theme="light"] #gm-splash {
+  html.light #gm-splash:not(.gm-splash-has-video),
+  html[data-theme="light"] #gm-splash:not(.gm-splash-has-video) {
     background: #F1F4F9;
   }
 
@@ -226,137 +230,36 @@
     color: #475569;
   }
 
-  html.light .gm-logo-border-wrapper::after,
-  html[data-theme="light"] .gm-logo-border-wrapper::after {
-    background: #FFFFFF;
-  }
-
-  /* Zero-CPU GPU Dotted Grid Background (substitui loop canvas rAF no boot) */
   .gm-dotted-grid {
     position: absolute;
     inset: 0;
     pointer-events: none;
     z-index: 1;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
     background-size: 24px 24px;
-    opacity: 0.72;
+    opacity: 0.65;
     mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.9) 26%, rgba(0, 0, 0, 0.35) 72%, rgba(0, 0, 0, 0) 100%);
     -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.9) 26%, rgba(0, 0, 0, 0.35) 72%, rgba(0, 0, 0, 0) 100%);
   }
 
   html.light .gm-dotted-grid,
   html[data-theme="light"] .gm-dotted-grid {
-    background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+    background-image: radial-gradient(rgba(15, 23, 42, 0.1) 1px, transparent 1px);
   }
 
   .gm-card-splash {
     position: relative;
     z-index: 10;
     text-align: center;
-    animation: cardEntrance 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  @keyframes cardEntrance {
-    from { transform: scale(0.9); opacity: 0; }
-    to { transform: scale(1); opacity: 1; }
-  }
-
-  .gm-logo-container {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 24px;
-  }
-
-  .gm-logo-box {
-    width: 104px;
-    height: 104px;
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 26px;
-  }
-
-  /* Ambient soft glow */
-  .gm-logo-glow-wrapper {
-    position: absolute;
-    inset: -6px;
-    border-radius: 30px;
-    background: radial-gradient(
-      circle, 
-      rgba(255, 122, 0, 0.45) 0%, 
-      rgba(255, 122, 0, 0.12) 50%, 
-      transparent 75%
-    );
-    filter: blur(12px);
-    z-index: 0;
-    pointer-events: none;
-    animation: pulseLogoGlow 3s ease-in-out infinite alternate;
-  }
-
-  @keyframes pulseLogoGlow {
-    0% { opacity: 0.5; transform: scale(0.96); }
-    100% { opacity: 0.95; transform: scale(1.04); }
-  }
-
-  /* The actual logo image */
-  .gm-logo {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 22px;
-    position: relative;
-    z-index: 2;
-    background: transparent; 
-  }
-
-  /* Container for the rotating border */
-  .gm-logo-border-wrapper {
-    position: absolute;
-    inset: -3px;
-    border-radius: 25px;
-    overflow: hidden;
-    z-index: 1;
-    pointer-events: none;
-    filter: drop-shadow(0 0 6px rgba(255, 122, 0, 0.7));
-  }
-
-  /* The rotating gradient trail */
-  .gm-logo-border-wrapper::before {
-    content: '';
-    position: absolute;
-    inset: -60%;
-    background: conic-gradient(
-      from 0deg, 
-      transparent 0%, 
-      transparent 65%, 
-      rgba(255, 122, 0, 0.25) 75%,
-      #ffcc00 92%, 
-      #ff7a00 100%
-    );
-    animation: rotateTrail 2s linear infinite;
-  }
-
-  /* The inner mask creating precision thin contour */
-  .gm-logo-border-wrapper::after {
-    content: '';
-    position: absolute;
-    inset: 2px;
-    background: #0b0e14;
-    border-radius: 23px;
-    z-index: 1;
-  }
-
-  @keyframes rotateTrail {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
+    gap: 14px;
   }
 
   .gm-splash-title {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    font-size: 32px;
+    font-size: 30px;
     color: #fff;
     margin: 0;
     letter-spacing: -0.04em;
@@ -374,50 +277,51 @@
   }
 
   .gm-splash-title span.bold {
-    font-weight: 600;
+    font-weight: 700;
     color: #ff7a00;
-    text-shadow: 0 0 20px rgba(255, 122, 0, 0.4);
+    text-shadow: 0 0 20px rgba(255, 122, 0, 0.35);
   }
 
   .gm-sub-container {
-    margin-top: 18px;
+    margin-top: 4px;
   }
 
   .gm-sub {
-    font-size: 13px;
+    font-size: 12px;
     color: #94a3b8;
-    font-weight: 500;
+    font-weight: 600;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     opacity: 0.85;
+    margin: 0;
   }
 </style>
 
   <script>
+    // ULTRACARDDIGITAL Boot Pipeline v15 — detecção única de rota pública, cache auto-heal e refração desktop
     (function () {
       try {
+        window.__ULTRACARDDIGITAL_VERSION__ = '15.0';
+
         var path = (window.location.pathname || '').toLowerCase().split('/').filter(Boolean)[0] || '';
         var hash = (window.location.hash || '').toLowerCase();
         var host = (window.location.hostname || '').toLowerCase();
         var reserved = [
-          'api', 'login', 'register', 'auth', 'update-password', 'budgets', 
-          'clients', 'expenses', 'market', 'notes', 'financial', 
+          'api', 'login', 'register', 'auth', 'update-password', 'budgets',
+          'clients', 'expenses', 'market', 'notes', 'financial',
           'minha-bio', 'configuracoes', 'dashboard', 'pix', 'planos', 'admin'
         ];
-        var isSite = (window.location.href.indexOf('/bio') !== -1 || hash.indexOf('/bio') !== -1) ||
-                     (path && !reserved.includes(path)) ||
-                     (host.endsWith('.netlify.app') && !/(?:^|--)carddigitalgmapp$|(?:^|--)appcarddigitalgm$/.test(host.replace(/\.netlify\.app$/, ''))) ||
-                     (!host.includes('.run.app') && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('carddigital'));
-        if (isSite) {
-          document.write('<style>#gm-splash { display: none !important; visibility: hidden !important; }</style>');
+        var isPublicSite =
+          (window.location.href.indexOf('/bio') !== -1 || hash.indexOf('/bio') !== -1 || path === 'entrega') ||
+          (Boolean(path) && reserved.indexOf(path) === -1) ||
+          (host.endsWith('.netlify.app') && !/(?:^|--)carddigitalgmapp$|(?:^|--)appcarddigitalgm$/.test(host.replace(/\.netlify\.app$/, ''))) ||
+          (!host.includes('.run.app') && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('carddigital'));
+
+        window.__GM_IS_PUBLIC_SITE__ = isPublicSite;
+        if (isPublicSite) {
+          document.documentElement.classList.add('gm-no-splash');
         }
-      } catch (e) {}
-    })();
-  </script>
-  <script>
-    // Auto-cura imediata para caches antigos + captura antecipada de instalação PWA e refração Liquid Glass Desktop
-    (function () {
-      try {
+
         var isDesktopChromium =
           !!window.chrome &&
           !/Firefox|FxiOS|CriOS/i.test(navigator.userAgent || '') &&
@@ -434,7 +338,7 @@
         if ('caches' in window) {
           caches.keys().then(function (keys) {
             keys.forEach(function (k) {
-              if (k && k.indexOf('carddigital-gm-pwa') === 0 && k !== 'carddigital-gm-pwa-v14') {
+              if (k && k.indexOf('carddigital-gm-pwa') === 0 && k !== 'carddigital-gm-pwa-v15') {
                 caches.delete(k).catch(function () {});
               }
             });
@@ -470,31 +374,6 @@
     </svg>
 
     <div id="gm-splash">
-      <script>
-        (function() {
-          try {
-            var path = (window.location.pathname || '').toLowerCase().split('/').filter(Boolean)[0] || '';
-            var hash = (window.location.hash || '').toLowerCase();
-            var host = (window.location.hostname || '').toLowerCase();
-            var reserved = [
-              'api', 'login', 'register', 'auth', 'update-password', 'budgets', 
-              'clients', 'expenses', 'market', 'notes', 'financial', 
-              'minha-bio', 'configuracoes', 'dashboard', 'pix', 'planos', 'admin'
-            ];
-            var isSite = (window.location.href.indexOf('/bio') !== -1 || hash.indexOf('/bio') !== -1) ||
-                         (path && !reserved.includes(path)) ||
-                         (host.endsWith('.netlify.app') && !/(?:^|--)carddigitalgmapp$|(?:^|--)appcarddigitalgm$/.test(host.replace(/\.netlify\.app$/, ''))) ||
-                         (!host.includes('.run.app') && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('carddigital'));
-            if (isSite) {
-              var s = document.getElementById('gm-splash');
-              if (s) {
-                s.style.display = 'none';
-                if (s.parentNode) s.parentNode.removeChild(s);
-              }
-            }
-          } catch(e) {}
-        })();
-      </script>
       <div id="gm-splash-video-wrap" aria-hidden="true">
         <video
           id="gm-splash-video"
@@ -508,26 +387,10 @@
       </div>
       <div class="gm-dotted-grid" aria-hidden="true"></div>
       <div class="gm-card-splash">
-        <div class="gm-logo-container">
-          <div style="position: relative; display: flex; align-items: center; justify-content: center;">
-            <div class="gm-logo-box">
-              <div class="gm-logo-glow-wrapper"></div>
-              <div class="gm-logo-border-wrapper"></div>
-              <img
-                id="gm-splash-avatar"
-                class="gm-logo"
-                src="https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/LOGO%20APP%20oficial.svg"
-                alt="CardDigital GM"
-              />
-            </div>
-          </div>
-          
-          <h1 class="gm-splash-title" id="gm-splash-title">
-            <span class="light">CardDigital</span>
-            <span class="bold">GM</span>
-          </h1>
-        </div>
-    
+        <h1 class="gm-splash-title" id="gm-splash-title">
+          <span class="light">CardDigital</span>
+          <span class="bold">GM</span>
+        </h1>
         <div class="gm-sub-container">
           <p class="gm-sub" id="gm-splash-sub">Carregando...</p>
         </div>
@@ -536,7 +399,12 @@
         (function () {
           try {
             var splashNode = document.getElementById('gm-splash');
-            if (!splashNode || splashNode.style.display === 'none') return;
+            if (!splashNode) return;
+            if (window.__GM_IS_PUBLIC_SITE__) {
+              splashNode.style.display = 'none';
+              if (splashNode.parentNode) splashNode.parentNode.removeChild(splashNode);
+              return;
+            }
 
             var b = null;
             try {
@@ -561,8 +429,7 @@
               });
             }
 
-            // Exibe vídeo de intro em alta resolução otimizado (1080×1920 mobile / 1920×1080 desktop)
-            // com fallback local instantâneo e sincronização v2 via Supabase para todos os usuários.
+            // Tela de abertura 100% em vídeo (Mobile 9:16 e Desktop 16:9) com fallback local instantâneo
             var isMobileViewport =
               window.innerWidth < 768 ||
               (window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
@@ -591,33 +458,6 @@
                 videoEl.load();
               }
             }
-
-            if (b && isSafeUrl(b.intro_logo_url)) {
-              var img = document.getElementById('gm-splash-avatar');
-              var titleEl = document.getElementById('gm-splash-title');
-              if (img) {
-                img.onload = function () {
-                  try {
-                    if (img.naturalWidth > img.naturalHeight * 1.35) {
-                      var box = img.parentElement;
-                      if (box) {
-                        box.style.width = 'min(260px, 72vw)';
-                        box.style.height = 'auto';
-                        box.style.minHeight = '76px';
-                        box.style.padding = '12px 18px';
-                      }
-                      img.style.objectFit = 'contain';
-                      img.style.borderRadius = '8px';
-                      if (titleEl) titleEl.style.display = 'none';
-                    } else {
-                      img.style.objectFit = 'contain';
-                      img.style.padding = '6px';
-                    }
-                  } catch (e) {}
-                };
-                img.src = b.intro_logo_url;
-              }
-            }
           } catch (e) {}
         })();
       </script>
@@ -639,20 +479,7 @@
       var videoRafId = 0;
       var triedLocalVideoFallback = false;
 
-      var path = (window.location.pathname || '').toLowerCase().split('/').filter(Boolean)[0] || '';
-      var hash = (window.location.hash || '').toLowerCase();
-      var host = (window.location.hostname || '').toLowerCase();
-      var reserved = [
-        'api', 'login', 'register', 'auth', 'update-password', 'budgets', 
-        'clients', 'expenses', 'market', 'notes', 'financial', 
-        'minha-bio', 'configuracoes', 'dashboard', 'pix', 'planos', 'admin'
-      ];
-      var isSiteRoute = (window.location.href.indexOf('/bio') !== -1 || hash.indexOf('/bio') !== -1) ||
-                        (path && !reserved.includes(path)) ||
-                        (host.endsWith('.netlify.app') && !/(?:^|--)carddigitalgmapp$|(?:^|--)appcarddigitalgm$/.test(host.replace(/\.netlify\.app$/, ''))) ||
-                        (!host.includes('.run.app') && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('carddigital'));
-
-      if (isSiteRoute) {
+      if (window.__GM_IS_PUBLIC_SITE__) {
         if (splashEl) {
           splashEl.style.display = 'none';
           try {
@@ -689,12 +516,12 @@
         isHiding = true;
         if (splashEl) {
           if (videoMode) {
-            // Último meio segundo (500ms): vídeo esmaece suavemente revelando o app por baixo
+            // Último meio segundo (480ms): vídeo esmaece suavemente na GPU revelando o app pronto por baixo
             splashEl.classList.add('gm-splash-video-fade');
             setTimeout(function () {
               cleanupVideo();
               if (splashEl && splashEl.parentNode) splashEl.parentNode.removeChild(splashEl);
-            }, 520);
+            }, 500);
           } else {
             splashEl.style.pointerEvents = 'none';
             splashEl.style.opacity = '0';
@@ -778,23 +605,23 @@
         var playPromise = videoEl.play();
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch(function () {
-            // Autoplay bloqueado pelo sistema (ex: Modo Pouca Energia iOS): libera o app sem travar
+            // Autoplay bloqueado pelo sistema (ex: Modo Pouca Energia iOS): libera o app instantaneamente sem travar
             deactivateVideoFallback();
           });
         }
 
-        // Proteção contra rede travada: se o vídeo não carregar em 2.5s ou ultrapassar 6.5s, libera o app suavemente
+        // Proteção contra rede travada: se o vídeo não iniciar em 2.2s ou ultrapassar 6s, libera o app suavemente
         setTimeout(function () {
           if (videoMode && !videoFadeReady && videoEl && videoEl.readyState < 2 && videoEl.currentTime === 0) {
             deactivateVideoFallback();
           }
-        }, 2500);
+        }, 2200);
 
         setTimeout(function () {
           if (videoMode && !videoFadeReady) {
             markVideoFadeReady();
           }
-        }, 6500);
+        }, 6000);
       }
 
       window.__GM_APP_READY__ = function () {
@@ -811,12 +638,7 @@
         }
       };
 
-      window.__GM_SPLASH_SET_USER__ = function (name, avatarUrl) {
-        var img = document.getElementById("gm-splash-avatar");
-        if (img && avatarUrl) {
-          img.src = avatarUrl;
-        }
-      };
+      window.__GM_SPLASH_SET_USER__ = function () {};
 
       // Contingência segura: só remove o splash automaticamente se o React já renderizou algo no #root
       var pollAttempts = 0;
@@ -832,7 +654,6 @@
           attemptHide();
           return;
         }
-        // Se após 10s o #root continuar vazio (ex: rate limit temporário no preview), mostra botão de recarregar
         if (pollAttempts >= 40) {
           clearInterval(pollTimer);
           if (videoMode) {
@@ -861,8 +682,8 @@
         setTimeout(function () {
           try {
             var root = document.getElementById('root');
-            if (root && root.childElementCount === 0 && !sessionStorage.getItem('gm_sw_recover_v14')) {
-              sessionStorage.setItem('gm_sw_recover_v14', '1');
+            if (root && root.childElementCount === 0 && !sessionStorage.getItem('gm_sw_recover_v15')) {
+              sessionStorage.setItem('gm_sw_recover_v15', '1');
               var cleanups = [];
               if ('caches' in window) {
                 cleanups.push(

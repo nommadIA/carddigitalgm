@@ -3,13 +3,13 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'r
 import { AuthProvider, useAuth } from './store/AuthContext';
 import { OfficialBrandingProvider, useOfficialBranding } from './store/OfficialBrandingContext';
 import { GlobalBannersProvider } from './store/GlobalBannersContext';
-import { isRenderableLogoUrl } from './lib/officialBranding';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { MotionConfig as MotionReactConfig } from 'motion/react';
 import { Loader2 } from 'lucide-react';
 import { fetchSettingsSupabase, applySettingsToDOM, AppSettings } from "./lib/settings";
 import { initGlobalUiSoundListener } from "./lib/audio";
 import { ensureCrystalGlassEngine } from "./lib/crystalGlassEngine";
+import { initGlobalAutoGrowTextareas } from "./lib/autoGrowTextarea";
 import { invalidatePageCache } from "./lib/pageDataCache";
 import ThemeSync from './components/ui/ThemeSync';
 import OfflineIndicator from './components/ui/OfflineIndicator';
@@ -38,6 +38,7 @@ import {
   LazyAuthCallback,
   LazyUpdatePassword,
   LazyPublicBio,
+  LazyPublicDelivery,
   preloadCoreRoutesIdle,
 } from './lib/routePreloader';
 
@@ -55,40 +56,30 @@ const PageLoader = () => (
 );
 
 const BrandedLoader = () => {
-  const { branding } = useOfficialBranding();
+  const { resolvedLogos } = useOfficialBranding();
   const isLight =
     typeof document !== "undefined" &&
     (document.documentElement.classList.contains("light") ||
       document.documentElement.getAttribute("data-theme") === "light");
-  const isMobileViewport =
-    typeof window !== "undefined" && window.innerWidth < 768;
-  const introLogo = isLight
-    ? (isRenderableLogoUrl(branding.intro_logo_light_url)
-        ? branding.intro_logo_light_url
-        : isRenderableLogoUrl(branding.intro_logo_url)
-          ? branding.intro_logo_url
-          : null)
-    : (isRenderableLogoUrl(branding.intro_logo_url) ? branding.intro_logo_url : null);
+  const brandLogo = resolvedLogos.menuLogo || resolvedLogos.loginTopLogo || null;
 
   return (
     <div
       className={`h-screen w-full flex flex-col items-center justify-center gap-4 select-none ${
-        isLight ? "bg-[#F1F4F9] text-[#0F172A]" : "bg-[#0B0B0C] text-white"
+        isLight ? "bg-[#F1F4F9] text-[#0F172A]" : "bg-[#09090B] text-white"
       }`}
     >
-      {!isMobileViewport && (
-        introLogo ? (
-          <img
-            src={introLogo}
-            alt="Logo Oficial do App"
-            referrerPolicy="no-referrer"
-            className="h-14 max-w-[240px] w-auto object-contain block"
-          />
-        ) : (
-          <div className="w-12 h-12 rounded-2xl bg-[var(--gm-primary,#FE540B)] flex items-center justify-center font-black text-white text-xl">
-            GM
-          </div>
-        )
+      {brandLogo ? (
+        <img
+          src={brandLogo}
+          alt="CardDigital GM"
+          referrerPolicy="no-referrer"
+          className="h-10 max-w-[200px] w-auto object-contain block"
+        />
+      ) : (
+        <div className="w-11 h-11 rounded-2xl bg-[var(--gm-primary,#FE540B)] flex items-center justify-center font-black text-white text-lg">
+          GM
+        </div>
       )}
       <div className={`flex items-center gap-2.5 text-xs font-semibold ${isLight ? "text-[#475569]" : "text-[#CBD5E1]"}`}>
         <Loader2 size={16} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
@@ -214,7 +205,7 @@ const AppRoutes = () => {
   const pathSegments = location.pathname.split('/').filter(Boolean);
   const firstSegment = pathSegments[0]?.toLowerCase();
   const reserved = [
-    'api', 'pix', 'login', 'register', 'bio', 'auth', 'update-password',
+    'api', 'pix', 'login', 'register', 'bio', 'entrega', 'auth', 'update-password',
     'budgets', 'clients', 'expenses', 'market', 'notes', 'financial',
     'minha-bio', 'configuracoes', 'dashboard', 'planos', 'admin'
   ];
@@ -251,6 +242,7 @@ const AppRoutes = () => {
           <Route path="/admin/login" element={<LazyAdminLogin />} />
           <Route path="/register" element={<LazyRegister />} />
           <Route path="/bio/:tenantId" element={<LazyPublicBio />} />
+          <Route path="/entrega/:budgetId" element={<LazyPublicDelivery />} />
           <Route path="/auth/callback" element={<LazyAuthCallback />} />
           <Route path="/update-password" element={<LazyUpdatePassword />} />
 
@@ -331,10 +323,12 @@ export default function App() {
   useEffect(() => {
     ensureCrystalGlassEngine();
     const cleanup = initGlobalUiSoundListener();
+    const cleanupAutoGrow = initGlobalAutoGrowTextareas();
     const rafId = requestAnimationFrame(() => window.__GM_APP_READY__?.());
     return () => {
       cancelAnimationFrame(rafId);
       cleanup();
+      cleanupAutoGrow();
     };
   }, []);
 

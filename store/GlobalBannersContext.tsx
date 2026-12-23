@@ -81,17 +81,22 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
   const canEditBanners = Boolean(isAdmin);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleResize = () => {
-      const next = detectIsMobileViewport();
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 639px)");
+    const handleChange = (e?: MediaQueryListEvent) => {
+      const next = e ? e.matches : mq.matches;
       setIsMobileViewport((prev) => (prev === next ? prev : next));
     };
-    window.addEventListener("resize", handleResize, { passive: true });
-    return () => window.removeEventListener("resize", handleResize);
+    handleChange();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", handleChange);
+      return () => mq.removeEventListener("change", handleChange);
+    }
+    mq.addListener(handleChange);
+    return () => mq.removeListener(handleChange);
   }, []);
 
   const applyBannersSafely = useCallback((next: GlobalBannersPayload) => {
-    preloadGlobalBannerImages(next);
     setBanners((prev) => {
       const prevCount =
         Object.keys(prev.slots || {}).length + (prev.iconGallery?.length || 0);
@@ -126,6 +131,20 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
 
   useEffect(() => {
     let active = true;
+    let realtimeDebounceTimer: number | null = null;
+
+    const scheduleRealtimeFetch = () => {
+      if (!active) return;
+      if (realtimeDebounceTimer !== null) {
+        window.clearTimeout(realtimeDebounceTimer);
+      }
+      realtimeDebounceTimer = window.setTimeout(() => {
+        realtimeDebounceTimer = null;
+        void fetchGlobalBanners().then((latest) => {
+          if (active) applyBannersSafely(latest);
+        });
+      }, 350);
+    };
 
     fetchGlobalBanners()
       .then((latest) => {
@@ -145,15 +164,13 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
     };
 
     const handleAppRefresh = () => {
-      void fetchGlobalBanners().then((latest) => {
-        if (active) applyBannersSafely(latest);
-      });
+      scheduleRealtimeFetch();
     };
 
     window.addEventListener(GLOBAL_BANNERS_EVENT, handleLocalUpdate);
     window.addEventListener("gm_app_refresh", handleAppRefresh);
 
-    // Sincronização em tempo real para todos os usuários conectados
+    // Sincronização em tempo real para todos os usuários conectados (com debounce anti-rajada)
     const channel = supabase
       .channel("global-app-banners-live")
       .on(
@@ -164,11 +181,7 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
           table: "official_app_branding",
           filter: "id=eq.global",
         },
-        () => {
-          void fetchGlobalBanners().then((latest) => {
-            if (active) applyBannersSafely(latest);
-          });
-        }
+        scheduleRealtimeFetch
       )
       .on(
         "postgres_changes",
@@ -178,16 +191,15 @@ export const GlobalBannersProvider = ({ children }: PropsWithChildren) => {
           table: "app_global_banners",
           filter: "id=eq.global",
         },
-        () => {
-          void fetchGlobalBanners().then((latest) => {
-            if (active) applyBannersSafely(latest);
-          });
-        }
+        scheduleRealtimeFetch
       )
       .subscribe();
 
     return () => {
       active = false;
+      if (realtimeDebounceTimer !== null) {
+        window.clearTimeout(realtimeDebounceTimer);
+      }
       window.removeEventListener(GLOBAL_BANNERS_EVENT, handleLocalUpdate);
       window.removeEventListener("gm_app_refresh", handleAppRefresh);
       try {

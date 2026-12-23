@@ -44,6 +44,7 @@ export interface PlanDefinition {
   allowAlarms: boolean;
   allowRealtimeAlarms: boolean;
   allowConsolidatedPdf: boolean;
+  allowMediaDownloader: boolean;
 }
 
 export interface PlansConfig {
@@ -95,13 +96,13 @@ export const PLANS_DATA: Record<PlanId, PlanDefinition> = {
     quotaLabel: "15",
     quotaSublabel: "orçamentos por mês\nRenovação mensal da cota",
     badge: "Plano Inicial",
-    accentColor: "#38bdf8",
+    accentColor: "#38BDF8",
     features: [
       "Até 15 orçamentos por mês (PDF simples)",
       "Gestão reduzida de até 20 clientes ativos",
       "Despesas reduzidas (até 15 lançamentos/mês)",
       "Mercado reduzido (até 15 itens na lista)",
-      "Resumo Financeiro mensal básico",
+      "Resumo Financeiro mensal básico (sem PDF DRE)",
       "Envio no WhatsApp em 1 clique",
     ],
     integrationBadges: ["Pix", "Mercado Pago"],
@@ -122,11 +123,12 @@ export const PLANS_DATA: Record<PlanId, PlanDefinition> = {
     allowAlarms: false,
     allowRealtimeAlarms: false,
     allowConsolidatedPdf: false,
+    allowMediaDownloader: false,
   },
   intermediario: {
     id: "intermediario",
     name: "Criador",
-    tagline: "Mais espaço para criar com todos os módulos ativos em capacidade intermediária.",
+    tagline: "Mais espaço para criar com todos os módulos ativos e Motor de Download incluso.",
     price: 59.97,
     billingCycle: "Assinatura mensal",
     buttonLabel: "Assinar Criador",
@@ -134,14 +136,15 @@ export const PLANS_DATA: Record<PlanId, PlanDefinition> = {
     quotaLabel: "100",
     quotaSublabel: "orçamentos por mês\nRenovação mensal da cota",
     badge: "Mais Popular",
-    accentColor: "#FE540B",
+    accentColor: "#B026FF",
     features: [
       "Até 100 orçamentos por mês",
       "Gestão de até 150 clientes ativos",
+      "Motor de Download incluso (Vídeo 4K, Áudio MP3 & Redes Sociais)",
       "Papel Timbrado A4 Oficial nos orçamentos",
       "Notas e Produção liberadas (até 30 notas)",
-      "Despesas (até 60/mês) e Mercado (até 50 itens)",
-      "Relatórios Financeiros, DRE e salvamento mensal",
+      "Despesas (até 60/mês + recorrentes) e Mercado (até 50 itens)",
+      "Relatórios Financeiros, PDF DRE e salvamento mensal",
       "Minha Bio / Portfólio Website liberada",
       "Alarmes locais no navegador e WhatsApp 1 clique",
     ],
@@ -163,26 +166,27 @@ export const PLANS_DATA: Record<PlanId, PlanDefinition> = {
     allowAlarms: true,
     allowRealtimeAlarms: false,
     allowConsolidatedPdf: false,
+    allowMediaDownloader: true,
   },
   avancado: {
     id: "avancado",
     name: "Profissional",
-    tagline: "100% dos recursos, módulos, alarmes em tempo real multi-dispositivos e cotas ilimitadas.",
+    tagline: "100% dos recursos, Motor de Download incluso, alarmes em tempo real multi-dispositivos e cotas ilimitadas.",
     price: 89.97,
     billingCycle: "Assinatura mensal",
     buttonLabel: "Fazer upgrade →",
     quotaLabel: "∞",
     quotaSublabel: "orçamentos ilimitados\nProdução ilimitada sem travas",
     badge: "Acesso Total",
-    accentColor: "#10b981",
+    accentColor: "#FF5E00",
     features: [
       "100% dos módulos e recursos liberados sem limites",
       "Orçamentos, clientes, despesas, mercado e notas ilimitados",
+      "Motor de Download incluso (Vídeo 4K, Áudio MP3 & Redes Sociais)",
       "Minha Bio / Portfólio Website completo e ilimitado",
       "Notificações Push e alarmes em tempo real multi-dispositivos",
       "Exportação consolidada em PDF de todos os módulos",
-      "Papel Timbrado A4 e Relatório DRE completo",
-      "Personalização total de logo, cores e visual",
+      "Papel Timbrado A4, Despesas Recorrentes e Relatório DRE completo",
       "Suporte VIP prioritário direto com o desenvolvedor",
     ],
     integrationBadges: ["Pix", "Mercado Pago", "Stripe", "Asaas"],
@@ -203,6 +207,7 @@ export const PLANS_DATA: Record<PlanId, PlanDefinition> = {
     allowAlarms: true,
     allowRealtimeAlarms: true,
     allowConsolidatedPdf: true,
+    allowMediaDownloader: true,
   },
 };
 
@@ -763,7 +768,8 @@ export type FeatureKey =
   | "whatsapp"
   | "alarms"
   | "realtime_alarms"
-  | "consolidated_pdf";
+  | "consolidated_pdf"
+  | "media_downloader";
 
 export type QuotaKey =
   | "budgets_monthly"
@@ -905,6 +911,16 @@ export function checkFeatureAccess(
         };
       }
       return { allowed: true, requiredPlan: "avancado" };
+
+    case "media_downloader":
+      if (!planDef.allowMediaDownloader) {
+        return {
+          allowed: false,
+          requiredPlan: "intermediario",
+          reason: "O Motor de Download (Vídeo 4K, Áudio MP3, Imagens e Redes Sociais) está incluso nos planos Criador e Profissional.",
+        };
+      }
+      return { allowed: true, requiredPlan: "intermediario" };
 
     case "market":
       if (!planDef.allowMarket) {

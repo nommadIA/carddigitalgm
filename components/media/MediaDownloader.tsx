@@ -19,6 +19,7 @@ import {
   ArrowRightLeft,
   Globe,
   Share2,
+  Lock,
 } from "lucide-react";
 import {
   fetchMediaMetadata,
@@ -51,6 +52,8 @@ import {
   TopBannerBackground,
 } from "../banners/GlobalBannerOverlay";
 import { SocialMediaEngines } from "./SocialMediaEngines";
+import { usePlanAccess } from "../../hooks/usePlanAccess";
+import PlanLockedNotice from "../plans/PlanLockedNotice";
 
 type MediaSection = "video" | "audio" | "image";
 type EngineFamily = "universal" | "social";
@@ -122,6 +125,10 @@ export const MediaDownloader: React.FC = React.memo(() => {
     isMobileViewport
   );
   const hasCustomBanner = Boolean(downloaderBannerVariant?.url);
+
+  const { subscription, canAccess, isExpired } = usePlanAccess();
+  const downloaderAccess = canAccess("media_downloader");
+  const [showLockedModal, setShowLockedModal] = useState<boolean>(false);
 
   // Painel recolhível: clicar em "Motor de Download" expande os motores (Universal e Redes Sociais)
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
@@ -1235,8 +1242,14 @@ export const MediaDownloader: React.FC = React.memo(() => {
         {/* Botão Principal de Expandir / Recolher */}
         <button
           type="button"
-          onClick={() => setIsExpanded((v) => !v)}
-          aria-expanded={isExpanded}
+          onClick={() => {
+            if (!downloaderAccess.allowed) {
+              setShowLockedModal(true);
+              return;
+            }
+            setIsExpanded((v) => !v);
+          }}
+          aria-expanded={downloaderAccess.allowed ? isExpanded : false}
           data-align="between"
           className={`gm-dl-hero-trigger relative z-10 w-full min-h-[96px] sm:min-h-[112px] text-left px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between gap-3 active:scale-[0.995] transition-all duration-200 cursor-pointer overflow-hidden ${
             hasCustomBanner ? "has-custom-banner" : ""
@@ -1277,7 +1290,12 @@ export const MediaDownloader: React.FC = React.memo(() => {
                   Motor de Download
                 </span>
                 {/* Pill ao lado do título apenas em sm+ para nunca cortar o título no celular */}
-                {allActiveDownloads > 0 ? (
+                {!downloaderAccess.allowed ? (
+                  <span className="gm-dl-hero-pill hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold whitespace-nowrap shrink-0">
+                    <Lock size={10.5} className="shrink-0" />
+                    <span>Criador+</span>
+                  </span>
+                ) : allActiveDownloads > 0 ? (
                   <span className="gm-dl-hero-pill hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
                     <Loader2 size={10.5} className="text-white animate-spin shrink-0" />
                     <span>
@@ -1307,7 +1325,12 @@ export const MediaDownloader: React.FC = React.memo(() => {
                 </span>
 
                 {/* Status compacto inline no mobile (sem esmagar o título) */}
-                {allActiveDownloads > 0 ? (
+                {!downloaderAccess.allowed ? (
+                  <span className="gm-dl-hero-pill sm:hidden inline-flex items-center gap-1 px-2 py-[1px] rounded-full text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                    <Lock size={9.5} className="shrink-0" />
+                    <span>Criador+</span>
+                  </span>
+                ) : allActiveDownloads > 0 ? (
                   <span className="gm-dl-hero-pill sm:hidden inline-flex items-center gap-1 px-2 py-[1px] rounded-full text-[10px] font-extrabold whitespace-nowrap shrink-0 tabular-nums">
                     <Loader2 size={9.5} className="text-white animate-spin shrink-0" />
                     <span>{allActiveDownloads} ativo{allActiveDownloads > 1 ? "s" : ""}</span>
@@ -1325,7 +1348,9 @@ export const MediaDownloader: React.FC = React.memo(() => {
                   ·
                 </span>
                 <span className="hidden sm:inline text-white/80 font-medium truncate">
-                  Alta velocidade · Carrossel &amp; HD
+                  {downloaderAccess.allowed
+                    ? "Alta velocidade · Carrossel & HD"
+                    : "Incluso nos planos Criador e Profissional"}
                 </span>
               </div>
             </div>
@@ -1333,16 +1358,27 @@ export const MediaDownloader: React.FC = React.memo(() => {
 
           <div className="relative z-10 flex items-center gap-2 shrink-0">
             <span className="gm-dl-hero-chevron inline-flex items-center justify-center gap-1.5 shrink-0 transition-all duration-200">
-              <span className="gm-dl-hero-chevron-label hidden sm:inline text-[12.5px] font-bold tracking-[-0.01em] whitespace-nowrap">
-                {isExpanded ? "Recolher" : "Abrir"}
-              </span>
-              <ChevronDown
-                size={17}
-                strokeWidth={2.5}
-                className={`text-white transition-transform duration-200 ${
-                  isExpanded ? "rotate-180" : "rotate-0"
-                }`}
-              />
+              {!downloaderAccess.allowed ? (
+                <>
+                  <Lock size={14} strokeWidth={2.4} className="text-white shrink-0" />
+                  <span className="gm-dl-hero-chevron-label hidden sm:inline text-[12.5px] font-bold tracking-[-0.01em] whitespace-nowrap">
+                    Bloqueado
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="gm-dl-hero-chevron-label hidden sm:inline text-[12.5px] font-bold tracking-[-0.01em] whitespace-nowrap">
+                    {isExpanded ? "Recolher" : "Abrir"}
+                  </span>
+                  <ChevronDown
+                    size={17}
+                    strokeWidth={2.5}
+                    className={`text-white transition-transform duration-200 ${
+                      isExpanded ? "rotate-180" : "rotate-0"
+                    }`}
+                  />
+                </>
+              )}
             </span>
           </div>
         </button>
@@ -1356,7 +1392,7 @@ export const MediaDownloader: React.FC = React.memo(() => {
       </div>
 
       {/* 2. CORPO PREMIUM EXPANDIDO */}
-      {isExpanded && (
+      {isExpanded && downloaderAccess.allowed && (
         <div className="gm-dl-body px-3.5 sm:px-6 pb-5 sm:pb-6 pt-4 sm:pt-5 space-y-4 animate-fadeIn">
           {/* Seletor Principal de Motores Separados: Motor Universal vs Motor de Redes Sociais */}
           <div className="gm-dl-family-track grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-1.5 rounded-[18px]">
@@ -2260,6 +2296,17 @@ export const MediaDownloader: React.FC = React.memo(() => {
           )}
         </div>
       )}
+
+      <PlanLockedNotice
+        variant="modal"
+        isOpen={showLockedModal}
+        onClose={() => setShowLockedModal(false)}
+        title="Motor de Download (Criador & Profissional)"
+        reason={downloaderAccess.reason}
+        requiredPlan={downloaderAccess.requiredPlan || "intermediario"}
+        currentPlanName={subscription.planName}
+        isExpired={isExpired}
+      />
     </section>
   );
 });

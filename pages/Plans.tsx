@@ -723,7 +723,7 @@ export default function Plans() {
         </div>
 
         <div className="gm-plans-stack xl:grid xl:grid-cols-3 xl:gap-6 items-stretch">
-          {/* 1. PLANO ESSENCIAL (BÁSICO) */}
+          {/* 1. PLANO ESSENCIAL (AZUL) */}
           <div
             role="button"
             tabIndex={0}
@@ -736,18 +736,18 @@ export default function Plans() {
               }
             }}
             aria-label={`Selecionar ${PLANS_DATA.basico.name}`}
-            className={`gm-plan-folder-card gm-plan-folder-card--1 flex flex-col justify-between rounded-2xl xl:rounded-xl border border-sky-500/40 hover:border-sky-400/75 bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+            className={`gm-plan-folder-card gm-plan-folder-card--1 flex flex-col justify-between rounded-2xl xl:rounded-xl border-2 border-[#38BDF8]/75 hover:border-[#38BDF8] shadow-[0_0_28px_-10px_rgba(56,189,248,0.42)] bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
               basicoBgVariant?.url ? "has-custom-bg" : ""
             }`}
           >
             <PlanCardBackgroundLayer variant={basicoBgVariant} />
 
-            {/* Aba Superior de Pasta (Cor Sólida) */}
-            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#10202E]/90 border-b border-sky-500/35 flex items-center justify-between gap-2">
+            {/* Aba Superior de Pasta Azul */}
+            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#0B2238]/92 border-b border-sky-400/45 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+                <span className="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38BDF8] shrink-0" />
                 <span className="text-[11px] font-mono font-black uppercase tracking-wider text-sky-300 truncate">
-                  01 · Essencial
+                  Essencial
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0 tabular-nums">
@@ -769,20 +769,20 @@ export default function Plans() {
                   <h3 className="text-xl sm:text-2xl font-black text-[#F2F2F3] tracking-tight">
                     {PLANS_DATA.basico.name}
                   </h3>
-                  <p className="text-xs text-[#8B8B92] leading-relaxed">
+                  <p className="text-xs text-[#94A3B8] leading-relaxed">
                     {PLANS_DATA.basico.tagline}
                   </p>
                 </div>
 
                 {/* Preço */}
                 <div className="flex items-baseline gap-1 tabular-nums">
-                  <span className="text-xs sm:text-sm font-black text-[#8B8B92]">R$</span>
+                  <span className="text-xs sm:text-sm font-black text-[#94A3B8]">R$</span>
                   <span className="text-3xl sm:text-4xl 2xl:text-5xl font-black text-[#F2F2F3] tracking-tight">
                     {config.priceBasico.toFixed(2).replace(".", ",")}
                   </span>
-                  <span className="text-xs text-[#8B8B92] font-mono">/mês</span>
+                  <span className="text-xs text-[#94A3B8] font-mono">/mês</span>
                 </div>
-                <span className="text-[10.5px] sm:text-[11px] text-[#8B8B92] font-mono -mt-2.5 sm:-mt-3.5">
+                <span className="text-[10.5px] sm:text-[11px] text-[#94A3B8] font-mono -mt-2.5 sm:-mt-3.5">
                   Assinatura mensal flexível • Clique no card para assinar
                 </span>
 
@@ -793,37 +793,37 @@ export default function Plans() {
                     e.stopPropagation();
                     handleOpenCheckout("basico");
                   }}
-                  className="w-full h-11 px-5 rounded-full border border-white/15 bg-[#181920] hover:bg-[#22242E] hover:border-sky-400/50 text-white font-semibold text-[13.5px] tracking-[-0.01em] transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="w-full h-11 px-5 rounded-full border border-sky-400/50 bg-sky-500/18 hover:bg-sky-500/30 hover:border-sky-300 text-sky-100 hover:text-white font-semibold text-[13.5px] tracking-[-0.01em] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   {subscription.planId === "basico" && !isExpired ? (
                     <>
-                      <Check size={17} className="text-sky-400" />
+                      <Check size={17} className="text-sky-300" />
                       <span>Seu plano atual</span>
                     </>
                   ) : (
                     <>
                       <span>{subscription.planId === "basico" && isExpired ? "Renovar Essencial" : "Assinar Essencial"}</span>
-                      <ArrowRight size={17} className="text-sky-400" />
+                      <ArrowRight size={17} className="text-sky-300" />
                     </>
                   )}
                 </button>
 
-                <div className="w-full h-[1px] bg-[#26262A]" />
+                <div className="w-full h-[1px] bg-sky-400/20" />
 
                 {/* Cota Destaque */}
-                <div className="flex items-baseline gap-2.5 bg-[#0B0B0C] p-2.5 sm:p-3 rounded-md border border-[#26262A] tabular-nums">
+                <div className="flex items-baseline gap-2.5 bg-[#0B0B0C] p-2.5 sm:p-3 rounded-md border border-sky-500/30 tabular-nums">
                   <span className="text-2xl sm:text-3xl font-black text-sky-400 font-mono">
                     {PLANS_DATA.basico.quotaLabel}
                   </span>
                   <div className="flex flex-col">
                     <span className="text-xs font-black text-[#F2F2F3] leading-tight">orçamentos por mês</span>
-                    <span className="text-[10.5px] sm:text-[11px] text-[#8B8B92] font-mono">Renovação mensal da cota</span>
+                    <span className="text-[10.5px] sm:text-[11px] text-[#94A3B8] font-mono">Renovação mensal da cota</span>
                   </div>
                 </div>
 
                 {/* Checklist de Recursos Incluídos */}
                 <div className="flex flex-col gap-1.5 sm:gap-2">
-                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#8B8B92]">
+                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-sky-400">
                     Ferramentas Incluídas
                   </span>
                   <ul className="flex flex-col gap-1.5 sm:gap-2.5 text-[11.5px] sm:text-xs text-[#CBD5E1]">
@@ -837,41 +837,45 @@ export default function Plans() {
                 </div>
 
                 {/* Não incluídas */}
-                <div className="flex flex-col gap-1.5 pt-2 border-t border-[#26262A]">
-                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#8B8B92]">
+                <div className="flex flex-col gap-1.5 pt-2 border-t border-white/10">
+                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#94A3B8]">
                     Não Incluídas no Essencial
                   </span>
-                  <ul className="flex flex-col gap-1.5 text-[11px] sm:text-xs text-[#8B8B92]">
-                    <li className="flex items-center gap-2">
-                      <X size={13} className="text-red-400/80 shrink-0" />
-                      <span>Minha Bio / Portfólio Website (Bloqueado)</span>
+                  <ul className="flex flex-col gap-1.5 text-[11px] sm:text-xs text-[#94A3B8]">
+                    <li className="flex items-start gap-2">
+                      <X size={13} className="text-red-400/80 shrink-0 mt-0.5" />
+                      <span>Motor de Download (Vídeo 4K, Áudio MP3 & Redes Sociais)</span>
                     </li>
-                    <li className="flex items-center gap-2">
-                      <X size={13} className="text-red-400/80 shrink-0" />
-                      <span>Bloco de Notas, Timbrado A4 & DRE em PDF</span>
+                    <li className="flex items-start gap-2">
+                      <X size={13} className="text-red-400/80 shrink-0 mt-0.5" />
+                      <span>Minha Bio / Portfólio Website & Bloco de Notas</span>
                     </li>
-                    <li className="hidden xl:flex items-center gap-2">
-                      <X size={13} className="text-zinc-600 shrink-0" />
-                      <span>Alarmes Multi-dispositivos & Exportação Consolidada</span>
+                    <li className="flex items-start gap-2">
+                      <X size={13} className="text-red-400/80 shrink-0 mt-0.5" />
+                      <span>Papel Timbrado A4, PDF DRE & Despesas Recorrentes</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <X size={13} className="text-red-400/80 shrink-0 mt-0.5" />
+                      <span>Alarmes, Push Multi-dispositivos & Exportação Consolidada</span>
                     </li>
                   </ul>
                 </div>
               </div>
 
               {/* Rodapé do Card */}
-              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#8B8B92] pr-6">
-                <span className="flex items-center gap-1.5">
+              <div className="border-t border-sky-400/20 pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#94A3B8] pr-6">
+                <span className="flex items-center gap-1.5 text-sky-200">
                   <span className="w-2 h-2 rounded-full bg-sky-400" />
                   Pix & Cartão
                 </span>
-                <span className="text-emerald-400 font-bold">Ativação Imediata</span>
+                <span className="text-sky-400 font-bold">Ativação Imediata</span>
               </div>
             </div>
 
             <BannerEditPencilButton slotId="plan_full_basico" group="plans" />
           </div>
 
-          {/* 2. PLANO CRIADOR (INTERMEDIÁRIO - CARD PRINCIPAL / MAIS POPULAR) */}
+          {/* 2. PLANO CRIADOR (ROXO NEON — MAIS POPULAR) */}
           <div
             role="button"
             tabIndex={0}
@@ -884,19 +888,20 @@ export default function Plans() {
               }
             }}
             aria-label={`Selecionar ${PLANS_DATA.intermediario.name}`}
-            className={`gm-plan-folder-card gm-plan-folder-card--2 flex flex-col justify-between rounded-2xl xl:rounded-xl border-2 border-[var(--gm-primary,#FE540B)] bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gm-primary,#FE540B)] ${
+            className={`gm-plan-folder-card gm-plan-folder-card--2 flex flex-col justify-between rounded-2xl xl:rounded-xl border-2 border-[#B026FF] hover:border-[#C084FC] shadow-[0_0_34px_-8px_rgba(176,38,255,0.52)] bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C084FC] ${
               intermediarioBgVariant?.url ? "has-custom-bg" : ""
             }`}
           >
             <PlanCardBackgroundLayer variant={intermediarioBgVariant} />
 
-            {/* Aba Superior de Pasta Laranja (Cor Sólida) */}
-            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#2A150B]/90 border-b border-[var(--gm-primary,#FE540B)]/50 flex items-center justify-between gap-2">
+            {/* Aba Superior de Pasta Roxo Neon */}
+            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#230B3A]/92 border-b border-[#B026FF]/55 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[11px] font-mono font-black uppercase tracking-wider text-white truncate">
-                  02 · Criador
+                <span className="w-2 h-2 rounded-full bg-[#C084FC] shadow-[0_0_8px_#B026FF] shrink-0" />
+                <span className="text-[11px] font-mono font-black uppercase tracking-wider text-[#E9D5FF] truncate">
+                  Criador
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-[var(--gm-primary,#FE540B)] text-[#0B0B0C] flex items-center gap-1 shrink-0">
+                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-[#A855F7] text-white shadow-[0_0_12px_rgba(168,85,247,0.65)] flex items-center gap-1 shrink-0">
                   <Award size={10} className="text-current" />
                   <span>Mais Escolhido</span>
                 </span>
@@ -904,9 +909,9 @@ export default function Plans() {
               <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
                 <span className="text-xs sm:text-sm font-black text-white">
                   R$ {config.priceIntermediario.toFixed(2).replace(".", ",")}
-                  <span className="text-[10px] font-mono font-normal text-orange-200/80">/mês</span>
+                  <span className="text-[10px] font-mono font-normal text-purple-200/80">/mês</span>
                 </span>
-                <ChevronRight size={15} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                <ChevronRight size={15} className="text-[#C084FC] shrink-0" />
               </div>
             </div>
 
@@ -914,7 +919,7 @@ export default function Plans() {
               <div className="flex flex-col gap-3.5 sm:gap-5">
                 {/* Header do Card */}
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--gm-primary,#FE540B)]">
+                  <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#C084FC]">
                     MAIS ESPAÇO PARA CRIAR
                   </span>
                   <h3 className="text-xl sm:text-2xl xl:text-3xl font-black text-[#F2F2F3] tracking-tight">
@@ -933,7 +938,7 @@ export default function Plans() {
                   </span>
                   <span className="text-xs text-[#CBD5E1] font-mono">/mês</span>
                 </div>
-                <span className="text-[10.5px] sm:text-[11px] text-[#8B8B92] font-mono -mt-2.5 sm:-mt-3.5">
+                <span className="text-[10.5px] sm:text-[11px] text-[#94A3B8] font-mono -mt-2.5 sm:-mt-3.5">
                   Assinatura mensal mais vendida • Toque para assinar
                 </span>
 
@@ -944,7 +949,7 @@ export default function Plans() {
                     e.stopPropagation();
                     handleOpenCheckout("intermediario");
                   }}
-                  className="w-full h-11 px-5 rounded-full border border-[var(--gm-primary,#FE540B)] bg-[var(--gm-primary,#FE540B)] hover:brightness-110 text-[var(--gm-primary-foreground,#09090B)] font-bold text-[13.5px] tracking-[-0.01em] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="w-full h-11 px-5 rounded-full border border-[#C084FC] bg-gradient-to-r from-[#9333EA] to-[#B026FF] hover:brightness-110 text-white font-bold text-[13.5px] tracking-[-0.01em] shadow-[0_8px_24px_-6px_rgba(176,38,255,0.65)] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   <Check size={18} className="text-current stroke-[2.8]" />
                   <span>
@@ -956,11 +961,11 @@ export default function Plans() {
                   </span>
                 </button>
 
-                <div className="w-full h-[1px] bg-[#26262A]" />
+                <div className="w-full h-[1px] bg-[#B026FF]/25" />
 
                 {/* Cota Destaque */}
-                <div className="flex items-baseline gap-2.5 bg-[#0B0B0C] p-2.5 sm:p-3 rounded-md border border-[var(--gm-primary,#FE540B)]/35 tabular-nums">
-                  <span className="text-2xl sm:text-3xl font-black text-[var(--gm-primary,#FE540B)] font-mono">
+                <div className="flex items-baseline gap-2.5 bg-[#0B0B0C] p-2.5 sm:p-3 rounded-md border border-[#B026FF]/45 tabular-nums">
+                  <span className="text-2xl sm:text-3xl font-black text-[#C084FC] font-mono">
                     {PLANS_DATA.intermediario.quotaLabel}
                   </span>
                   <div className="flex flex-col">
@@ -971,34 +976,51 @@ export default function Plans() {
 
                 {/* Checklist de Recursos */}
                 <div className="flex flex-col gap-1.5 sm:gap-2">
-                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--gm-primary,#FE540B)]">
+                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#C084FC]">
                     Recursos Liberados
                   </span>
                   <ul className="flex flex-col gap-1.5 sm:gap-2.5 text-[11.5px] sm:text-xs text-white">
                     {PLANS_DATA.intermediario.features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2">
-                        <Check size={14} className="text-[var(--gm-primary,#FE540B)] shrink-0 mt-0.5 stroke-[3]" />
+                        <Check size={14} className="text-[#C084FC] shrink-0 mt-0.5 stroke-[3]" />
                         <span className="leading-snug font-medium">{feat}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
+
+                {/* Exclusivo do Profissional */}
+                <div className="flex flex-col gap-1.5 pt-2 border-t border-white/10">
+                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#94A3B8]">
+                    Exclusivo do Profissional
+                  </span>
+                  <ul className="flex flex-col gap-1.5 text-[11px] sm:text-xs text-[#94A3B8]">
+                    <li className="flex items-start gap-2">
+                      <X size={13} className="text-zinc-500 shrink-0 mt-0.5" />
+                      <span>Push & Alarmes em Tempo Real Multi-dispositivos</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <X size={13} className="text-zinc-500 shrink-0 mt-0.5" />
+                      <span>Exportação Consolidada PDF & Cotas Ilimitadas (∞)</span>
+                    </li>
+                  </ul>
+                </div>
               </div>
 
               {/* Rodapé com badges */}
-              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#CBD5E1] pr-6">
+              <div className="border-t border-[#B026FF]/25 pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#CBD5E1] pr-6">
                 <span className="flex items-center gap-1.5 text-white">
-                  <span className="w-2 h-2 rounded-full bg-[var(--gm-primary,#FE540B)]" />
+                  <span className="w-2 h-2 rounded-full bg-[#C084FC] shadow-[0_0_8px_#B026FF]" />
                   Pix & Cartão
                 </span>
-                <span className="text-emerald-400 font-bold">Liberação na hora</span>
+                <span className="text-[#C084FC] font-bold">Liberação na hora</span>
               </div>
             </div>
 
             <BannerEditPencilButton slotId="plan_full_intermediario" group="plans" />
           </div>
 
-          {/* 3. PLANO PROFISSIONAL (AVANÇADO) */}
+          {/* 3. PLANO PROFISSIONAL (LARANJA NEON) */}
           <div
             role="button"
             tabIndex={0}
@@ -1011,29 +1033,29 @@ export default function Plans() {
               }
             }}
             aria-label={`Selecionar ${PLANS_DATA.avancado.name}`}
-            className={`gm-plan-folder-card gm-plan-folder-card--3 flex flex-col justify-between rounded-2xl xl:rounded-xl border border-emerald-500/45 hover:border-emerald-400/80 bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+            className={`gm-plan-folder-card gm-plan-folder-card--3 flex flex-col justify-between rounded-2xl xl:rounded-xl border-2 border-[#FF5E00] hover:border-[#FF7A1A] shadow-[0_0_34px_-8px_rgba(255,94,0,0.52)] bg-[#131315] relative overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] ${
               avancadoBgVariant?.url ? "has-custom-bg" : ""
             }`}
           >
             <PlanCardBackgroundLayer variant={avancadoBgVariant} />
 
-            {/* Aba Superior de Pasta Esmeralda (Cor Sólida) */}
-            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#0F241D]/90 border-b border-emerald-500/35 flex items-center justify-between gap-2">
+            {/* Aba Superior de Pasta Laranja Neon */}
+            <div className="relative z-10 min-h-[54px] px-4 sm:px-6 py-2.5 bg-[#2E1306]/92 border-b border-[#FF5E00]/55 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                <span className="text-[11px] font-mono font-black uppercase tracking-wider text-emerald-300 truncate">
-                  03 · Profissional
+                <span className="w-2 h-2 rounded-full bg-[#FF6B00] shadow-[0_0_8px_#FF5E00] shrink-0" />
+                <span className="text-[11px] font-mono font-black uppercase tracking-wider text-[#FDBA74] truncate">
+                  Profissional
                 </span>
-                <span className="px-1.5 py-0.5 rounded-[4px] text-[9.5px] font-mono font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">
+                <span className="px-1.5 py-0.5 rounded-[4px] text-[9.5px] font-mono font-bold uppercase tracking-wider bg-[#FF5E00]/25 text-[#FDBA74] border border-[#FF6B00]/55 shrink-0">
                   VIP
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
                 <span className="text-xs sm:text-sm font-black text-white">
                   R$ {config.priceAvancado.toFixed(2).replace(".", ",")}
-                  <span className="text-[10px] font-mono font-normal text-emerald-200/80">/mês</span>
+                  <span className="text-[10px] font-mono font-normal text-orange-200/80">/mês</span>
                 </span>
-                <ChevronRight size={15} className="text-emerald-300 shrink-0" />
+                <ChevronRight size={15} className="text-[#FF7A1A] shrink-0" />
               </div>
             </div>
 
@@ -1041,26 +1063,26 @@ export default function Plans() {
               <div className="flex flex-col gap-3.5 sm:gap-5">
                 {/* Header do Card */}
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-400">
+                  <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#FF7A1A]">
                     MAIS COMPLETO • ACESSO TOTAL
                   </span>
                   <h3 className="text-xl sm:text-2xl font-black text-[#F2F2F3] tracking-tight">
                     {PLANS_DATA.avancado.name}
                   </h3>
-                  <p className="text-xs text-[#8B8B92] leading-relaxed">
+                  <p className="text-xs text-[#CBD5E1] leading-relaxed">
                     {PLANS_DATA.avancado.tagline}
                   </p>
                 </div>
 
                 {/* Preço */}
                 <div className="flex items-baseline gap-1 tabular-nums">
-                  <span className="text-xs sm:text-sm font-black text-[#8B8B92]">R$</span>
+                  <span className="text-xs sm:text-sm font-black text-[#CBD5E1]">R$</span>
                   <span className="text-3xl sm:text-4xl 2xl:text-5xl font-black text-[#F2F2F3] tracking-tight">
                     {config.priceAvancado.toFixed(2).replace(".", ",")}
                   </span>
-                  <span className="text-xs text-[#8B8B92] font-mono">/mês</span>
+                  <span className="text-xs text-[#CBD5E1] font-mono">/mês</span>
                 </div>
-                <span className="text-[10.5px] sm:text-[11px] text-[#8B8B92] font-mono -mt-2.5 sm:-mt-3.5">
+                <span className="text-[10.5px] sm:text-[11px] text-[#94A3B8] font-mono -mt-2.5 sm:-mt-3.5">
                   Assinatura sem limites de produção • Toque para assinar
                 </span>
 
@@ -1071,11 +1093,11 @@ export default function Plans() {
                     e.stopPropagation();
                     handleOpenCheckout("avancado");
                   }}
-                  className="w-full h-11 px-5 rounded-full border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-white font-semibold text-[13.5px] tracking-[-0.01em] transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="w-full h-11 px-5 rounded-full border border-[#FF7A1A] bg-gradient-to-r from-[#FF5500] to-[#FF7B00] hover:brightness-110 text-[#0B0B0C] font-bold text-[13.5px] tracking-[-0.01em] shadow-[0_8px_24px_-6px_rgba(255,94,0,0.58)] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   {subscription.planId === "avancado" && !isExpired ? (
                     <>
-                      <Check size={17} className="text-emerald-400" />
+                      <Check size={17} className="text-[#0B0B0C] stroke-[2.8]" />
                       <span>Seu plano atual</span>
                     </>
                   ) : (
@@ -1087,34 +1109,34 @@ export default function Plans() {
                           ? "Fazer Upgrade"
                           : "Assinar Profissional"}
                       </span>
-                      <ArrowRight size={17} className="text-emerald-400" />
+                      <ArrowRight size={17} className="text-[#0B0B0C] stroke-[2.6]" />
                     </>
                   )}
                 </button>
 
-                <div className="w-full h-[1px] bg-[#26262A]" />
+                <div className="w-full h-[1px] bg-[#FF5E00]/25" />
 
                 {/* Cota Destaque */}
-                <div className="flex items-baseline gap-2.5 bg-[#0B0B0C] p-2.5 sm:p-3 rounded-md border border-[#26262A] tabular-nums">
-                  <span className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono">
+                <div className="flex items-baseline gap-2.5 bg-[#0B0B0C] p-2.5 sm:p-3 rounded-md border border-[#FF5E00]/45 tabular-nums">
+                  <span className="text-2xl sm:text-3xl font-black text-[#FF6B00] font-mono">
                     {PLANS_DATA.avancado.quotaLabel}
                   </span>
                   <div className="flex flex-col">
                     <span className="text-xs font-black text-[#F2F2F3] leading-tight">orçamentos ilimitados</span>
-                    <span className="text-[10.5px] sm:text-[11px] text-[#8B8B92] font-mono">Sem limites de cadastros</span>
+                    <span className="text-[10.5px] sm:text-[11px] text-[#CBD5E1] font-mono">Sem limites de cadastros</span>
                   </div>
                 </div>
 
                 {/* Checklist de Recursos */}
                 <div className="flex flex-col gap-1.5 sm:gap-2">
-                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-400">
+                  <span className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-[#FF7A1A]">
                     Benefícios Exclusivos Profissional
                   </span>
-                  <ul className="flex flex-col gap-1.5 sm:gap-2.5 text-[11.5px] sm:text-xs text-[#CBD5E1]">
+                  <ul className="flex flex-col gap-1.5 sm:gap-2.5 text-[11.5px] sm:text-xs text-white">
                     {PLANS_DATA.avancado.features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2">
-                        <Check size={14} className="text-emerald-400 shrink-0 mt-0.5 stroke-[2.5]" />
-                        <span className="leading-snug">{feat}</span>
+                        <Check size={14} className="text-[#FF7A1A] shrink-0 mt-0.5 stroke-[3]" />
+                        <span className="leading-snug font-medium">{feat}</span>
                       </li>
                     ))}
                   </ul>
@@ -1122,9 +1144,9 @@ export default function Plans() {
               </div>
 
               {/* Rodapé com badges */}
-              <div className="border-t border-[#26262A] pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#8B8B92] pr-6">
-                <span className="flex items-center gap-1.5 text-emerald-400">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <div className="border-t border-[#FF5E00]/25 pt-3 sm:pt-4 mt-2 flex items-center justify-between text-[11px] sm:text-xs font-mono text-[#94A3B8] pr-6">
+                <span className="flex items-center gap-1.5 text-[#FF7A1A]">
+                  <span className="w-2 h-2 rounded-full bg-[#FF6B00] shadow-[0_0_8px_#FF5E00]" />
                   Tudo Ilimitado
                 </span>
                 <span className="text-white font-bold">Suporte VIP Prioritário</span>
@@ -1234,15 +1256,19 @@ export default function Plans() {
               <div className="sm:hidden flex flex-col gap-2.5">
                 {[
                   { label: "Cota Mensal de Orçamentos", e: "15 / mês", c: "100 / mês", p: "Ilimitados (∞)" },
-                  { label: "Base de Clientes Cadastrados", e: "Até 20", c: "Ilimitados", p: "Ilimitados" },
+                  { label: "Base de Clientes Cadastrados", e: "Até 20", c: "Até 150", p: "Ilimitados (∞)" },
+                  { label: "Motor de Download (4K, MP3 & Redes Sociais)", e: false, c: true, p: true },
                   { label: "Papel Timbrado A4 Oficial", e: false, c: true, p: true },
                   { label: "Envio no WhatsApp em 1 clique", e: true, c: true, p: true },
-                  { label: "Controle de Despesas & Categorias", e: false, c: true, p: true },
-                  { label: "DRE & Relatórios Analíticos", e: false, c: true, p: true },
-                  { label: "Catálogo de Mercado & Materiais", e: true, c: true, p: true },
+                  { label: "Controle de Despesas", e: "Até 15 / mês", c: "Até 60 / mês", p: "Ilimitadas (∞)" },
+                  { label: "Importação de Despesas Recorrentes", e: false, c: true, p: true },
+                  { label: "Catálogo de Mercado & Materiais", e: "Até 15 itens", c: "Até 50 itens", p: "Ilimitado (∞)" },
+                  { label: "Bloco de Notas & Produção", e: false, c: "Até 30 notas", p: "Ilimitadas (∞)" },
+                  { label: "Financeiro, PDF DRE & Histórico Mensal", e: "Resumo básico", c: "Completo + PDF", p: "Completo + PDF" },
                   { label: "Minha Bio / Portfólio Website", e: false, c: true, p: true },
-                  { label: "Exportação Consolidada PDF", e: false, c: false, p: true },
-                  { label: "Alarmes & Push em Tempo Real", e: false, c: "Básico", p: "Tempo Real VIP" },
+                  { label: "Alarmes Locais & Lembretes", e: false, c: true, p: true },
+                  { label: "Notificações Push Tempo Real Multi-dispositivos", e: false, c: false, p: true },
+                  { label: "Exportação Consolidada PDF (Todos os Módulos)", e: false, c: false, p: true },
                   { label: "Suporte Humanizado", e: "E-mail", c: "WhatsApp", p: "VIP Prioritário" },
                 ].map((row) => (
                   <div
@@ -1262,20 +1288,20 @@ export default function Plans() {
                         </span>
                       </div>
                       <div className="flex flex-col items-center gap-1 border-x border-white/[0.06] px-1">
-                        <span className="text-[10px] font-mono uppercase text-[var(--gm-primary,#FE540B)] font-bold">Criador</span>
+                        <span className="text-[10px] font-mono uppercase text-[#C084FC] font-bold">Criador</span>
                         <span className="text-[11.5px] text-white font-bold">
                           {typeof row.c === "boolean" ? (
-                            row.c ? <Check size={15} className="mx-auto text-[var(--gm-primary,#FE540B)]" /> : <X size={14} className="mx-auto text-zinc-600" />
+                            row.c ? <Check size={15} className="mx-auto text-[#C084FC]" /> : <X size={14} className="mx-auto text-zinc-600" />
                           ) : (
                             row.c
                           )}
                         </span>
                       </div>
                       <div className="flex flex-col items-center gap-1">
-                        <span className="text-[10px] font-mono uppercase text-emerald-400">Profissional</span>
-                        <span className="text-[11.5px] text-emerald-400 font-bold">
+                        <span className="text-[10px] font-mono uppercase text-[#FF7A1A] font-bold">Profissional</span>
+                        <span className="text-[11.5px] text-[#FF7A1A] font-bold">
                           {typeof row.p === "boolean" ? (
-                            row.p ? <Check size={15} className="mx-auto text-emerald-400" /> : <X size={14} className="mx-auto text-zinc-600" />
+                            row.p ? <Check size={15} className="mx-auto text-[#FF7A1A]" /> : <X size={14} className="mx-auto text-zinc-600" />
                           ) : (
                             row.p
                           )}
@@ -1292,77 +1318,101 @@ export default function Plans() {
                   <thead>
                     <tr className="border-b border-[#26262A] text-[#8B8B92] font-mono text-[11px] uppercase">
                       <th className="py-3 px-2">Recurso / Módulo</th>
-                      <th className="py-3 px-2 text-center text-sky-400">Essencial</th>
-                      <th className="py-3 px-2 text-center text-[var(--gm-primary,#FE540B)] font-bold">Criador (Popular)</th>
-                      <th className="py-3 px-2 text-center text-emerald-400">Profissional</th>
+                      <th className="py-3 px-2 text-center text-sky-400 font-bold">Essencial</th>
+                      <th className="py-3 px-2 text-center text-[#C084FC] font-bold">Criador (Popular)</th>
+                      <th className="py-3 px-2 text-center text-[#FF7A1A] font-bold">Profissional</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#26262A] text-[#CBD5E1]">
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Cota Mensal de Orçamentos</td>
                       <td className="py-3 px-2 text-center">15 / mês</td>
-                      <td className="py-3 px-2 text-center font-bold text-[var(--gm-primary,#FE540B)]">100 / mês</td>
-                      <td className="py-3 px-2 text-center font-bold text-emerald-400">Ilimitados (∞)</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#C084FC]">100 / mês</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">Ilimitados (∞)</td>
                     </tr>
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Base de Clientes Cadastrados</td>
                       <td className="py-3 px-2 text-center">Até 20 clientes</td>
-                      <td className="py-3 px-2 text-center font-bold text-white">Ilimitados</td>
-                      <td className="py-3 px-2 text-center font-bold text-emerald-400">Ilimitados</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#C084FC]">Até 150 clientes</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">Ilimitados (∞)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Motor de Download (4K, MP3, Imagens & Redes Sociais)</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#C084FC]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#FF7A1A]" /></td>
                     </tr>
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Papel Timbrado A4 Oficial</td>
                       <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#C084FC]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#FF7A1A]" /></td>
                     </tr>
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Envio no WhatsApp em 1 clique</td>
                       <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-sky-400" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#C084FC]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#FF7A1A]" /></td>
                     </tr>
                     <tr>
-                      <td className="py-3 px-2 font-bold text-white">Controle de Despesas & Categorias</td>
-                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                      <td className="py-3 px-2 font-bold text-white">Controle de Despesas Mensais</td>
+                      <td className="py-3 px-2 text-center">Até 15 / mês</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#C084FC]">Até 60 / mês</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">Ilimitadas (∞)</td>
                     </tr>
                     <tr>
-                      <td className="py-3 px-2 font-bold text-white">DRE & Relatórios Analíticos</td>
+                      <td className="py-3 px-2 font-bold text-white">Importação de Despesas Recorrentes</td>
                       <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#C084FC]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#FF7A1A]" /></td>
                     </tr>
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Catálogo de Mercado & Materiais</td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-sky-400" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                      <td className="py-3 px-2 text-center">Até 15 itens</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#C084FC]">Até 50 itens</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">Ilimitado (∞)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Bloco de Notas & Produção</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center font-bold text-[#C084FC]">Até 30 notas</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">Ilimitadas (∞)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Financeiro, Relatório DRE em PDF & Histórico Mensal</td>
+                      <td className="py-3 px-2 text-center">Resumo básico</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#C084FC]">Completo + PDF DRE</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">Completo + PDF DRE</td>
                     </tr>
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Minha Bio / Portfólio Website</td>
                       <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#C084FC]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#FF7A1A]" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Alarmes Locais & Lembretes no Navegador</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#C084FC]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#FF7A1A]" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Notificações Push & Alarmes Tempo Real Multi-dispositivos</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">Tempo Real VIP</td>
                     </tr>
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Exportação Consolidada PDF (Todos os Módulos)</td>
                       <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
                       <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-2 font-bold text-white">Alarmes & Notificações Push em Tempo Real</td>
-                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                      <td className="py-3 px-2 text-center">Básico (Local)</td>
-                      <td className="py-3 px-2 text-center font-bold text-emerald-400">Tempo Real VIP</td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[#FF7A1A]" /></td>
                     </tr>
                     <tr>
                       <td className="py-3 px-2 font-bold text-white">Suporte Humanizado</td>
                       <td className="py-3 px-2 text-center">E-mail</td>
                       <td className="py-3 px-2 text-center font-bold text-white">WhatsApp Direto</td>
-                      <td className="py-3 px-2 text-center font-bold text-emerald-400">VIP Prioritário</td>
+                      <td className="py-3 px-2 text-center font-bold text-[#FF7A1A]">VIP Prioritário</td>
                     </tr>
                   </tbody>
                 </table>
@@ -1616,9 +1666,9 @@ export default function Plans() {
 
                 {/* Preços Individuais dos 3 Planos */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
-                  <div className="p-3.5 rounded-md bg-[#0B0B0C] border border-[#26262A] flex flex-col gap-1.5">
+                  <div className="p-3.5 rounded-md bg-[#0B0B0C] border border-sky-400/45 flex flex-col gap-1.5">
                     <span className="text-sky-400 font-extrabold text-[11px] uppercase">
-                      1. Essencial (R$)
+                      Essencial (R$)
                     </span>
                     <input
                       type="number"
@@ -1630,10 +1680,10 @@ export default function Plans() {
                     />
                   </div>
 
-                  <div className="p-3.5 rounded-md bg-[#0B0B0C] border-2 border-[var(--gm-primary)] flex flex-col gap-1.5">
-                    <span className="text-[var(--gm-primary)] font-extrabold text-[11px] uppercase flex items-center gap-1.5">
-                      <span>2. Criador (R$)</span>
-                      <span className="text-[11px] bg-[var(--gm-primary)]/20 px-1.5 py-0.5 rounded-[4px]">Popular</span>
+                  <div className="p-3.5 rounded-md bg-[#0B0B0C] border-2 border-[#B026FF] flex flex-col gap-1.5">
+                    <span className="text-[#C084FC] font-extrabold text-[11px] uppercase flex items-center gap-1.5">
+                      <span>Criador (R$)</span>
+                      <span className="text-[11px] bg-[#A855F7]/20 text-[#E9D5FF] px-1.5 py-0.5 rounded-[4px]">Popular</span>
                     </span>
                     <input
                       type="number"
@@ -1641,13 +1691,13 @@ export default function Plans() {
                       min="0"
                       value={editPriceIntermediario}
                       onChange={(e) => setEditPriceIntermediario(parseFloat(e.target.value) || 0)}
-                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[var(--gm-primary)] text-white font-black text-sm outline-none focus:ring-1 focus:ring-[var(--gm-primary)]"
+                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[#B026FF] text-white font-black text-sm outline-none focus:ring-1 focus:ring-[#C084FC]"
                     />
                   </div>
 
-                  <div className="p-3.5 rounded-md bg-[#0B0B0C] border border-[#26262A] flex flex-col gap-1.5">
-                    <span className="text-emerald-400 font-extrabold text-[11px] uppercase">
-                      3. Profissional (R$)
+                  <div className="p-3.5 rounded-md bg-[#0B0B0C] border-2 border-[#FF5E00] flex flex-col gap-1.5">
+                    <span className="text-[#FF7A1A] font-extrabold text-[11px] uppercase">
+                      Profissional (R$)
                     </span>
                     <input
                       type="number"
@@ -1655,7 +1705,7 @@ export default function Plans() {
                       min="0"
                       value={editPriceAvancado}
                       onChange={(e) => setEditPriceAvancado(parseFloat(e.target.value) || 0)}
-                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[#26262A] text-white font-black text-sm outline-none focus:border-emerald-400"
+                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[#FF5E00] text-white font-black text-sm outline-none focus:border-[#FF7A1A]"
                     />
                   </div>
                 </div>
@@ -1709,23 +1759,23 @@ export default function Plans() {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-[11px] text-[var(--gm-primary)] font-bold">Link de Checkout - Plano Criador</label>
+                    <label className="text-[11px] text-[#C084FC] font-bold">Link de Checkout - Plano Criador</label>
                     <input
                       type="url"
                       value={editLinkIntermediario}
                       onChange={(e) => setEditLinkIntermediario(e.target.value)}
                       placeholder="https://mpago.la/... ou https://buy.stripe.com/..."
-                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[var(--gm-primary)] text-white font-mono text-xs outline-none focus:ring-1 focus:ring-[var(--gm-primary)]"
+                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[#B026FF] text-white font-mono text-xs outline-none focus:ring-1 focus:ring-[#C084FC]"
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-[11px] text-emerald-300 font-bold">Link de Checkout - Plano Profissional</label>
+                    <label className="text-[11px] text-[#FF7A1A] font-bold">Link de Checkout - Plano Profissional</label>
                     <input
                       type="url"
                       value={editLinkAvancado}
                       onChange={(e) => setEditLinkAvancado(e.target.value)}
                       placeholder="https://mpago.la/... ou https://buy.stripe.com/..."
-                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[#26262A] text-white font-mono text-xs outline-none focus:border-emerald-400"
+                      className="w-full h-10 px-3 rounded-[4px] bg-[#131315] border border-[#FF5E00] text-white font-mono text-xs outline-none focus:border-[#FF7A1A]"
                     />
                   </div>
                 </div>

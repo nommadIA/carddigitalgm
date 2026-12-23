@@ -124,6 +124,10 @@ export type AppSettings = {
   // Planos & Checkout
   app_plans_config?: Record<string, any> | null;
 
+  // Entrega de Arquivos (Padrão individual do usuário)
+  delivery_card_url?: string | null;
+  delivery_custom_message?: string | null;
+
   created_at?: string;
   updated_at?: string;
 };

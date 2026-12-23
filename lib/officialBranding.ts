@@ -302,56 +302,75 @@ async function saveOfficialBrandingFallback(
   return payload;
 }
 
+let inFlightOfficialBrandingPromise: Promise<OfficialAppBranding> | null = null;
+
 export async function fetchOfficialBranding(): Promise<OfficialAppBranding> {
-  try {
-    const [tableRes, fallback, manifest] = await Promise.all([
-      supabase
-        .from("official_app_branding")
-        .select("*")
-        .eq("id", "global")
-        .maybeSingle(),
-      fetchOfficialBrandingFallback(),
-      fetchOfficialBrandingManifest(),
-    ]);
-
-    const { data, error } = tableRes;
-    const extendedSource = fallback || manifest;
-
-    if (error || !data) {
-      if (extendedSource) {
-        writeOfficialBrandingCache(extendedSource);
-        applyOfficialFaviconToDOM(extendedSource.favicon_url);
-        return extendedSource;
-      }
-      return readOfficialBrandingCache();
-    }
-
-    const cached = readOfficialBrandingCache();
-    const merged = normalizeBranding({
-      ...cached,
-      ...(manifest || {}),
-      ...(fallback || {}),
-      ...data,
-      menu_logo_light_url:
-        (data as any).menu_logo_light_url ?? fallback?.menu_logo_light_url ?? manifest?.menu_logo_light_url ?? cached.menu_logo_light_url ?? null,
-      footer_logo_light_url:
-        (data as any).footer_logo_light_url ?? fallback?.footer_logo_light_url ?? manifest?.footer_logo_light_url ?? cached.footer_logo_light_url ?? null,
-      intro_logo_light_url:
-        (data as any).intro_logo_light_url ?? fallback?.intro_logo_light_url ?? manifest?.intro_logo_light_url ?? cached.intro_logo_light_url ?? null,
-      login_top_logo_light_url:
-        (data as any).login_top_logo_light_url ?? fallback?.login_top_logo_light_url ?? manifest?.login_top_logo_light_url ?? cached.login_top_logo_light_url ?? null,
-      intro_video_mobile_url:
-        (data as any).intro_video_mobile_url ?? fallback?.intro_video_mobile_url ?? manifest?.intro_video_mobile_url ?? cached.intro_video_mobile_url ?? null,
-      intro_video_desktop_url:
-        (data as any).intro_video_desktop_url ?? fallback?.intro_video_desktop_url ?? manifest?.intro_video_desktop_url ?? cached.intro_video_desktop_url ?? null,
-    });
-
-    writeOfficialBrandingCache(merged);
-    applyOfficialFaviconToDOM(merged.favicon_url);
-    return merged;
-  } catch {
-    return readOfficialBrandingCache();
+  if (inFlightOfficialBrandingPromise) {
+    return inFlightOfficialBrandingPromise;
   }
+
+  inFlightOfficialBrandingPromise = (async () => {
+    try {
+      const [tableRes, manifest] = await Promise.all([
+        supabase
+          .from("official_app_branding")
+          .select("*")
+          .eq("id", "global")
+          .maybeSingle(),
+        fetchOfficialBrandingManifest(),
+      ]);
+
+      const { data, error } = tableRes;
+      // Só consulta app_settings (payload pesado de bio_config) se nem a tabela nem o manifesto trouxeram variantes claras/vídeos
+      const needsSettingsFallback =
+        Boolean(error || !data) ||
+        (!manifest &&
+          !(data as any)?.menu_logo_light_url &&
+          !(data as any)?.intro_video_mobile_url);
+
+      const fallback = needsSettingsFallback ? await fetchOfficialBrandingFallback() : null;
+      const extendedSource = fallback || manifest;
+
+      if (error || !data) {
+        if (extendedSource) {
+          writeOfficialBrandingCache(extendedSource);
+          applyOfficialFaviconToDOM(extendedSource.favicon_url);
+          return extendedSource;
+        }
+        return readOfficialBrandingCache();
+      }
+
+      const cached = readOfficialBrandingCache();
+      const merged = normalizeBranding({
+        ...cached,
+        ...(manifest || {}),
+        ...(fallback || {}),
+        ...data,
+        menu_logo_light_url:
+          (data as any).menu_logo_light_url ?? fallback?.menu_logo_light_url ?? manifest?.menu_logo_light_url ?? cached.menu_logo_light_url ?? null,
+        footer_logo_light_url:
+          (data as any).footer_logo_light_url ?? fallback?.footer_logo_light_url ?? manifest?.footer_logo_light_url ?? cached.footer_logo_light_url ?? null,
+        intro_logo_light_url:
+          (data as any).intro_logo_light_url ?? fallback?.intro_logo_light_url ?? manifest?.intro_logo_light_url ?? cached.intro_logo_light_url ?? null,
+        login_top_logo_light_url:
+          (data as any).login_top_logo_light_url ?? fallback?.login_top_logo_light_url ?? manifest?.login_top_logo_light_url ?? cached.login_top_logo_light_url ?? null,
+        intro_video_mobile_url:
+          (data as any).intro_video_mobile_url ?? fallback?.intro_video_mobile_url ?? manifest?.intro_video_mobile_url ?? cached.intro_video_mobile_url ?? null,
+        intro_video_desktop_url:
+          (data as any).intro_video_desktop_url ?? fallback?.intro_video_desktop_url ?? manifest?.intro_video_desktop_url ?? cached.intro_video_desktop_url ?? null,
+      });
+
+      writeOfficialBrandingCache(merged);
+      applyOfficialFaviconToDOM(merged.favicon_url);
+      return merged;
+    } catch {
+      return readOfficialBrandingCache();
+    } finally {
+      inFlightOfficialBrandingPromise = null;
+    }
+  })();
+
+  return inFlightOfficialBrandingPromise;
 }
 
 export async function saveOfficialBranding(

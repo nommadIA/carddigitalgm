@@ -18,6 +18,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import NewBudgetModal from "./budgets/NewBudgetModal";
 import ReminderConfigModal from "../components/budgets/ReminderConfigModal";
 import ExpandedBudgetRow from "../components/budgets/ExpandedBudgetRow";
+import BudgetDeliveryModal from "../components/budgets/BudgetDeliveryModal";
 import { SignalBottomGradient } from "../components/ui/SignalBottomGradient";
 import { ForgeSpecCard } from "../components/ui/ForgeSpecCard";
 import { AnimatedNumber } from "../components/ui/AnimatedNumber";
@@ -49,8 +50,23 @@ import {
   List,
   CheckCircle2,
   Lock,
+  CloudDownload,
+  CloudUpload,
+  Send,
 } from "lucide-react";
 import { WhatsAppIcon } from "../components/ui/WhatsAppIcon";
+import {
+  buildDeliveryShareMessage,
+  buildTelegramShareUrl,
+  copyDeliveryBannerImageToClipboard,
+  DEFAULT_DELIVERY_HEADLINE,
+  getPublicDeliveryUrl,
+  isMobileDevice,
+  normalizeExternalDownloadUrl,
+  readBudgetDeliveryLocal,
+  resolvePublicDeliveryUrl,
+  shareDeliveryWithCardFile,
+} from "../lib/budgetDelivery";
 import { SectionDivider } from "../components/ui/SectionDivider";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell, LabelList } from "recharts";
 import SafeResponsive from "../components/ui/SafeResponsive";
@@ -110,6 +126,11 @@ type BudgetRow = {
   delivery_days?: number | null;
   validity_days?: number | null;
   deleted_at?: string | null;
+  budget_type?: string | null;
+  type?: string | null;
+  delivery_link?: string | null;
+  delivery_card_url?: string | null;
+  delivery_message?: string | null;
 };
 
 // ✅ Status oficiais
@@ -696,6 +717,7 @@ function VirtualizedBudgetGrid({
   confirmHardDelete,
   isMobile,
   stopSignal,
+  onSendFiles,
 }: {
   items: BudgetRow[];
   highlightedId: string | null;
@@ -712,6 +734,7 @@ function VirtualizedBudgetGrid({
   confirmHardDelete: (id: string) => void;
   isMobile: boolean;
   stopSignal?: (id: string) => void;
+  onSendFiles: (r: BudgetRow) => void;
 }) {
   return (
     <div className="gm-budget-grid-stack md:grid md:grid-cols-2 md:gap-4 pb-8 sm:pb-4">
@@ -817,10 +840,10 @@ function VirtualizedBudgetGrid({
                 </div>
               </div>
 
-              {/* FOOTER: cápsulas + 6 botões organizados */}
-              <div className="gm-budget-footer mt-3.5 pt-3 border-t flex flex-col gap-2.5">
-                {/* Cápsulas de status uniformes sem cortar palavras no mobile */}
-                <div className="grid grid-cols-4 gap-1.5 w-full">
+              {/* FOOTER: cápsulas + botões uniformes (mesma altura, curvatura e espaçamento) */}
+              <div className="gm-budget-footer mt-3.5 pt-3 border-t flex flex-col gap-2">
+                {/* Botões de status uniformes */}
+                <div className="grid grid-cols-4 gap-2 w-full">
                   {sortedOptions.map((opt) => {
                     const isActive = currentStatus === opt.value;
                     const activeCls = pillClass(opt.value);
@@ -834,7 +857,7 @@ function VirtualizedBudgetGrid({
                           e.stopPropagation();
                           updateStatusInstant(r.id, opt.value);
                         }}
-                        className={`gm-status-capsule w-full h-9 sm:h-8 min-h-[36px] sm:min-h-[34px] px-2 rounded-full text-[10px] sm:text-[10.5px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer whitespace-nowrap ${
+                        className={`gm-status-capsule w-full h-[38px] min-h-[38px] px-2 rounded-[12px] text-[10px] sm:text-[10.5px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer whitespace-nowrap ${
                           isActive ? activeCls : inactiveCls
                         }`}
                         title={opt.label}
@@ -846,131 +869,290 @@ function VirtualizedBudgetGrid({
                   })}
                 </div>
 
-                {/* 6 BOTÕES DE AÇÃO */}
-                {(tab as any) !== "LIXEIRA" ? (
-                  <div className="grid grid-cols-6 gap-1 sm:gap-1.5 w-full mt-0.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDuplicateId?.(r.id);
-                      }}
-                      className="gm-grid-action-btn btn-modelo active:scale-95"
-                      title="Modelo"
-                    >
-                      <span className="gm-grid-icon-wrap">
-                        <Copy size={16} className="shrink-0" />
-                      </span>
-                      <span className="gm-grid-label-wrap">
-                        <span className="sm:hidden">Mod</span>
-                        <span className="hidden sm:inline">Modelo</span>
-                      </span>
-                    </button>
+                {/* BOTÕES DE AÇÃO */}
+                {(tab as any) !== "LIXEIRA" ? (() => {
+                  const rawType = String(r.budget_type || r.type || "").toLowerCase();
+                  const isPrintBudget =
+                    rawType.includes("print") ||
+                    rawType.includes("graf") ||
+                    rawType.includes("impres");
+                  const localDel = !isPrintBudget ? readBudgetDeliveryLocal(r.id) : null;
+                  const hasDeliveryLink = Boolean(
+                    (r.delivery_link && String(r.delivery_link).trim()) ||
+                      (localDel?.deliveryLink && localDel.deliveryLink.trim())
+                  );
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditId(r.id);
-                      }}
-                      className="gm-grid-action-btn btn-editar active:scale-95"
-                      title="Editar"
-                    >
-                      <span className="gm-grid-icon-wrap">
-                        <Pencil size={16} className="shrink-0" />
-                      </span>
-                      <span className="gm-grid-label-wrap">
-                        <span className="sm:hidden">Edit</span>
-                        <span className="hidden sm:inline">Editar</span>
-                      </span>
-                    </button>
+                  if (isPrintBudget) {
+                    return (
+                      <div className="grid grid-cols-6 gap-2 w-full">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDuplicateId?.(r.id);
+                          }}
+                          className="gm-grid-action-btn btn-modelo active:scale-95"
+                          title="Modelo"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Copy size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Mod</span>
+                            <span className="hidden sm:inline">Modelo</span>
+                          </span>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleShare(r);
-                      }}
-                      disabled={sharing === r.id}
-                      className="gm-grid-action-btn btn-whatsapp active:scale-95 disabled:opacity-50"
-                      title="WhatsApp"
-                    >
-                      <span className="gm-grid-icon-wrap">
-                        {sharing === r.id ? (
-                          <div className="w-4 h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
-                        ) : (
-                          <WhatsAppIcon size={16} className="shrink-0" />
-                        )}
-                      </span>
-                      <span className="gm-grid-label-wrap">
-                        <span className="sm:hidden">Zap</span>
-                        <span className="hidden sm:inline">WhatsApp</span>
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditId(r.id);
+                          }}
+                          className="gm-grid-action-btn btn-editar active:scale-95"
+                          title="Editar"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Pencil size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Edit</span>
+                            <span className="hidden sm:inline">Editar</span>
+                          </span>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handlePdf(r.id, r.tenant_id);
-                      }}
-                      className="gm-grid-action-btn btn-baixar active:scale-95"
-                      title="Baixar PDF"
-                    >
-                      <span className="gm-grid-icon-wrap">
-                        <FileDown size={16} className="shrink-0" />
-                      </span>
-                      <span className="gm-grid-label-wrap">
-                        <span className="sm:hidden">PDF</span>
-                        <span className="hidden sm:inline">Baixar</span>
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleShare(r);
+                          }}
+                          disabled={sharing === r.id}
+                          className="gm-grid-action-btn btn-whatsapp active:scale-95 disabled:opacity-50"
+                          title="WhatsApp"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            {sharing === r.id ? (
+                              <div className="w-4 h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                              <WhatsAppIcon size={16} className="shrink-0" />
+                            )}
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Zap</span>
+                            <span className="hidden sm:inline">WhatsApp</span>
+                          </span>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setReminderConfigOpen(true);
-                      }}
-                      className="gm-grid-action-btn btn-programar active:scale-95"
-                      title="Programar"
-                    >
-                      <span className="gm-grid-icon-wrap">
-                        <Bell size={16} className="shrink-0" />
-                      </span>
-                      <span className="gm-grid-label-wrap">
-                        <span className="sm:hidden">Prog</span>
-                        <span className="hidden sm:inline">Programar</span>
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handlePdf(r.id, r.tenant_id);
+                          }}
+                          className="gm-grid-action-btn btn-baixar active:scale-95"
+                          title="Baixar PDF"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <FileDown size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">PDF</span>
+                            <span className="hidden sm:inline">Baixar</span>
+                          </span>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        softDelete(r.id);
-                      }}
-                      className="gm-grid-action-btn btn-lixeira active:scale-95"
-                      title="Lixeira"
-                    >
-                      <span className="gm-grid-icon-wrap">
-                        <Trash2 size={16} className="shrink-0" />
-                      </span>
-                      <span className="gm-grid-label-wrap">
-                        <span className="sm:hidden">Lixo</span>
-                        <span className="hidden sm:inline">Lixeira</span>
-                      </span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2 w-full mt-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReminderConfigOpen(true);
+                          }}
+                          className="gm-grid-action-btn btn-programar active:scale-95"
+                          title="Programar"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Bell size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Prog</span>
+                            <span className="hidden sm:inline">Programar</span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            softDelete(r.id);
+                          }}
+                          className="gm-grid-action-btn btn-lixeira active:scale-95"
+                          title="Lixeira"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Trash2 size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Lixo</span>
+                            <span className="hidden sm:inline">Lixeira</span>
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="flex flex-col gap-2 w-full">
+                      {/* 5 botões pequenos superiores */}
+                      <div className="grid grid-cols-5 gap-2 w-full">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDuplicateId?.(r.id);
+                          }}
+                          className="gm-grid-action-btn btn-modelo active:scale-95"
+                          title="Modelo"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Copy size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Mod</span>
+                            <span className="hidden sm:inline">Modelo</span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditId(r.id);
+                          }}
+                          className="gm-grid-action-btn btn-editar active:scale-95"
+                          title="Editar"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Pencil size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Edit</span>
+                            <span className="hidden sm:inline">Editar</span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleShare(r);
+                          }}
+                          disabled={sharing === r.id}
+                          className="gm-grid-action-btn btn-whatsapp active:scale-95 disabled:opacity-50"
+                          title="WhatsApp"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            {sharing === r.id ? (
+                              <div className="w-4 h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                              <WhatsAppIcon size={16} className="shrink-0" />
+                            )}
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Zap</span>
+                            <span className="hidden sm:inline">WhatsApp</span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handlePdf(r.id, r.tenant_id);
+                          }}
+                          className="gm-grid-action-btn btn-baixar active:scale-95"
+                          title="Baixar PDF"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <FileDown size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">PDF</span>
+                            <span className="hidden sm:inline">Baixar</span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReminderConfigOpen(true);
+                          }}
+                          className="gm-grid-action-btn btn-programar active:scale-95"
+                          title="Programar"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Bell size={16} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Prog</span>
+                            <span className="hidden sm:inline">Programar</span>
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Linha inferior grande: Enviar Arquivos (esquerda) + Lixeira (direita) */}
+                      <div className="grid grid-cols-5 gap-2 w-full">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSendFiles(r);
+                          }}
+                          className={`gm-grid-send-files-btn col-span-4 active:scale-[0.98] ${
+                            hasDeliveryLink ? "is-ready" : ""
+                          }`}
+                          title="Enviar arquivos com card 1080×1080 e link do Google Drive"
+                        >
+                          <CloudUpload size={17} className="gm-send-files-ico shrink-0" />
+                          <span className="gm-send-files-text truncate">Enviar Arquivos</span>
+                          {hasDeliveryLink && (
+                            <span
+                              className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.85)]"
+                              title="Link de entrega configurado"
+                            />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            softDelete(r.id);
+                          }}
+                          className="gm-grid-action-btn btn-lixeira gm-grid-trash-large-btn col-span-1 active:scale-95"
+                          title="Lixeira"
+                        >
+                          <span className="gm-grid-icon-wrap">
+                            <Trash2 size={17} className="shrink-0" />
+                          </span>
+                          <span className="gm-grid-label-wrap">
+                            <span className="sm:hidden">Lixo</span>
+                            <span className="hidden sm:inline">Lixeira</span>
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })() : (
+                  <div className="grid grid-cols-2 gap-2 w-full">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         restore(r.id);
                       }}
-                      className="h-10 rounded-[12px] text-[12.5px] font-bold tracking-tight flex items-center justify-center gap-2 bg-[var(--gm-primary,#FE540B)]/12 hover:bg-[var(--gm-primary,#FE540B)]/20 text-[var(--gm-primary,#FE540B)] border border-[var(--gm-primary,#FE540B)]/35 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                      className="h-[38px] min-h-[38px] rounded-[12px] text-[12.5px] font-bold tracking-tight flex items-center justify-center gap-2 bg-[var(--gm-primary,#FE540B)]/12 hover:bg-[var(--gm-primary,#FE540B)]/20 text-[var(--gm-primary,#FE540B)] border border-[var(--gm-primary,#FE540B)]/35 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                       title="Restaurar orçamento"
                     >
                       <RotateCcw size={16} />
@@ -982,7 +1164,7 @@ function VirtualizedBudgetGrid({
                         e.stopPropagation();
                         confirmHardDelete(r.id);
                       }}
-                      className="h-10 rounded-[12px] text-[12.5px] font-bold tracking-tight flex items-center justify-center gap-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                      className="h-[38px] min-h-[38px] rounded-[12px] text-[12.5px] font-bold tracking-tight flex items-center justify-center gap-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                       title="Excluir definitivamente"
                     >
                       <Trash2 size={16} />
@@ -1046,7 +1228,21 @@ export default function Budgets() {
   const [editId, setEditId] = useState<string | null>(null);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [reminderConfigOpen, setReminderConfigOpen] = useState(false);
-  const [shareData, setShareData] = useState<{ budget: BudgetRow; message: string } | null>(null);
+  const [deliveryModalBudget, setDeliveryModalBudget] = useState<BudgetRow | null>(null);
+  const [shareData, setShareData] = useState<{
+    budget: BudgetRow;
+    message: string;
+    deliveryShare?: {
+      shareUrl: string;
+      publicOgUrl?: string | null;
+      deliveryLink: string;
+      cardUrl: string;
+      customMessage: string;
+      fullMessage: string;
+      telegramUrl: string;
+      clientPhone?: string;
+    } | null;
+  } | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
 
   const monthlyBudgetsCount = useMemo(() => {
@@ -1659,7 +1855,76 @@ export default function Budgets() {
         validity_days: r.validity_days,
       });
 
-      setShareData({ budget: r, message: msg });
+      const rawTypeStr = String(fullBudget?.budget_type || fullBudget?.type || "").toLowerCase();
+      const hasPrintItem = (fullBudget?.items || []).some(
+        (i: any) =>
+          String(i.service_type || "").toUpperCase().includes("IMP") ||
+          String(i.service_type || "").toUpperCase().includes("GRÁF") ||
+          Number(i.width_cm ?? i.width ?? 0) > 0
+      );
+      const isAgencyBudget =
+        !rawTypeStr.includes("print") &&
+        !rawTypeStr.includes("graf") &&
+        !rawTypeStr.includes("impres") &&
+        !hasPrintItem;
+
+      const localDel = readBudgetDeliveryLocal(r.id);
+      const resolvedDelLink = normalizeExternalDownloadUrl(
+        fullBudget?.delivery_link || localDel?.deliveryLink || ""
+      );
+      const resolvedDelCard = String(
+        fullBudget?.delivery_card_url ||
+          localDel?.deliveryCardUrl ||
+          (settings as any)?.delivery_card_url ||
+          (settings as any)?.bio_config?.agency_delivery_defaults?.cardUrl ||
+          ""
+      ).trim();
+      const resolvedDelMsg = String(
+        fullBudget?.delivery_message ??
+          localDel?.deliveryMessage ??
+          (settings as any)?.delivery_custom_message ??
+          (settings as any)?.bio_config?.agency_delivery_defaults?.customMessage ??
+          ""
+      ).trim();
+
+      let clientPhone = "";
+      if (fullBudget?.client_id) {
+        const { data: cl } = await supabase
+          .from("clients")
+          .select("whatsapp, phone")
+          .eq("id", fullBudget.client_id)
+          .maybeSingle();
+        clientPhone = String(cl?.whatsapp || cl?.phone || "");
+      }
+
+      const publicOgUrl = await resolvePublicDeliveryUrl(r.id);
+      const shareUrl = publicOgUrl || getPublicDeliveryUrl(r.id);
+      const deliveryShare =
+        isAgencyBudget && resolvedDelLink
+          ? {
+              shareUrl,
+              publicOgUrl,
+              deliveryLink: resolvedDelLink,
+              cardUrl: resolvedDelCard,
+              customMessage: resolvedDelMsg,
+              fullMessage: buildDeliveryShareMessage({
+                shareUrl,
+                deliveryLink: resolvedDelLink,
+                customMessage: resolvedDelMsg,
+                clientName: r.client_name,
+                projectTitle: r.title,
+              }),
+              telegramUrl: buildTelegramShareUrl({
+                shareUrl,
+                cardUrl: resolvedDelCard,
+                deliveryLink: resolvedDelLink,
+                customMessage: resolvedDelMsg,
+              }),
+              clientPhone,
+            }
+          : null;
+
+      setShareData({ budget: r, message: msg, deliveryShare });
     } catch (e) {
       console.error(e);
       pushToast({ title: "Erro ao compartilhar", message: "Não foi possível preparar o compartilhamento.", type: "error" });
@@ -2287,6 +2552,7 @@ export default function Budgets() {
           confirmHardDelete={confirmHardDelete}
           isMobile={isMobile}
           stopSignal={stopSignal}
+          onSendFiles={(r) => setDeliveryModalBudget(r)}
         />
       )}
 
@@ -2326,6 +2592,14 @@ export default function Budgets() {
         onClose={() => setReminderConfigOpen(false)} 
       />
 
+      {/* Quick Send Files Modal (Agência & Design) */}
+      <BudgetDeliveryModal
+        open={Boolean(deliveryModalBudget)}
+        budget={deliveryModalBudget}
+        onClose={() => setDeliveryModalBudget(null)}
+        onSaved={() => load()}
+      />
+
       {/* Share Options Modal */}
       {shareData && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4" onClick={() => setShareData(null)}>
@@ -2349,6 +2623,127 @@ export default function Budgets() {
             </div>
             
             <div className="p-4 sm:p-5 space-y-2.5 sm:space-y-3 overflow-y-auto">
+              {shareData.deliveryShare && (
+                <div className="rounded-[16px] bg-[#0B0B0C] border border-[var(--gm-primary,#FE540B)]/35 p-3.5 space-y-3 mb-1">
+                  <div className="flex items-start gap-3">
+                    {shareData.deliveryShare.cardUrl ? (
+                      <img
+                        src={shareData.deliveryShare.cardUrl}
+                        alt="Card 1080x1080"
+                        className="w-14 h-14 rounded-[10px] object-cover border border-white/15 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-[10px] bg-[var(--gm-primary,#FE540B)]/15 border border-[var(--gm-primary,#FE540B)]/30 flex items-center justify-center text-[var(--gm-primary,#FE540B)] shrink-0">
+                        <CloudDownload size={20} />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--gm-primary,#FE540B)]">
+                        Entrega de Arquivos · Card 1080×1080
+                      </p>
+                      <p className="text-[13px] font-bold text-white leading-snug mt-0.5">
+                        {DEFAULT_DELIVERY_HEADLINE}
+                      </p>
+                      <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                        {shareData.deliveryShare.deliveryLink}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ds = shareData.deliveryShare!;
+                        const mobile = isMobileDevice();
+                        if (mobile && !ds.publicOgUrl && ds.cardUrl && typeof navigator.share === "function") {
+                          try {
+                            const mode = await shareDeliveryWithCardFile({
+                              cardUrl: ds.cardUrl,
+                              shareUrl: ds.shareUrl,
+                              deliveryLink: ds.deliveryLink,
+                              customMessage: ds.customMessage,
+                              title: `${DEFAULT_DELIVERY_HEADLINE} · ${shareData.budget.client_name}`,
+                            });
+                            if (mode === "native_file") {
+                              setShareData(null);
+                              return;
+                            }
+                          } catch {}
+                        }
+                        openWhatsapp(ds.clientPhone || "", ds.fullMessage);
+                        setShareData(null);
+                      }}
+                      className="h-9 px-3 rounded-[11px] bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-[12px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <WhatsAppIcon size={14} />
+                      <span>WhatsApp (Card)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.open(
+                          shareData.deliveryShare!.telegramUrl,
+                          "_blank",
+                          "noopener,noreferrer"
+                        );
+                        setShareData(null);
+                      }}
+                      className="h-9 px-3 rounded-[11px] bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 text-[12px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Send size={13} />
+                      <span>Telegram (Card)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            shareData.deliveryShare!.fullMessage
+                          );
+                          pushToast({
+                            title: "Entrega copiada!",
+                            message: "Cole no WhatsApp ou Telegram para exibir o card 1080×1080 e o link.",
+                            type: "success",
+                          });
+                          setShareData(null);
+                        } catch {}
+                      }}
+                      className="h-9 px-3 rounded-[11px] bg-white/[0.06] hover:bg-white/[0.11] text-zinc-200 border border-white/10 text-[12px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Copy size={13} />
+                      <span>Copiar Entrega</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ds = shareData.deliveryShare!;
+                        try {
+                          const mode = await shareDeliveryWithCardFile({
+                            cardUrl: ds.cardUrl,
+                            shareUrl: ds.shareUrl,
+                            deliveryLink: ds.deliveryLink,
+                            customMessage: ds.customMessage,
+                            title: `${DEFAULT_DELIVERY_HEADLINE} · ${shareData.budget.client_name}`,
+                          });
+                          if (mode === "unsupported") {
+                            window.open(ds.shareUrl, "_blank", "noopener,noreferrer");
+                          }
+                          setShareData(null);
+                        } catch {}
+                      }}
+                      className="h-9 px-3 rounded-[11px] bg-[var(--gm-primary,#FE540B)]/15 hover:bg-[var(--gm-primary,#FE540B)]/25 text-[var(--gm-primary,#FE540B)] border border-[var(--gm-primary,#FE540B)]/30 text-[12px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Share2 size={13} />
+                      <span>Abrir / Imagem</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
