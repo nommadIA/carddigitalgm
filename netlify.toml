@@ -22,6 +22,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/admin/trial/*"
+  to = "/.netlify/functions/admin-trial-api/api/admin/trial/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/media-*"
   to = "/.netlify/functions/media-api/api/media-:splat"
   status = 200

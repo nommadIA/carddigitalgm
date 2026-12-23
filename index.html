@@ -111,9 +111,9 @@
     <link rel="dns-prefetch" href="https://hbvqfpqnuzvzcvhnickt.supabase.co">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Funnel+Display:wght@400..800&family=Montserrat:wght@400..900&family=Open+Sans:wght@400..800&family=Plus+Jakarta+Sans:wght@400..800&family=Raleway:wght@400..900&family=Roboto:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Funnel+Display:wght@400..800&family=Montserrat:wght@400..900&family=Open+Sans:wght@400..800&family=Plus+Jakarta+Sans:wght@400..800&family=Raleway:wght@400..900&family=Roboto:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@500;700;800&display=swap" rel="stylesheet"></noscript>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Funnel+Display:wght@400;600;700;800&family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Raleway:wght@400;600;700;800&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Funnel+Display:wght@400;600;700;800&family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Raleway:wght@400;600;700;800&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet"></noscript>
 
 <style>
   html, body {
@@ -163,6 +163,52 @@
     justify-content: center;
     background: #09090B;
     overflow: hidden;
+  }
+
+  #gm-splash.gm-splash-has-video {
+    background: #000000 !important;
+  }
+
+  #gm-splash.gm-splash-has-video .gm-dotted-grid,
+  #gm-splash.gm-splash-has-video .gm-card-splash {
+    display: none !important;
+  }
+
+  #gm-splash-video-wrap {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    z-index: 20;
+    overflow: hidden;
+  }
+
+  #gm-splash.gm-splash-has-video #gm-splash-video-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #gm-splash-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    background: #000000;
+    display: block;
+    pointer-events: none;
+  }
+
+  #gm-splash.gm-splash-has-video {
+    background: #000000 !important;
+  }
+
+  #gm-splash.gm-splash-video-fade {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   html.light #gm-splash,
@@ -354,7 +400,7 @@
         var hash = (window.location.hash || '').toLowerCase();
         var host = (window.location.hostname || '').toLowerCase();
         var reserved = [
-          'login', 'register', 'auth', 'update-password', 'budgets', 
+          'api', 'login', 'register', 'auth', 'update-password', 'budgets', 
           'clients', 'expenses', 'market', 'notes', 'financial', 
           'minha-bio', 'configuracoes', 'dashboard', 'pix', 'planos', 'admin'
         ];
@@ -431,7 +477,7 @@
             var hash = (window.location.hash || '').toLowerCase();
             var host = (window.location.hostname || '').toLowerCase();
             var reserved = [
-              'login', 'register', 'auth', 'update-password', 'budgets', 
+              'api', 'login', 'register', 'auth', 'update-password', 'budgets', 
               'clients', 'expenses', 'market', 'notes', 'financial', 
               'minha-bio', 'configuracoes', 'dashboard', 'pix', 'planos', 'admin'
             ];
@@ -449,6 +495,17 @@
           } catch(e) {}
         })();
       </script>
+      <div id="gm-splash-video-wrap" aria-hidden="true">
+        <video
+          id="gm-splash-video"
+          muted
+          autoplay
+          playsinline
+          webkit-playsinline="true"
+          preload="auto"
+          disablepictureinpicture
+        ></video>
+      </div>
       <div class="gm-dotted-grid" aria-hidden="true"></div>
       <div class="gm-card-splash">
         <div class="gm-logo-container">
@@ -478,23 +535,64 @@
       <script>
         (function () {
           try {
-            var raw = localStorage.getItem('gm.official_branding.v1');
-            if (!raw) return;
-            var b = JSON.parse(raw);
-            if (!b || typeof b !== 'object') return;
+            var splashNode = document.getElementById('gm-splash');
+            if (!splashNode || splashNode.style.display === 'none') return;
+
+            var b = null;
+            try {
+              var raw = localStorage.getItem('gm.official_branding.v1');
+              if (raw) {
+                var parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') b = parsed;
+              }
+            } catch (e) {}
+
             var isSafeUrl = function (u) {
               if (!u || typeof u !== 'string') return false;
               var t = u.trim();
               if (!t || t.split('?')[0].toLowerCase().endsWith('.eps')) return false;
               return t.startsWith('https://') || t.startsWith('http://') || t.startsWith('/');
             };
-            if (isSafeUrl(b.favicon_url)) {
+
+            if (b && isSafeUrl(b.favicon_url)) {
               var icons = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]');
               icons.forEach(function (lnk) {
                 lnk.href = b.favicon_url;
               });
             }
-            if (isSafeUrl(b.intro_logo_url)) {
+
+            // Exibe vídeo de intro em alta resolução otimizado (1080×1920 mobile / 1920×1080 desktop)
+            // com fallback local instantâneo e sincronização v2 via Supabase para todos os usuários.
+            var isMobileViewport =
+              window.innerWidth < 768 ||
+              (window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
+            var defaultMobileVideo = '/assets/intro-mobile-v2.mp4';
+            var defaultDesktopVideo = '/assets/intro-desktop-v2.mp4';
+            var isCurrentCloudVideo = function (u) {
+              return isSafeUrl(u) && /^https?:\/\//i.test(u) && u.indexOf('_v2_') !== -1;
+            };
+            var chosenVideoUrl = isMobileViewport
+              ? (b && isCurrentCloudVideo(b.intro_video_mobile_url) ? b.intro_video_mobile_url : defaultMobileVideo)
+              : (b && isCurrentCloudVideo(b.intro_video_desktop_url) ? b.intro_video_desktop_url : defaultDesktopVideo);
+
+            if (chosenVideoUrl) {
+              var videoEl = document.getElementById('gm-splash-video');
+              if (videoEl) {
+                splashNode.classList.add('gm-splash-has-video');
+                window.__GM_SPLASH_VIDEO_MODE__ = true;
+                window.__GM_SPLASH_VIDEO_FALLBACK__ = isMobileViewport ? defaultMobileVideo : defaultDesktopVideo;
+                videoEl.muted = true;
+                videoEl.defaultMuted = true;
+                videoEl.playsInline = true;
+                videoEl.setAttribute('muted', '');
+                videoEl.setAttribute('playsinline', '');
+                videoEl.setAttribute('webkit-playsinline', 'true');
+                videoEl.src = chosenVideoUrl;
+                videoEl.load();
+              }
+            }
+
+            if (b && isSafeUrl(b.intro_logo_url)) {
               var img = document.getElementById('gm-splash-avatar');
               var titleEl = document.getElementById('gm-splash-title');
               if (img) {
@@ -535,12 +633,17 @@
       var isAnimationFinished = false;
       var splashEl = document.getElementById("gm-splash");
       var subEl = document.getElementById("gm-splash-sub");
+      var videoEl = document.getElementById("gm-splash-video");
+      var videoMode = Boolean(window.__GM_SPLASH_VIDEO_MODE__ && splashEl && videoEl);
+      var videoFadeReady = !videoMode;
+      var videoRafId = 0;
+      var triedLocalVideoFallback = false;
 
       var path = (window.location.pathname || '').toLowerCase().split('/').filter(Boolean)[0] || '';
       var hash = (window.location.hash || '').toLowerCase();
       var host = (window.location.hostname || '').toLowerCase();
       var reserved = [
-        'login', 'register', 'auth', 'update-password', 'budgets', 
+        'api', 'login', 'register', 'auth', 'update-password', 'budgets', 
         'clients', 'expenses', 'market', 'notes', 'financial', 
         'minha-bio', 'configuracoes', 'dashboard', 'pix', 'planos', 'admin'
       ];
@@ -558,14 +661,41 @@
         }
         isReactReady = true;
         isAnimationFinished = true;
+        videoMode = false;
+        videoFadeReady = true;
       }
 
       var isHiding = false;
+      function cleanupVideo() {
+        if (videoRafId) {
+          cancelAnimationFrame(videoRafId);
+          videoRafId = 0;
+        }
+        if (videoEl) {
+          try {
+            videoEl.pause();
+            videoEl.removeAttribute('src');
+            videoEl.load();
+          } catch (e) {}
+        }
+      }
+
       function attemptHide() {
         if (isHiding) return;
-        if (isReactReady && isAnimationFinished) {
-          isHiding = true;
-          if (splashEl) {
+        if (!isReactReady) return;
+        if (videoMode && !videoFadeReady) return;
+        if (!videoMode && !isAnimationFinished) return;
+
+        isHiding = true;
+        if (splashEl) {
+          if (videoMode) {
+            // Último meio segundo (500ms): vídeo esmaece suavemente revelando o app por baixo
+            splashEl.classList.add('gm-splash-video-fade');
+            setTimeout(function () {
+              cleanupVideo();
+              if (splashEl && splashEl.parentNode) splashEl.parentNode.removeChild(splashEl);
+            }, 520);
+          } else {
             splashEl.style.pointerEvents = 'none';
             splashEl.style.opacity = '0';
             splashEl.style.transition = 'opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1)';
@@ -576,9 +706,102 @@
         }
       }
 
+      function markVideoFadeReady() {
+        if (videoFadeReady) return;
+        videoFadeReady = true;
+        if (videoRafId) {
+          cancelAnimationFrame(videoRafId);
+          videoRafId = 0;
+        }
+        attemptHide();
+      }
+
+      function deactivateVideoFallback() {
+        videoMode = false;
+        videoFadeReady = true;
+        isAnimationFinished = true;
+        if (splashEl) splashEl.classList.remove('gm-splash-has-video');
+        cleanupVideo();
+        attemptHide();
+      }
+
+      if (videoMode && videoEl) {
+        var checkRemaining = function () {
+          if (isHiding || videoFadeReady || !videoMode) return;
+          var dur = videoEl.duration;
+          var cur = videoEl.currentTime;
+          if (Number.isFinite(dur) && dur > 0.55) {
+            var remaining = dur - cur;
+            if (remaining <= 0.5) {
+              markVideoFadeReady();
+              return;
+            }
+          }
+          if (!videoEl.paused && !videoEl.ended) {
+            videoRafId = requestAnimationFrame(checkRemaining);
+          }
+        };
+
+        videoEl.addEventListener('playing', function () {
+          if (!videoFadeReady && !videoRafId) {
+            videoRafId = requestAnimationFrame(checkRemaining);
+          }
+        });
+
+        videoEl.addEventListener('timeupdate', function () {
+          if (videoFadeReady || !videoMode) return;
+          var dur = videoEl.duration;
+          if (Number.isFinite(dur) && dur > 0.55 && (dur - videoEl.currentTime) <= 0.5) {
+            markVideoFadeReady();
+          }
+        });
+
+        videoEl.addEventListener('ended', function () {
+          markVideoFadeReady();
+        });
+
+        videoEl.addEventListener('error', function () {
+          var fallbackUrl = window.__GM_SPLASH_VIDEO_FALLBACK__;
+          if (!triedLocalVideoFallback && fallbackUrl && videoEl.getAttribute('src') !== fallbackUrl) {
+            triedLocalVideoFallback = true;
+            videoEl.src = fallbackUrl;
+            videoEl.load();
+            var retryPlay = videoEl.play();
+            if (retryPlay && typeof retryPlay.catch === 'function') {
+              retryPlay.catch(deactivateVideoFallback);
+            }
+            return;
+          }
+          deactivateVideoFallback();
+        });
+
+        var playPromise = videoEl.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function () {
+            // Autoplay bloqueado pelo sistema (ex: Modo Pouca Energia iOS): libera o app sem travar
+            deactivateVideoFallback();
+          });
+        }
+
+        // Proteção contra rede travada: se o vídeo não carregar em 2.5s ou ultrapassar 6.5s, libera o app suavemente
+        setTimeout(function () {
+          if (videoMode && !videoFadeReady && videoEl && videoEl.readyState < 2 && videoEl.currentTime === 0) {
+            deactivateVideoFallback();
+          }
+        }, 2500);
+
+        setTimeout(function () {
+          if (videoMode && !videoFadeReady) {
+            markVideoFadeReady();
+          }
+        }, 6500);
+      }
+
       window.__GM_APP_READY__ = function () {
         isReactReady = true;
-        isAnimationFinished = true;
+        if (!videoMode) {
+          isAnimationFinished = true;
+        }
         attemptHide();
       };
 
@@ -603,13 +826,18 @@
         if (root && root.childElementCount > 0) {
           clearInterval(pollTimer);
           isReactReady = true;
-          isAnimationFinished = true;
+          if (!videoMode) {
+            isAnimationFinished = true;
+          }
           attemptHide();
           return;
         }
         // Se após 10s o #root continuar vazio (ex: rate limit temporário no preview), mostra botão de recarregar
         if (pollAttempts >= 40) {
           clearInterval(pollTimer);
+          if (videoMode) {
+            deactivateVideoFallback();
+          }
           if (subEl) {
             subEl.textContent = 'Demorando mais que o normal...';
           }

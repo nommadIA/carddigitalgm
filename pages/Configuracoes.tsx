@@ -130,7 +130,6 @@ type Fit = "cover" | "contain";
 const TIMBRADO_MODEL_URL =
   "https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/Modelo%20Timbrado/TIMBRADO%20GABARITO.png";
 
-import imageCompression from "browser-image-compression";
 import { compressImage } from "../lib/imageCompressor";
 
 export default function Configuracoes() {
@@ -1239,6 +1238,7 @@ export default function Configuracoes() {
             useWebWorker: true,
             initialQuality: 0.85,
           };
+          const { default: imageCompression } = await import("browser-image-compression");
           const compressed = await imageCompression(file, options);
           if (compressed && compressed.size < file.size) {
             fileToUpload = compressed;
@@ -1346,6 +1346,7 @@ export default function Configuracoes() {
           initialQuality: 0.8,
         };
         try {
+          const { default: imageCompression } = await import("browser-image-compression");
           fileToUpload = await imageCompression(file, options);
         } catch (e) {
           console.warn(

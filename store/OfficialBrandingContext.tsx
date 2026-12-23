@@ -3,18 +3,26 @@ import { supabase } from "../lib/supabase";
 import {
   OfficialAppBranding,
   OFFICIAL_BRANDING_EVENT,
+  DEFAULT_OFFICIAL_MOBILE_INTRO_VIDEO,
+  DEFAULT_OFFICIAL_DESKTOP_INTRO_VIDEO,
+  isCurrentIntroVideoCloudUrl,
   readOfficialBrandingCache,
   writeOfficialBrandingCache,
   fetchOfficialBranding,
   applyOfficialFaviconToDOM,
   resolveOfficialLogoForMode,
+  syncDefaultIntroVideosToSupabase,
 } from "../lib/officialBranding";
+
+const MASTER_ADMIN_EMAILS = new Set(["gmedificacao@gmail.com", "admin@carddigital.com"]);
 
 export interface ResolvedOfficialLogos {
   menuLogo: string | null;
   footerLogo: string | null;
   introLogo: string | null;
   loginTopLogo: string | null;
+  introVideoMobile: string;
+  introVideoDesktop: string;
 }
 
 interface OfficialBrandingContextValue {
@@ -110,6 +118,24 @@ export const OfficialBrandingProvider = ({ children }: PropsWithChildren) => {
         if (!active) return;
         setBranding(latest);
         applyOfficialFaviconToDOM(latest.favicon_url);
+
+        // Se o ADM Master estiver autenticado e os vídeos v2 (mobile/desktop) ainda não estiverem no Supabase,
+        // envia automaticamente para o Storage e banco global (sem bloquear o carregamento).
+        if (
+          !isCurrentIntroVideoCloudUrl(latest.intro_video_mobile_url) ||
+          !isCurrentIntroVideoCloudUrl(latest.intro_video_desktop_url)
+        ) {
+          void supabase.auth.getSession().then(({ data }) => {
+            const email = String(data?.session?.user?.email || "").toLowerCase().trim();
+            if (active && MASTER_ADMIN_EMAILS.has(email)) {
+              void syncDefaultIntroVideosToSupabase(latest, email).then((synced) => {
+                if (active && synced) {
+                  setBranding(synced);
+                }
+              });
+            }
+          });
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -160,6 +186,12 @@ export const OfficialBrandingProvider = ({ children }: PropsWithChildren) => {
       footerLogo: resolveOfficialLogoForMode(branding.footer_logo_url, branding.footer_logo_light_url, colorMode),
       introLogo: resolveOfficialLogoForMode(branding.intro_logo_url, branding.intro_logo_light_url, colorMode),
       loginTopLogo: resolveOfficialLogoForMode(branding.login_top_logo_url, branding.login_top_logo_light_url, colorMode),
+      introVideoMobile: isCurrentIntroVideoCloudUrl(branding.intro_video_mobile_url)
+        ? branding.intro_video_mobile_url!
+        : DEFAULT_OFFICIAL_MOBILE_INTRO_VIDEO,
+      introVideoDesktop: isCurrentIntroVideoCloudUrl(branding.intro_video_desktop_url)
+        ? branding.intro_video_desktop_url!
+        : DEFAULT_OFFICIAL_DESKTOP_INTRO_VIDEO,
     }),
     [
       branding.menu_logo_url,
@@ -170,6 +202,8 @@ export const OfficialBrandingProvider = ({ children }: PropsWithChildren) => {
       branding.intro_logo_light_url,
       branding.login_top_logo_url,
       branding.login_top_logo_light_url,
+      branding.intro_video_mobile_url,
+      branding.intro_video_desktop_url,
       colorMode,
     ]
   );
@@ -206,6 +240,12 @@ export function useOfficialBranding(): OfficialBrandingContextValue {
         footerLogo: resolveOfficialLogoForMode(fallback.footer_logo_url, fallback.footer_logo_light_url, mode),
         introLogo: resolveOfficialLogoForMode(fallback.intro_logo_url, fallback.intro_logo_light_url, mode),
         loginTopLogo: resolveOfficialLogoForMode(fallback.login_top_logo_url, fallback.login_top_logo_light_url, mode),
+        introVideoMobile: isCurrentIntroVideoCloudUrl(fallback.intro_video_mobile_url)
+          ? fallback.intro_video_mobile_url!
+          : DEFAULT_OFFICIAL_MOBILE_INTRO_VIDEO,
+        introVideoDesktop: isCurrentIntroVideoCloudUrl(fallback.intro_video_desktop_url)
+          ? fallback.intro_video_desktop_url!
+          : DEFAULT_OFFICIAL_DESKTOP_INTRO_VIDEO,
       },
       loading: false,
       refreshBranding: async () => {},

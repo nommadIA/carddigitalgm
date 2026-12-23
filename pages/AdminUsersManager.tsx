@@ -5,12 +5,12 @@ import {
   Users, ShieldCheck, Clock, CheckCircle2, AlertTriangle, AlertCircle, 
   Search, RefreshCw, Calendar, Plus, ChevronRight, 
   Crown, Check, X, ShieldAlert, ArrowLeft, Trash2, KeyRound, ExternalLink, Copy,
-  Phone, Mail, CheckCheck, PauseCircle, Layers, ArrowUpRight, Bell, Send, CreditCard
+  Phone, Mail, CheckCheck, Layers, ArrowUpRight, Bell, Send, CreditCard
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   fetchConsolidatedUsers, RegisteredUserRecord, approveUserAccess, 
-  extendUserTrial, expireUserAccess, deleteUserFromRegistry, UserSubscriptionStatus 
+  deleteUserFromRegistry, UserSubscriptionStatus 
 } from "../lib/adminUsersService";
 import { PlanId, PLANS_DATA } from "../lib/subscriptionPlans";
 import { pushToast } from "../store/toast";
@@ -21,6 +21,8 @@ import { WhatsAppIcon } from "../components/ui/WhatsAppIcon";
 import { BannerSlotIcon, TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
 import { fetchAdminMercadoPagoOrders, type MpOrderRecord } from "../lib/mercadoPagoClient";
 import AdminMercadoPagoPanel from "../components/admin/AdminMercadoPagoPanel";
+import AdminTrialManagerModal from "../components/admin/AdminTrialManagerModal";
+import { getPageCache, setPageCache } from "../lib/pageDataCache";
 
 function formatPhoneBR(value: string) {
   const digits = (value || "").replace(/\D/g, "").slice(0, 11);
@@ -35,17 +37,24 @@ export default function AdminUsersManager() {
   const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
 
-  const [usersList, setUsersList] = useState<RegisteredUserRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedUsers = getPageCache<RegisteredUserRecord[]>("admin:users");
+  const cachedMp = getPageCache<{
+    orders: MpOrderRecord[];
+    configured: boolean;
+    mode: "live" | "sandbox" | "unconfigured";
+  }>("admin:mp_orders");
+
+  const [usersList, setUsersList] = useState<RegisteredUserRecord[]>(() => cachedUsers ?? []);
+  const [loading, setLoading] = useState(() => !cachedUsers);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"todos" | "solicitou_liberacao" | "teste" | "ativo" | "expirado">("todos");
 
   // Aba principal do painel: Usuários & Assinaturas vs Pagamentos Mercado Pago
   const [activeSection, setActiveSection] = useState<"users" | "mercadopago">("users");
-  const [mpOrders, setMpOrders] = useState<MpOrderRecord[]>([]);
+  const [mpOrders, setMpOrders] = useState<MpOrderRecord[]>(() => cachedMp?.orders ?? []);
   const [mpLoading, setMpLoading] = useState(false);
-  const [mpConfigured, setMpConfigured] = useState(false);
-  const [mpMode, setMpMode] = useState<"live" | "sandbox" | "unconfigured">("unconfigured");
+  const [mpConfigured, setMpConfigured] = useState(() => cachedMp?.configured ?? false);
+  const [mpMode, setMpMode] = useState<"live" | "sandbox" | "unconfigured">(() => cachedMp?.mode ?? "unconfigured");
 
   // Modais de ação administrativa
   const [approvalModalUser, setApprovalModalUser] = useState<RegisteredUserRecord | null>(null);
@@ -59,12 +68,8 @@ export default function AdminUsersManager() {
   const [approvalSendWhatsApp, setApprovalSendWhatsApp] = useState<boolean>(true);
   const [approvalSendSystem, setApprovalSendSystem] = useState<boolean>(true);
 
-  // Modal estender teste
-  const [extendModalUser, setExtendModalUser] = useState<RegisteredUserRecord | null>(null);
-  const [extraTrialDays, setExtraTrialDays] = useState<number>(7);
-  const [extendPhone, setExtendPhone] = useState<string>("");
-  const [extendSendWhatsApp, setExtendSendWhatsApp] = useState<boolean>(true);
-  const [extendSendSystem, setExtendSendSystem] = useState<boolean>(true);
+  // Modal gerenciamento de período de teste
+  const [trialModalUser, setTrialModalUser] = useState<RegisteredUserRecord | null>(null);
 
   // Modal deletar usuário
   const [deleteModalUser, setDeleteModalUser] = useState<RegisteredUserRecord | null>(null);
@@ -79,13 +84,20 @@ export default function AdminUsersManager() {
   const [isSendingNotify, setIsSendingNotify] = useState<boolean>(false);
 
   const loadMpOrders = async () => {
-    setMpLoading(true);
+    if (!getPageCache("admin:mp_orders")) {
+      setMpLoading(true);
+    }
     try {
       const res = await fetchAdminMercadoPagoOrders();
       if (res.ok) {
         setMpOrders(res.orders);
         setMpConfigured(res.configured);
         setMpMode(res.mode);
+        setPageCache("admin:mp_orders", {
+          orders: res.orders,
+          configured: res.configured,
+          mode: res.mode,
+        });
       }
     } catch (err) {
       console.error("Erro ao carregar pedidos Mercado Pago:", err);
@@ -95,10 +107,13 @@ export default function AdminUsersManager() {
   };
 
   const loadUsers = async () => {
-    setLoading(true);
+    if (!getPageCache("admin:users")) {
+      setLoading(true);
+    }
     try {
       const data = await fetchConsolidatedUsers();
       setUsersList(data);
+      setPageCache("admin:users", data);
     } catch (err) {
       console.error("Erro ao carregar usuários:", err);
     } finally {
@@ -125,7 +140,7 @@ export default function AdminUsersManager() {
   }, []);
 
   useEffect(() => {
-    if (!approvalModalUser && !extendModalUser && !deleteModalUser && !notifyModalUser) return;
+    if (!approvalModalUser && !trialModalUser && !deleteModalUser && !notifyModalUser) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (notifyModalUser) {
@@ -136,15 +151,15 @@ export default function AdminUsersManager() {
         setDeleteModalUser(null);
         return;
       }
-      if (extendModalUser) {
-        setExtendModalUser(null);
+      if (trialModalUser) {
+        setTrialModalUser(null);
         return;
       }
       if (approvalModalUser) setApprovalModalUser(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [approvalModalUser, extendModalUser, deleteModalUser, notifyModalUser]);
+  }, [approvalModalUser, trialModalUser, deleteModalUser, notifyModalUser]);
 
   // Estatísticas e contadores
   const stats = useMemo(() => {
@@ -186,6 +201,18 @@ export default function AdminUsersManager() {
     });
   };
 
+  const handleCascadePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    el.style.setProperty("--cg-sheen-x", `${pct.toFixed(1)}%`);
+  };
+
+  const handleCascadePointerLeave = (e: React.PointerEvent<HTMLElement>) => {
+    e.currentTarget.style.setProperty("--cg-sheen-x", "50%");
+  };
+
   const handleOpenApprovalModal = (userRecord: RegisteredUserRecord) => {
     setApprovalModalUser(userRecord);
     setSelectedPlanForApproval(userRecord.requestedPlanId || userRecord.planId !== "adm" ? (userRecord.requestedPlanId || (userRecord.planId as PlanId)) : "intermediario");
@@ -223,12 +250,8 @@ export default function AdminUsersManager() {
     setApprovalSendSystem(true);
   };
 
-  const handleOpenExtendModal = (userRecord: RegisteredUserRecord) => {
-    setExtendModalUser(userRecord);
-    setExtraTrialDays(7);
-    setExtendPhone(userRecord.phone ? formatPhoneBR(userRecord.phone) : "");
-    setExtendSendWhatsApp(true);
-    setExtendSendSystem(true);
+  const handleOpenTrialModal = (userRecord: RegisteredUserRecord) => {
+    setTrialModalUser(userRecord);
   };
 
   const handleConfirmApproval = async () => {
@@ -317,91 +340,6 @@ export default function AdminUsersManager() {
         message: "Não foi possível atualizar o plano do usuário.",
         type: "error",
       });
-    }
-  };
-
-  const handleConfirmExtendTrial = async () => {
-    if (!extendModalUser) return;
-    setIsProcessingAction(true);
-    const ok = await extendUserTrial(extendModalUser.email, extraTrialDays);
-    setIsProcessingAction(false);
-
-    if (ok) {
-      // 1. Notificação Direcionada ao App / Dispositivo Instalado do Usuário
-      if (extendSendSystem) {
-        try {
-          await sendRemoteUserNotification({
-            targetTenantId: extendModalUser.tenantId || null,
-            targetEmail: extendModalUser.email,
-            title: "Período de Teste Estendido! ⏳",
-            message: `Você ganhou mais +${extraTrialDays} dias de degustação no CardDigital GM! Aproveite para criar orçamentos e gerenciar clientes.`,
-            type: "system",
-            url: "/planos",
-            createdBy: user?.email || "gmedificacao@gmail.com",
-          });
-        } catch (err) {
-          console.warn("Aviso ao disparar notificação no app do usuário:", err);
-        }
-      }
-
-      // 2. Notificação no WhatsApp do Usuário
-      if (extendSendWhatsApp) {
-        try {
-          const appUrl = window.location.origin;
-          const phoneTarget = (extendPhone || extendModalUser.phone || "").replace(/\D/g, "");
-          const text = `Olá, *${extendModalUser.name}*! 👋\n\n` +
-            `🎁 *Boas notícias! Seu período de teste no CardDigital GM foi estendido!*\n\n` +
-            `⏳ *Dias Adicionais Concedidos:* +${extraTrialDays} dias de cortesia gratuita\n` +
-            `✨ *Acesso:* 100% Liberado no Sistema\n\n` +
-            `Aproveite para criar orçamentos profissionais, testar materiais e fechar novas obras:\n` +
-            `🔗 ${appUrl}\n\n` +
-            `Desejamos muito sucesso na sua produção!`;
-
-          openWhatsapp(phoneTarget || "5598984242784", text);
-        } catch (err) {
-          console.warn("Aviso ao abrir WhatsApp:", err);
-        }
-      }
-
-      pushToast({
-        title: "Período de Teste Estendido!",
-        message: `Adicionados +${extraTrialDays} dias de teste para ${extendModalUser.name}. Notificação enviada ao app do usuário!`,
-        type: "success",
-      });
-      setExtendModalUser(null);
-      loadUsers();
-    } else {
-      pushToast({
-        title: "Erro ao estender",
-        message: "Não foi possível estender o teste do usuário.",
-        type: "error",
-      });
-    }
-  };
-
-  const handleConfirmExpireUser = async (userRecord: RegisteredUserRecord) => {
-    if (confirm(`Tem certeza que deseja bloquear/expirar o acesso de ${userRecord.name} (${userRecord.email})?`)) {
-      const ok = await expireUserAccess(userRecord.email);
-      if (ok) {
-        try {
-          await sendRemoteUserNotification({
-            targetTenantId: userRecord.tenantId || null,
-            targetEmail: userRecord.email,
-            title: "Plano Pausado / Expirado ⚠️",
-            message: "Seu plano ou período de acesso no CardDigital GM foi encerrado ou pausado. Acesse a tela de Planos para renovar ou reativar.",
-            type: "system",
-            url: "/planos",
-            createdBy: user?.email || "gmedificacao@gmail.com",
-          });
-        } catch {}
-
-        pushToast({
-          title: "Acesso Expirado",
-          message: `O acesso do usuário ${userRecord.email} foi encerrado e o aviso enviado ao app.`,
-          type: "info",
-        });
-        loadUsers();
-      }
     }
   };
 
@@ -516,6 +454,29 @@ export default function AdminUsersManager() {
   };
 
   const hasActiveFilter = selectedFilter !== "todos" || searchQuery.trim().length > 0;
+
+  if (!isAdmin) {
+    return (
+      <div className="gm-adm-page w-full min-h-[60vh] flex items-center justify-center p-4">
+        <div className="gm-adm-surface rounded-2xl p-6 max-w-md w-full text-center space-y-3 border border-white/[0.08]">
+          <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 mx-auto flex items-center justify-center">
+            <ShieldAlert size={22} />
+          </div>
+          <h2 className="gm-adm-title text-lg font-bold">Acesso Restrito</h2>
+          <p className="gm-adm-muted text-sm">
+            Esta área é exclusiva para administradores autorizados do CardDigital GM.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+            className="forge-btn forge-btn--primary !h-10 !px-5 !rounded-xl text-sm font-bold mx-auto"
+          >
+            Voltar ao Início
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="gm-adm-page w-full min-h-screen pb-8 text-[#F4F7FA] select-none space-y-4 sm:space-y-5">
@@ -676,7 +637,7 @@ export default function AdminUsersManager() {
             id: "todos" as const,
             label: "Total de usuários",
             value: stats.total,
-            sub: "Cadastrados no app",
+            sub: "Contas registradas",
             icon: Users,
             tone: "primary" as const,
             urgent: false,
@@ -686,7 +647,7 @@ export default function AdminUsersManager() {
             id: "solicitou_liberacao" as const,
             label: "Solicitações",
             value: stats.pendingApproval,
-            sub: stats.pendingApproval > 0 ? "Aguardando aval" : "Sem pendências",
+            sub: stats.pendingApproval > 0 ? "Aguardando aprovação" : "Nenhuma pendente",
             icon: Bell,
             tone: stats.pendingApproval > 0 ? ("amber" as const) : ("neutral" as const),
             urgent: stats.pendingApproval > 0,
@@ -696,7 +657,7 @@ export default function AdminUsersManager() {
             id: "teste" as const,
             label: "Em teste",
             value: stats.inTrial,
-            sub: "Degustação 7d",
+            sub: "Avaliação gratuita",
             icon: Clock,
             tone: "sky" as const,
             urgent: false,
@@ -706,7 +667,7 @@ export default function AdminUsersManager() {
             id: "ativo" as const,
             label: "Ativos",
             value: stats.active,
-            sub: "Planos vigentes",
+            sub: "Assinaturas ativas",
             icon: CheckCircle2,
             tone: "emerald" as const,
             urgent: false,
@@ -716,7 +677,7 @@ export default function AdminUsersManager() {
             id: "expirado" as const,
             label: "Expirados",
             value: stats.expired,
-            sub: "Planos vencidos",
+            sub: "Acessos expirados",
             icon: AlertTriangle,
             tone: "rose" as const,
             urgent: false,
@@ -845,8 +806,8 @@ export default function AdminUsersManager() {
         </div>
       </div>
 
-      {/* 4. DIRETÓRIO DE USUÁRIOS — DESKTOP ALINHADO POR COLUNA FIXA + MOBILE CASCATA PREMIUM */}
-      <div className="gm-adm-surface gm-adm-directory">
+      {/* 4. DIRETÓRIO DE USUÁRIOS — MODO CASCATA CRYSTAL LIQUID GLASS (DESKTOP + MOBILE) */}
+      <div className="gm-adm-directory gm-adm-directory--cascade">
         {/* Cabeçalho limpo da lista */}
         <div className="gm-adm-dir-header">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -875,39 +836,42 @@ export default function AdminUsersManager() {
         </div>
 
         {filteredUsers.length === 0 ? (
-          <div className="py-14 px-6 text-center space-y-2.5">
-            <div className="gm-adm-empty-icon">
-              <Users size={22} />
+          <div className="gm-crystal-cascade-card gm-adm-empty-cascade py-14 px-6 text-center space-y-2.5">
+            <span aria-hidden="true" className="gm-crystal-card-sheen" />
+            <div className="relative z-[2] space-y-2.5">
+              <div className="gm-adm-empty-icon">
+                <Users size={22} />
+              </div>
+              <p className="gm-adm-title text-[14.5px] font-bold">Nenhum usuário encontrado</p>
+              <p className="gm-adm-muted text-[12.5px] max-w-xs mx-auto">
+                Ajuste o filtro ou limpe a busca para visualizar todas as contas cadastradas.
+              </p>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFilter("todos");
+                    setSearchQuery("");
+                  }}
+                  className="gm-adm-btn gm-adm-btn--soft mx-auto mt-2"
+                >
+                  Mostrar todos os usuários
+                </button>
+              )}
             </div>
-            <p className="gm-adm-title text-[14.5px] font-bold">Nenhum usuário encontrado</p>
-            <p className="gm-adm-muted text-[12.5px] max-w-xs mx-auto">
-              Ajuste o filtro ou limpe a busca para visualizar todas as contas cadastradas.
-            </p>
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedFilter("todos");
-                  setSearchQuery("");
-                }}
-                className="gm-adm-btn gm-adm-btn--soft mx-auto mt-2"
-              >
-                Mostrar todos os usuários
-              </button>
-            )}
           </div>
         ) : (
           <>
-            {/* DESKTOP VIEW (lg+): Colunas com largura exata e alinhamento vertical perfeito */}
+            {/* DESKTOP VIEW (lg+): Cascata Sticky com Cards CRYSTAL Liquid Glass */}
             <div className="hidden lg:block">
-              <div className="gm-adm-grid-row gm-adm-table-head">
+              <div className="gm-adm-grid-row gm-adm-table-head gm-adm-cascade-head">
                 <span>Usuário</span>
                 <span>Plano & Cadastro</span>
                 <span>Status</span>
                 <span className="text-right">Ações</span>
               </div>
 
-              <div className="gm-adm-rows">
+              <div className="gm-adm-desktop-cascade">
                 {filteredUsers.map((u, idx) => {
                   const isMaster = u.status === "adm" || isUserAdminEmail(u.email);
                   const isPending = u.status === "solicitou_liberacao";
@@ -927,13 +891,27 @@ export default function AdminUsersManager() {
                     }
                   } catch {}
 
+                  const desktopStackOffset = Math.min(idx, 5) * 10;
+
                   return (
-                    <div
+                    <article
                       key={`${u.id || "usr"}-${(u.email || "").toLowerCase()}-${idx}`}
-                      className={`gm-adm-grid-row gm-adm-row ${isPending ? "is-pending" : ""}`}
+                      data-glass="card"
+                      onPointerMove={handleCascadePointerMove}
+                      onPointerLeave={handleCascadePointerLeave}
+                      style={
+                        {
+                          "--adm-stack-top-desktop": `${78 + desktopStackOffset}px`,
+                          "--adm-stack-z": `${10 + idx}`,
+                        } as React.CSSProperties
+                      }
+                      className={`gm-adm-grid-row gm-adm-cascade-card gm-crystal-cascade-card ${
+                        isPending ? "is-pending" : ""
+                      } ${isMaster ? "is-master" : ""}`}
                     >
+                      <span aria-hidden="true" className="gm-crystal-card-sheen" />
                       {/* Col 1: Avatar + Nome + E-mail */}
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="relative z-[2] flex items-center gap-3.5 min-w-0">
                         <div
                           className={`gm-adm-avatar-box ${
                             isMaster ? "is-master" : isPending ? "is-pending" : ""
@@ -966,7 +944,7 @@ export default function AdminUsersManager() {
                       </div>
 
                       {/* Col 2: Plano & Data de Cadastro */}
-                      <div className="min-w-0">
+                      <div className="relative z-[2] min-w-0">
                         <div className="gm-adm-title text-[13px] font-semibold truncate leading-snug">
                           {isPending && u.requestedPlanId
                             ? `Solicitou: ${PLANS_DATA[u.requestedPlanId]?.name || "Criador"}`
@@ -977,9 +955,11 @@ export default function AdminUsersManager() {
                             {isMaster
                               ? "Desenvolvedor"
                               : isPending
-                              ? "Aguardando aval"
+                              ? "Aguardando aprovação"
                               : isTrial
-                              ? "Teste 7 dias"
+                              ? u.expiresAt
+                                ? `Teste até ${new Date(u.expiresAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`
+                                : "Período de teste"
                               : "Assinatura mensal"}
                           </span>
                           <span aria-hidden="true" className="opacity-45">·</span>
@@ -988,7 +968,7 @@ export default function AdminUsersManager() {
                       </div>
 
                       {/* Col 3: Status Moderno (Sem dot pulsante) */}
-                      <div className="min-w-0 flex items-center">
+                      <div className="relative z-[2] min-w-0 flex items-center">
                         {isMaster && (
                           <span className="gm-adm-status gm-adm-status--master">
                             <ShieldCheck size={13} className="shrink-0" />
@@ -1033,7 +1013,7 @@ export default function AdminUsersManager() {
                       </div>
 
                       {/* Col 4: Ações Compactas & 100% Alinhadas */}
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="relative z-[2] flex items-center justify-end gap-1.5">
                         {!isMaster ? (
                           <>
                             <button
@@ -1050,11 +1030,11 @@ export default function AdminUsersManager() {
 
                             <button
                               type="button"
-                              onClick={() => handleOpenExtendModal(u)}
+                              onClick={() => handleOpenTrialModal(u)}
                               className="gm-adm-btn gm-adm-btn--soft group"
-                              title="Estender período de teste"
+                              title="Gerenciar período de teste e auditoria"
                             >
-                              <Plus size={13} className="gm-adm-plus-ico group-hover:rotate-90 transition-transform duration-200 shrink-0" />
+                              <Clock size={13} className="gm-adm-plus-ico shrink-0" />
                               <span>Teste</span>
                             </button>
 
@@ -1078,18 +1058,6 @@ export default function AdminUsersManager() {
                               <Bell size={14.5} />
                             </button>
 
-                            {isActive && (
-                              <button
-                                type="button"
-                                onClick={() => handleConfirmExpireUser(u)}
-                                className="gm-adm-icon-btn gm-adm-icon-btn--pause"
-                                title="Pausar / Expirar Acesso"
-                                aria-label="Pausar / Expirar Acesso"
-                              >
-                                <AlertTriangle size={14.5} />
-                              </button>
-                            )}
-
                             <button
                               type="button"
                               onClick={() => setDeleteModalUser(u)}
@@ -1107,7 +1075,7 @@ export default function AdminUsersManager() {
                           </span>
                         )}
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
               </div>
@@ -1139,16 +1107,22 @@ export default function AdminUsersManager() {
                 return (
                   <article
                     key={`m-${u.id || "usr"}-${(u.email || "").toLowerCase()}-${idx}`}
+                    data-glass="card"
+                    onPointerMove={handleCascadePointerMove}
+                    onPointerLeave={handleCascadePointerLeave}
                     style={
                       {
                         "--adm-stack-top": `calc(68px + env(safe-area-inset-top, 0px) + ${stackOffset}px)`,
                         "--adm-stack-z": `${10 + idx}`,
                       } as React.CSSProperties
                     }
-                    className={`gm-adm-mobile-card ${isPending ? "is-pending" : ""}`}
+                    className={`gm-adm-mobile-card gm-crystal-cascade-card ${
+                      isPending ? "is-pending" : ""
+                    } ${isMaster ? "is-master" : ""}`}
                   >
+                    <span aria-hidden="true" className="gm-crystal-card-sheen" />
                     {/* Topo do Card: Avatar + Nome/Email + Status */}
-                    <div className="flex items-start justify-between gap-2.5">
+                    <div className="relative z-[2] flex items-start justify-between gap-2.5">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div
                           className={`gm-adm-avatar-box ${
@@ -1253,15 +1227,15 @@ export default function AdminUsersManager() {
 
                           <button
                             type="button"
-                            onClick={() => handleOpenExtendModal(u)}
+                            onClick={() => handleOpenTrialModal(u)}
                             className="gm-adm-mobile-btn gm-adm-btn--soft"
                           >
-                            <Plus size={14} className="gm-adm-plus-ico" />
-                            <span>Estender teste</span>
+                            <Clock size={14} className="gm-adm-plus-ico" />
+                            <span>Gerenciar teste</span>
                           </button>
                         </div>
 
-                        <div className={`gm-adm-mobile-utils grid gap-1.5 ${isActive ? "grid-cols-4" : "grid-cols-3"}`}>
+                        <div className="gm-adm-mobile-utils grid gap-1.5 grid-cols-3">
                           <button
                             type="button"
                             onClick={() => handleContactWhatsApp(u)}
@@ -1269,7 +1243,7 @@ export default function AdminUsersManager() {
                             title="WhatsApp"
                           >
                             <WhatsAppIcon size={14} className="text-[#25D366] shrink-0" />
-                            <span className={isActive ? "text-[10.5px]" : ""}>WhatsApp</span>
+                            <span>WhatsApp</span>
                           </button>
 
                           <button
@@ -1279,20 +1253,8 @@ export default function AdminUsersManager() {
                             title="Notificar"
                           >
                             <Bell size={13.5} className="shrink-0" />
-                            <span className={isActive ? "text-[10.5px]" : ""}>Notificar</span>
+                            <span>Notificar</span>
                           </button>
-
-                          {isActive && (
-                            <button
-                              type="button"
-                              onClick={() => handleConfirmExpireUser(u)}
-                              className="gm-adm-mobile-sub-btn gm-adm-icon-btn--pause"
-                              title="Pausar / Expirar"
-                            >
-                              <AlertTriangle size={13.5} className="shrink-0" />
-                              <span className="text-[10.5px]">Pausar</span>
-                            </button>
-                          )}
 
                           <button
                             type="button"
@@ -1301,7 +1263,7 @@ export default function AdminUsersManager() {
                             title="Excluir"
                           >
                             <Trash2 size={13.5} className="shrink-0" />
-                            <span className={isActive ? "text-[10.5px]" : ""}>Excluir</span>
+                            <span>Excluir</span>
                           </button>
                         </div>
                       </div>
@@ -1518,144 +1480,14 @@ export default function AdminUsersManager() {
         </div>
       )}
 
-      {/* MODAL 2: ESTENDER PERÍODO DE TESTE */}
-      {extendModalUser && (
-        <div
-          className="fixed inset-0 z-[100000] flex items-center justify-center p-3.5 sm:p-4 bg-black/72 backdrop-blur-md animate-fade-in"
-          onClick={() => setExtendModalUser(null)}
-        >
-          <motion.div
-            initial={{ opacity: 0, y: 12, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            role="dialog"
-            aria-modal="true"
-            style={{ maxWidth: "520px", width: "100%" }}
-            className="gm-adm-modal overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="gm-adm-modal-header">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="gm-adm-modal-icon gm-adm-modal-icon--sky">
-                  <Clock size={18} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="gm-adm-modal-title">Estender Teste</h3>
-                  <p className="gm-adm-modal-subtitle">
-                    Adicione dias extras de acesso gratuito
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setExtendModalUser(null)}
-                className="gm-adm-modal-close"
-                aria-label="Fechar"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[82dvh] overflow-y-auto">
-              <div className="gm-adm-modal-user-card">
-                <div className="gm-adm-modal-icon gm-adm-modal-icon--sky">
-                  <Clock size={16} />
-                </div>
-                <div className="flex flex-col min-w-0 flex-1">
-                  <span className="gm-adm-title font-bold text-[13.5px] truncate">{extendModalUser.name}</span>
-                  <span className="gm-adm-muted text-[12px] truncate">{extendModalUser.email}</span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="gm-adm-field-label">Dias adicionais</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[7, 15, 30].map((days) => (
-                    <button
-                      key={days}
-                      type="button"
-                      onClick={() => setExtraTrialDays(days)}
-                      className={`gm-adm-modal-choice gm-adm-modal-choice--sky ${
-                        extraTrialDays === days ? "is-selected" : ""
-                      }`}
-                    >
-                      <span className="text-[15px] font-extrabold tabular-nums leading-tight">+{days}d</span>
-                      <span className="text-[11px] opacity-75 leading-tight">Gratuito</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* CANAIS DE NOTIFICAÇÃO (WHATSAPP + SISTEMA) */}
-              <div className="gm-adm-modal-box space-y-3">
-                <div className="text-[12px] font-bold text-[var(--gm-primary,#FE540B)] flex items-center gap-1.5">
-                  <Bell size={14} />
-                  <span>Notificações ao usuário</span>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={extendSendWhatsApp}
-                      onChange={(e) => setExtendSendWhatsApp(e.target.checked)}
-                      className="w-4 h-4 rounded accent-[var(--gm-primary,#FE540B)] cursor-pointer shrink-0"
-                    />
-                    <span className="gm-adm-modal-check-text flex items-center gap-1.5">
-                      <WhatsAppIcon size={14} className="text-[#25D366] shrink-0" />
-                      <span>Avisar no WhatsApp sobre o prazo estendido</span>
-                    </span>
-                  </label>
-
-                  {extendSendWhatsApp && (
-                    <div className="pl-6">
-                      <input
-                        type="tel"
-                        value={extendPhone}
-                        onChange={(e) => setExtendPhone(formatPhoneBR(e.target.value))}
-                        placeholder="WhatsApp (ex: (98) 98424-2784)"
-                        className="gm-adm-modal-input gm-adm-modal-input--sm"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={extendSendSystem}
-                    onChange={(e) => setExtendSendSystem(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[var(--gm-primary,#FE540B)] cursor-pointer shrink-0"
-                  />
-                  <span className="gm-adm-modal-check-text flex items-center gap-1.5">
-                    <CheckCircle2 size={14} className="gm-adm-check-sky shrink-0" />
-                    <span>Enviar alerta no app (sino e push)</span>
-                  </span>
-                </label>
-              </div>
-
-              <div className="gm-adm-modal-footer">
-                <button
-                  type="button"
-                  onClick={() => setExtendModalUser(null)}
-                  className="gm-adm-modal-btn-cancel"
-                >
-                  Cancelar
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isProcessingAction}
-                  onClick={handleConfirmExtendTrial}
-                  className="gm-adm-modal-btn-confirm gm-adm-modal-btn-confirm--sky"
-                >
-                  <Check size={15} className="stroke-[2.8] shrink-0" />
-                  <span>Aplicar +{extraTrialDays} dias</span>
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </div>
+      {/* MODAL 2: GERENCIAMENTO DE PERÍODO DE TESTE + AUDITORIA */}
+      {trialModalUser && (
+        <AdminTrialManagerModal
+          userRecord={trialModalUser}
+          adminEmail={user?.email || "gmedificacao@gmail.com"}
+          onClose={() => setTrialModalUser(null)}
+          onUpdated={() => void loadUsers()}
+        />
       )}
 
       {/* MODAL 3: EXCLUIR USUÁRIO */}

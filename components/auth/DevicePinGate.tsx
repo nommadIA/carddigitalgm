@@ -109,11 +109,11 @@ export default function DevicePinGate({ children }: DevicePinGateProps) {
   return (
     <>
       <div
-        className={`w-full min-h-screen transition-all duration-700 ease-out ${
+        className={`w-full min-h-screen ${
           isLocked || isResettingViaUrl
-            ? "filter blur-lg pointer-events-none select-none scale-[0.985] origin-center opacity-80"
+            ? "transition-[opacity,transform,filter] duration-500 ease-out filter blur-lg pointer-events-none select-none scale-[0.985] origin-center opacity-80"
             : justUnlocked
-            ? "animate-fade-in filter blur-none scale-100 opacity-100"
+            ? "transition-[opacity,transform,filter] duration-500 ease-out animate-fade-in filter blur-none scale-100 opacity-100"
             : ""
         }`}
       >

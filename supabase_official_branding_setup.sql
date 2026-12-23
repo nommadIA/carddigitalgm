@@ -16,10 +16,17 @@ create table if not exists public.official_app_branding (
   favicon_url text,
   intro_logo_url text,
   login_top_logo_url text,
+  intro_video_mobile_url text,
+  intro_video_desktop_url text,
   updated_by text,
   updated_at timestamptz not null default now(),
   constraint official_app_branding_single_row check (id = 'global')
 );
+
+-- Garante compatibilidade idempotente com bancos já criados
+alter table public.official_app_branding
+  add column if not exists intro_video_mobile_url text,
+  add column if not exists intro_video_desktop_url text;
 
 -- Garante que o registro inicial global exista
 insert into public.official_app_branding (id, updated_by, updated_at)
@@ -75,13 +82,13 @@ create policy "official_branding_admin_delete"
   to authenticated
   using (public.is_official_branding_admin());
 
--- 4. Bucket público dedicado no Supabase Storage para arquivos SVG / EPS / PNG oficiais
+-- 4. Bucket público dedicado no Supabase Storage para arquivos SVG / EPS / PNG / MP4 oficiais
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'app-branding',
   'app-branding',
   true,
-  10485760, -- 10 MB
+  15728640, -- 15 MB
   array[
     'image/svg+xml',
     'application/postscript',
@@ -93,12 +100,14 @@ values (
     'image/png',
     'image/webp',
     'image/x-icon',
-    'image/vnd.microsoft.icon'
+    'image/vnd.microsoft.icon',
+    'video/mp4',
+    'video/webm'
   ]
 )
 on conflict (id) do update set
   public = true,
-  file_size_limit = 10485760,
+  file_size_limit = 15728640,
   allowed_mime_types = excluded.allowed_mime_types;
 
 -- 5. Políticas RLS do Storage: leitura pública para todos, escrita exclusiva do ADM Master

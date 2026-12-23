@@ -20,6 +20,7 @@ export interface RegisteredUserRecord {
   email: string;
   phone?: string;
   createdAt: string;
+  trialStartsAt?: string | null;
   status: UserSubscriptionStatus;
   planId: PlanId | "adm";
   planName: string;
@@ -265,6 +266,7 @@ export function dedupeRegisteredUsers(records: RegisteredUserRecord[]): Register
         tenantId: primary.tenantId || secondary.tenantId,
         name: bestName,
         phone: primary.phone || secondary.phone,
+        trialStartsAt: primary.trialStartsAt ?? secondary.trialStartsAt ?? null,
         notes: primary.notes || secondary.notes,
         avatarUrl: primary.avatarUrl || secondary.avatarUrl,
         requestedPlanId: primary.requestedPlanId ?? secondary.requestedPlanId,
@@ -415,10 +417,16 @@ export async function fetchConsolidatedUsers(): Promise<RegisteredUserRecord[]> 
                 planId: snap.planId,
                 planName: snap.planName,
                 daysRemaining: snap.daysRemaining,
+                trialStartsAt: sub.starts_at || sub.created_at || cur.trialStartsAt || cur.createdAt,
                 expiresAt: snap.expiresAt,
                 requestedPlanId: sub.requested_plan_id ?? cur.requestedPlanId,
                 requestedAt: sub.requested_at ?? cur.requestedAt,
                 notes: sub.notes ?? cur.notes,
+              };
+            } else if (!cur.trialStartsAt && (sub.starts_at || sub.created_at)) {
+              list[existingIdx] = {
+                ...cur,
+                trialStartsAt: sub.starts_at || sub.created_at,
               };
             }
           } else {
@@ -429,6 +437,7 @@ export async function fetchConsolidatedUsers(): Promise<RegisteredUserRecord[]> 
               email,
               phone: sub.phone || undefined,
               createdAt: sub.created_at || new Date().toISOString(),
+              trialStartsAt: sub.starts_at || sub.created_at || null,
               status: isMaster ? "adm" : snap.status,
               planId: isMaster ? "adm" : snap.planId,
               planName: isMaster ? "Administrador Master" : snap.planName,
@@ -715,37 +724,6 @@ export async function extendUserTrial(
         daysRemaining: newDays,
         expiresAt: expires.toISOString(),
         notes: adminNotes || `Período de teste estendido em +${extraDays} dias pelo ADM`,
-      };
-      return updatedUser;
-    }
-    return u;
-  });
-
-  const ok = await saveUsersRegistry(updatedList);
-  if (updatedUser) {
-    await syncSingleRecordToSubscriptionsTable(updatedUser);
-  }
-  return ok;
-}
-
-/**
- * Expira ou bloqueia o acesso de um usuário
- */
-export async function expireUserAccess(emailOrId: string, reason?: string): Promise<boolean> {
-  const list = getLocalUsersRegistry();
-  const user = list.find((u) => u.id === emailOrId || u.email.toLowerCase() === emailOrId.toLowerCase());
-
-  if (!user || isUserAdminEmail(user.email)) return false;
-
-  let updatedUser: RegisteredUserRecord | null = null;
-  const updatedList = list.map((u) => {
-    if (u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase()) {
-      updatedUser = {
-        ...u,
-        status: "expirado" as const,
-        daysRemaining: 0,
-        expiresAt: new Date().toISOString(),
-        notes: reason || "Acesso expirado / bloqueado pelo administrador.",
       };
       return updatedUser;
     }

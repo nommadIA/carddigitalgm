@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -31,12 +31,12 @@ import { useAuth, MASTER_TENANT_ID } from "../store/AuthContext";
 import { pushToast } from "../store/toast";
 import { fetchSettingsSupabase, readSettingsLocal, AppSettings } from "../lib/settings";
 import { readBudgetsLocal, writeBudgetsLocal } from "../lib/budgetsCache";
-import { generateFullAppSummaryPdf } from "../services/pdfService";
 import { MediaDownloader } from "../components/media/MediaDownloader";
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { FeatureKey, PlanId } from "../lib/subscriptionPlans";
 import { preloadRoute } from "../lib/routePreloader";
+import { getPageCache, setPageCache } from "../lib/pageDataCache";
 import {
   createElasticQuickSymbiosis,
   ElasticQuickSymbiosisController,
@@ -186,6 +186,281 @@ const DashboardLiveClock = React.memo(function DashboardLiveClock() {
   );
 });
 
+interface DashboardFinancialSlide {
+  slotId: CarouselBannerSlotId;
+  label: string;
+  value: string;
+  sub: string;
+  icon: any;
+  to: string;
+  leftBg: string;
+  rightBg: string;
+  accentDark: string;
+  accentLight: string;
+  rgb: string;
+}
+
+const DashboardFinancialCarousel = React.memo(function DashboardFinancialCarousel({
+  slides,
+  globalBannerSlots,
+  isMobileViewport,
+  onNavigate,
+  onExport,
+  exporting,
+  consolidatedAllowed,
+}: {
+  slides: DashboardFinancialSlide[];
+  globalBannerSlots: Record<string, any>;
+  isMobileViewport: boolean;
+  onNavigate: (to: string) => void;
+  onExport: () => void;
+  exporting: boolean;
+  consolidatedAllowed: boolean;
+}) {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [slideDir, setSlideDir] = useState(1);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+  const isDraggingSlideRef = useRef(false);
+
+  const goToSlide = useCallback(
+    (nextIdx: number, forcedDir?: number) => {
+      const len = slides.length || 1;
+      const normalized = ((nextIdx % len) + len) % len;
+      setActiveSlide((prev) => {
+        setSlideDir(forcedDir ?? (normalized >= prev ? 1 : -1));
+        return normalized;
+      });
+    },
+    [slides.length]
+  );
+
+  useEffect(() => {
+    if (carouselPaused || slides.length <= 1) return;
+    const interval = window.setInterval(() => {
+      if (document.hidden) return;
+      setSlideDir(1);
+      setActiveSlide((prev) => (prev + 1) % slides.length);
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [carouselPaused, slides.length]);
+
+  const currentSlide = slides[activeSlide] || slides[0];
+  if (!currentSlide) return null;
+
+  const SlideIcon = currentSlide.icon;
+  const currentSlideBanner = resolveBannerVariantForViewport(
+    globalBannerSlots[currentSlide.slotId],
+    isMobileViewport
+  );
+
+  return (
+    <section
+      aria-label="Indicadores financeiros"
+      className="space-y-3.5"
+      onMouseEnter={() => setCarouselPaused(true)}
+      onMouseLeave={() => setCarouselPaused(false)}
+      onFocus={() => setCarouselPaused(true)}
+      onBlur={() => setCarouselPaused(false)}
+    >
+      <div className="gm-dashboard-carousel-shell relative overflow-hidden rounded-[22px] sm:rounded-[24px] border border-[var(--gm-primary,#FE540B)]/35 bg-[#111216] min-h-[156px] sm:min-h-[214px] select-none touch-pan-y">
+        <AnimatePresence mode="popLayout" initial={false} custom={slideDir}>
+          <motion.div
+            key={currentSlide.label}
+            custom={slideDir}
+            initial={{ x: slideDir > 0 ? "100%" : "-100%", opacity: 0.35 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: slideDir > 0 ? "-100%" : "100%", opacity: 0.35 }}
+            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+            drag="x"
+            dragDirectionLock
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.28}
+            onDragStart={() => {
+              isDraggingSlideRef.current = true;
+              setCarouselPaused(true);
+            }}
+            onDragEnd={(_event, info) => {
+              const swipedLeft = info.offset.x < -48 || info.velocity.x < -300;
+              const swipedRight = info.offset.x > 48 || info.velocity.x > 300;
+              if (swipedLeft) {
+                goToSlide(activeSlide + 1, 1);
+              } else if (swipedRight) {
+                goToSlide(activeSlide - 1, -1);
+              }
+              setCarouselPaused(false);
+              window.setTimeout(() => {
+                isDraggingSlideRef.current = false;
+              }, 120);
+            }}
+            onClick={() => {
+              if (isDraggingSlideRef.current) return;
+              onNavigate(currentSlide.to);
+            }}
+            role="button"
+            tabIndex={0}
+            data-no-scale="true"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigate(currentSlide.to);
+              } else if (e.key === "ArrowRight") {
+                goToSlide(activeSlide + 1, 1);
+              } else if (e.key === "ArrowLeft") {
+                goToSlide(activeSlide - 1, -1);
+              }
+            }}
+            className={`gm-dashboard-carousel-slide w-full min-h-[156px] sm:min-h-[214px] ${currentSlide.leftBg} grid grid-cols-2 items-stretch cursor-grab active:cursor-grabbing select-none touch-pan-y group`}
+            title="Arraste para o lado para alternar ou clique para ver detalhes"
+          >
+            {/* Metade Esquerda: Métrica Principal */}
+            <div
+              style={
+                {
+                  "--qa-accent": currentSlide.accentDark,
+                  "--qa-accent-light": currentSlide.accentLight,
+                  "--qa-rgb": currentSlide.rgb,
+                } as React.CSSProperties
+              }
+              className="p-4 sm:p-8 flex flex-col justify-center gap-1 sm:gap-1.5 relative z-10 pointer-events-none min-w-0"
+            >
+              <span className="gm-semantic-label text-[11.5px] sm:text-[13.5px] font-bold tracking-[-0.01em] truncate">
+                {currentSlide.label}
+              </span>
+              <div className="text-[clamp(1.42rem,5.8vw,2.75rem)] font-extrabold text-white tracking-[-0.032em] tabular-nums leading-[1.08] truncate">
+                {currentSlide.value}
+              </div>
+              <span className="text-[11px] sm:text-[13px] font-medium text-white/60 mt-0.5 leading-snug line-clamp-2 sm:truncate">
+                {currentSlide.sub}
+              </span>
+            </div>
+
+            {/* Metade Direita: Imagem Personalizada do ADM ou Painel Visual Semântico */}
+            <div
+              style={
+                {
+                  "--qa-accent": currentSlide.accentDark,
+                  "--qa-accent-light": currentSlide.accentLight,
+                  "--qa-rgb": currentSlide.rgb,
+                } as React.CSSProperties
+              }
+              className={`gm-dashboard-carousel-right ${currentSlideBanner?.url ? "has-custom-bg" : ""} relative self-stretch h-full overflow-hidden min-h-[156px] sm:min-h-[214px] flex items-center justify-center ${currentSlide.rightBg} border-l border-white/[0.08] pointer-events-none`}
+            >
+              {currentSlideBanner?.url ? (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-cover bg-no-repeat will-change-transform"
+                    style={{
+                      backgroundImage: `url("${currentSlideBanner.url}")`,
+                      backgroundPosition: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                      transform: `scale(${Math.max(1, currentSlideBanner.zoom || 1)})`,
+                      transformOrigin: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                    }}
+                  />
+                  <img
+                    src={currentSlideBanner.url}
+                    alt={currentSlide.label}
+                    draggable={false}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="gm-banner-fill-img absolute inset-0 w-full h-full object-cover will-change-transform transition-transform duration-500"
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                      objectPosition: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                      transform: `scale(${Math.max(1, currentSlideBanner.zoom || 1)})`,
+                      transformOrigin: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
+                    }}
+                  />
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background:
+                        "linear-gradient(180deg, rgba(10,12,18,0.06) 0%, rgba(10,12,18,0.44) 100%)",
+                    }}
+                  />
+                  <span className="gm-carousel-img-cta hidden sm:inline-flex absolute bottom-3.5 left-3.5 z-10 px-3.5 py-1.5 rounded-full bg-[#0B0C10]/78 border border-white/18 text-[12px] font-semibold text-white items-center gap-1.5">
+                    Ver detalhes <ArrowUpRight size={13.5} className="text-[var(--gm-accent,#FF7A38)]" />
+                  </span>
+                </>
+              ) : (
+                <div className="p-3.5 sm:p-8 flex flex-col items-center gap-1.5 sm:gap-2.5">
+                  <div className="gm-semantic-icon-badge w-12 h-12 sm:w-16 sm:h-16 rounded-[15px] sm:rounded-[20px] flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <SlideIcon size={22} strokeWidth={2} className="gm-semantic-icon sm:w-7 sm:h-7" />
+                  </div>
+                  <span className="text-[11.5px] sm:text-[13px] font-semibold text-white/85 group-hover:text-white inline-flex items-center gap-1 transition-colors whitespace-nowrap">
+                    Ver detalhes <ArrowUpRight size={13} className="gm-semantic-icon" />
+                  </span>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </AnimatePresence>
+
+        <BannerEditPencilButton
+          slotId={currentSlide.slotId}
+          group="carousel"
+        />
+      </div>
+
+      {/* Paginação em pontos centralizada com barra de progresso 3s + botão Exportar Relatório */}
+      <div className="relative flex items-center justify-between sm:justify-center gap-2.5 min-h-[34px] px-0.5 pr-[52px] sm:pr-0">
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2" role="tablist" aria-label="Alternar indicador">
+          {slides.map((slide, idx) => {
+            const active = idx === activeSlide;
+            return (
+              <button
+                key={slide.label}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={slide.label}
+                onClick={() => goToSlide(idx)}
+                className={`gm-carousel-dot relative overflow-hidden h-[7px] rounded-full transition-all cursor-pointer ${
+                  active
+                    ? "w-7 sm:w-9 bg-white/20"
+                    : "w-[7px] bg-white/20 hover:bg-[var(--gm-primary,#FE540B)]/60"
+                }`}
+              >
+                {active && (
+                  <span
+                    key={`${activeSlide}-${carouselPaused ? "paused" : "run"}`}
+                    className={`absolute inset-0 rounded-full bg-[var(--gm-primary,#FE540B)] ${
+                      carouselPaused ? "" : "gm-carousel-progress-fill"
+                    }`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={onExport}
+          disabled={exporting}
+          className="gm-export-report-btn sm:absolute sm:right-0 h-8 sm:h-9 px-3 sm:px-4 rounded-full bg-[#16171E] hover:bg-[#1F212B] border border-[var(--color-border-default)] text-[11.5px] sm:text-[12.5px] font-semibold text-white inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+          title={
+            consolidatedAllowed
+              ? "Exportar Relatório Consolidado em PDF"
+              : "Exclusivo do Plano Profissional"
+          }
+        >
+          {exporting ? (
+            <Loader2 size={13.5} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
+          ) : !consolidatedAllowed ? (
+            <Lock size={13} className="text-amber-400" />
+          ) : (
+            <Download size={13.5} className="text-[var(--gm-primary,#FE540B)]" />
+          )}
+          <span>Exportar relatório</span>
+        </button>
+      </div>
+    </section>
+  );
+});
+
 export default function Dashboard() {
   const { user, tenantId } = useAuth();
   const { banners: globalBanners, isMobileViewport } = useGlobalBanners();
@@ -193,7 +468,28 @@ export default function Dashboard() {
   const consolidatedAccess = canAccess("consolidated_pdf");
   const navigate = useNavigate();
 
-  const [monthlyBudgetsCount, setMonthlyBudgetsCount] = useState(0);
+  type DashboardSnapshot = {
+    monthlyBudgetsCount: number;
+    stats: {
+      faturamentoMensal: number;
+      orcametosAbertos: number;
+      aguardando: number;
+      ticketMedio: number;
+      clientesAtivos: number;
+    };
+    recentBudgets: BudgetRow[];
+    activitiesByDay: Record<string, DayActivityItem[]>;
+    pendingAlert: PendingAlert;
+  };
+  const dashCacheKey = `dashboard:${tenantId || "anon"}`;
+  const initialDashSnap = useMemo(
+    () => getPageCache<DashboardSnapshot>(dashCacheKey),
+    [dashCacheKey]
+  );
+
+  const [monthlyBudgetsCount, setMonthlyBudgetsCount] = useState(
+    () => initialDashSnap?.monthlyBudgetsCount ?? 0
+  );
   const [lockModal, setLockModal] = useState<{
     title: string;
     reason?: string;
@@ -234,49 +530,37 @@ export default function Dashboard() {
   const [mobileQuickClientOpen, setMobileQuickClientOpen] = useState(false);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
 
-  // Slide ativo do carrossel financeiro (4 indicadores reais) com loop horizontal, pausa de 3s e arrastar (mouse/touch)
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [slideDir, setSlideDir] = useState(1);
-  const [carouselPaused, setCarouselPaused] = useState(false);
-  const isDraggingSlideRef = useRef(false);
-
-  const goToSlide = (nextIdx: number, forcedDir?: number) => {
-    const normalized = ((nextIdx % 4) + 4) % 4;
-    setSlideDir(forcedDir ?? (normalized >= activeSlide ? 1 : -1));
-    setActiveSlide(normalized);
-  };
-
-  useEffect(() => {
-    if (carouselPaused) return;
-    const interval = window.setInterval(() => {
-      if (document.hidden) return;
-      setSlideDir(1);
-      setActiveSlide((prev) => (prev + 1) % 4);
-    }, 3000);
-    return () => window.clearInterval(interval);
-  }, [carouselPaused]);
-
   // Cadastro rápido de cliente
   const [newClientName, setNewClientName] = useState("");
   const [newClientPhone, setNewClientPhone] = useState("");
   const [savingClient, setSavingClient] = useState(false);
 
   // Métricas reais do tenant
-  const [stats, setStats] = useState({
-    faturamentoMensal: 0,
-    orcametosAbertos: 0,
-    aguardando: 0,
-    ticketMedio: 0,
-    clientesAtivos: 0,
-  });
+  const [stats, setStats] = useState(
+    () =>
+      initialDashSnap?.stats ?? {
+        faturamentoMensal: 0,
+        orcametosAbertos: 0,
+        aguardando: 0,
+        ticketMedio: 0,
+        clientesAtivos: 0,
+      }
+  );
 
-  const [recentBudgets, setRecentBudgets] = useState<BudgetRow[]>([]);
-  const [activitiesByDay, setActivitiesByDay] = useState<Record<string, DayActivityItem[]>>({});
-  const [pendingAlert, setPendingAlert] = useState<PendingAlert>({
-    kind: "clear",
-    text: "Tudo em dia · Nenhum orçamento ou despesa em atraso hoje",
-    to: "/financial",
-  });
+  const [recentBudgets, setRecentBudgets] = useState<BudgetRow[]>(
+    () => initialDashSnap?.recentBudgets ?? []
+  );
+  const [activitiesByDay, setActivitiesByDay] = useState<Record<string, DayActivityItem[]>>(
+    () => initialDashSnap?.activitiesByDay ?? {}
+  );
+  const [pendingAlert, setPendingAlert] = useState<PendingAlert>(
+    () =>
+      initialDashSnap?.pendingAlert ?? {
+        kind: "clear",
+        text: "Tudo em dia · Nenhum orçamento ou despesa em atraso hoje",
+        to: "/financial",
+      }
+  );
   const [exporting, setExporting] = useState(false);
 
   // Dias da semana exibidos no card Calendário da Semana
@@ -311,27 +595,32 @@ export default function Dashboard() {
             .from("budgets")
             .select("*")
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .order("created_at", { ascending: false }),
           supabase
             .from("clients")
             .select("id", { count: "exact", head: true })
-            .eq("tenant_id", tenantId),
+            .eq("tenant_id", tenantId)
+            .is("deleted_at", null),
           supabase
             .from("clients")
             .select("id, name, phone, created_at, deleted_at")
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .order("created_at", { ascending: false })
             .limit(80),
           supabase
             .from("expenses")
-            .select("id, description, amount, paid, due_date, created_at")
+            .select("id, description, amount, paid, due_date, created_at, deleted_at")
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .order("created_at", { ascending: false })
             .limit(80),
           supabase
             .from("notes")
             .select("id, title, content, created_at, deleted_at")
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .order("created_at", { ascending: false })
             .limit(60),
         ]);
@@ -345,7 +634,8 @@ export default function Dashboard() {
 
         const seenBudgetIds = new Set<string>();
         const allBudgets = (rawBudgets || []).filter((b: any) => {
-          if (!b || b.deleted_at) return false;
+          if (!b || b.deleted_at || b.is_deleted === true) return false;
+          if (String(b.status || "").toLowerCase() === "lixeira") return false;
           const bid = String(b.id || "");
           if (bid && seenBudgetIds.has(bid)) return false;
           if (bid) seenBudgetIds.add(bid);
@@ -501,16 +791,18 @@ export default function Dashboard() {
         const ticketMedio = divisor > 0 ? Math.round(displayFaturamento / divisor) : 0;
         const totalClientes = clientsRes.count || 0;
 
-        setStats({
+        const nextStats = {
           faturamentoMensal: displayFaturamento,
           orcametosAbertos: abertos,
           aguardando,
           ticketMedio,
           clientesAtivos: totalClientes,
-        });
+        };
+        setStats(nextStats);
 
         // Constrói o alerta inteligente real (despesas pendentes -> orçamentos aguardando -> tudo em dia)
         const unpaidExpenses = (expensesRes.data || []).filter((e: any) => e && e.paid === false);
+        let nextPendingAlert: PendingAlert;
         if (unpaidExpenses.length > 0) {
           const first = unpaidExpenses[0];
           const amountText = Number(first.amount || 0).toLocaleString("pt-BR", {
@@ -521,28 +813,37 @@ export default function Dashboard() {
             unpaidExpenses.length > 1
               ? ` · +${unpaidExpenses.length - 1} pendente(s)`
               : " · em aberto";
-          setPendingAlert({
+          nextPendingAlert = {
             kind: "expense",
             text: `Pagar: ${first.description || "Despesa"} · ${amountText}${extra}`,
             to: "/expenses",
-          });
+          };
         } else if (aguardando + abertos > 0) {
           const totalPendText = valorAguardando.toLocaleString("pt-BR", {
             style: "currency",
             currency: "BRL",
           });
-          setPendingAlert({
+          nextPendingAlert = {
             kind: "budget",
             text: `Orçamentos aguardando aprovação: ${aguardando + abertos} · ${totalPendText}`,
             to: "/budgets",
-          });
+          };
         } else {
-          setPendingAlert({
+          nextPendingAlert = {
             kind: "clear",
             text: "Tudo em dia · Nenhuma despesa atrasada ou pendência urgente hoje",
             to: "/financial",
-          });
+          };
         }
+        setPendingAlert(nextPendingAlert);
+
+        setPageCache<DashboardSnapshot>(dashCacheKey, {
+          monthlyBudgetsCount: curMonthCount,
+          stats: nextStats,
+          recentBudgets: mapped,
+          activitiesByDay: dayMap,
+          pendingAlert: nextPendingAlert,
+        });
       } catch (err: any) {
         const errorMsg = err?.message || String(err);
         const isQuiet =
@@ -695,19 +996,26 @@ export default function Dashboard() {
             .from("expenses")
             .select("*")
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .order("created_at", { ascending: false }),
           supabase
             .from("shopping_items")
             .select("*")
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .order("created_at", { ascending: false }),
         ]);
 
       const settings = settingsData || (appSettings as AppSettings) || { company_name: "CardDigital GM" };
 
+      const activeBudgetsForPdf = (budgetsRes.data || []).filter(
+        (b: any) => b && !b.deleted_at && b.is_deleted !== true && String(b.status || "").toLowerCase() !== "lixeira"
+      );
+
+      const { generateFullAppSummaryPdf } = await import("../services/pdfService");
       await generateFullAppSummaryPdf({
         settings,
-        budgets: budgetsRes.data || [],
+        budgets: activeBudgetsForPdf,
         clients: clientsRes.data || [],
         notes: notesRes.data || [],
         expenses: expensesRes.data || [],
@@ -818,13 +1126,6 @@ export default function Dashboard() {
       },
     ],
     [stats]
-  );
-
-  const currentSlide = financialSlides[activeSlide] || financialSlides[0];
-  const SlideIcon = currentSlide.icon;
-  const currentSlideBanner = resolveBannerVariantForViewport(
-    globalBanners.slots[currentSlide.slotId],
-    isMobileViewport
   );
 
   const quickShortcuts: Array<{
@@ -1424,211 +1725,16 @@ export default function Dashboard() {
         />
       </Link>
 
-      {/* 4. BANNER CARROSSEL FINANCEIRO — ANIMAÇÃO HORIZONTAL EM LOOP COM PAUSA DE 3s */}
-      <section
-        aria-label="Indicadores financeiros"
-        className="space-y-3.5"
-        onMouseEnter={() => setCarouselPaused(true)}
-        onMouseLeave={() => setCarouselPaused(false)}
-        onFocus={() => setCarouselPaused(true)}
-        onBlur={() => setCarouselPaused(false)}
-      >
-        <div className="gm-dashboard-carousel-shell relative overflow-hidden rounded-[22px] sm:rounded-[24px] border border-[var(--gm-primary,#FE540B)]/35 bg-[#111216] min-h-[156px] sm:min-h-[214px] select-none touch-pan-y">
-          <AnimatePresence mode="popLayout" initial={false} custom={slideDir}>
-            <motion.div
-              key={currentSlide.label}
-              custom={slideDir}
-              initial={{ x: slideDir > 0 ? "100%" : "-100%", opacity: 0.35 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: slideDir > 0 ? "-100%" : "100%", opacity: 0.35 }}
-              transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
-              drag="x"
-              dragDirectionLock
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.28}
-              onDragStart={() => {
-                isDraggingSlideRef.current = true;
-                setCarouselPaused(true);
-              }}
-              onDragEnd={(_event, info) => {
-                const swipedLeft = info.offset.x < -48 || info.velocity.x < -300;
-                const swipedRight = info.offset.x > 48 || info.velocity.x > 300;
-                if (swipedLeft) {
-                  goToSlide(activeSlide + 1, 1);
-                } else if (swipedRight) {
-                  goToSlide(activeSlide - 1, -1);
-                }
-                setCarouselPaused(false);
-                window.setTimeout(() => {
-                  isDraggingSlideRef.current = false;
-                }, 120);
-              }}
-              onClick={() => {
-                if (isDraggingSlideRef.current) return;
-                navigate(currentSlide.to);
-              }}
-              role="button"
-              tabIndex={0}
-              data-no-scale="true"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  navigate(currentSlide.to);
-                } else if (e.key === "ArrowRight") {
-                  goToSlide(activeSlide + 1, 1);
-                } else if (e.key === "ArrowLeft") {
-                  goToSlide(activeSlide - 1, -1);
-                }
-              }}
-              className={`gm-dashboard-carousel-slide w-full min-h-[156px] sm:min-h-[214px] ${currentSlide.leftBg} grid grid-cols-2 items-stretch cursor-grab active:cursor-grabbing select-none touch-pan-y group`}
-              title="Arraste para o lado para alternar ou clique para ver detalhes"
-            >
-              {/* Metade Esquerda: Métrica Principal */}
-              <div
-                style={
-                  {
-                    "--qa-accent": currentSlide.accentDark,
-                    "--qa-accent-light": currentSlide.accentLight,
-                    "--qa-rgb": currentSlide.rgb,
-                  } as React.CSSProperties
-                }
-                className="p-4 sm:p-8 flex flex-col justify-center gap-1 sm:gap-1.5 relative z-10 pointer-events-none min-w-0"
-              >
-                <span className="gm-semantic-label text-[11.5px] sm:text-[13.5px] font-bold tracking-[-0.01em] truncate">
-                  {currentSlide.label}
-                </span>
-                <div className="text-[clamp(1.42rem,5.8vw,2.75rem)] font-extrabold text-white tracking-[-0.032em] tabular-nums leading-[1.08] truncate">
-                  {currentSlide.value}
-                </div>
-                <span className="text-[11px] sm:text-[13px] font-medium text-white/60 mt-0.5 leading-snug line-clamp-2 sm:truncate">
-                  {currentSlide.sub}
-                </span>
-              </div>
-
-              {/* Metade Direita: Imagem Personalizada do ADM ou Painel Visual Semântico */}
-              <div
-                style={
-                  {
-                    "--qa-accent": currentSlide.accentDark,
-                    "--qa-accent-light": currentSlide.accentLight,
-                    "--qa-rgb": currentSlide.rgb,
-                  } as React.CSSProperties
-                }
-                className={`gm-dashboard-carousel-right ${currentSlideBanner?.url ? "has-custom-bg" : ""} relative self-stretch h-full overflow-hidden min-h-[156px] sm:min-h-[214px] flex items-center justify-center ${currentSlide.rightBg} border-l border-white/[0.08] pointer-events-none`}
-              >
-                {currentSlideBanner?.url ? (
-                  <>
-                    {/* Camada instantânea em CSS garantindo preenchimento 100% edge-to-edge sem frestas */}
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-cover bg-no-repeat will-change-transform"
-                      style={{
-                        backgroundImage: `url("${currentSlideBanner.url}")`,
-                        backgroundPosition: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
-                        transform: `scale(${Math.max(1, currentSlideBanner.zoom || 1)})`,
-                        transformOrigin: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
-                      }}
-                    />
-                    <img
-                      src={currentSlideBanner.url}
-                      alt={currentSlide.label}
-                      draggable={false}
-                      referrerPolicy="no-referrer"
-                      className="gm-banner-fill-img absolute inset-0 w-full h-full object-cover will-change-transform transition-transform duration-500"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "cover",
-                        objectPosition: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
-                        transform: `scale(${Math.max(1, currentSlideBanner.zoom || 1)})`,
-                        transformOrigin: `${currentSlideBanner.posX}% ${currentSlideBanner.posY}%`,
-                      }}
-                    />
-                    <div
-                      className="absolute inset-0"
-                      style={{
-                        background:
-                          "linear-gradient(180deg, rgba(10,12,18,0.06) 0%, rgba(10,12,18,0.44) 100%)",
-                      }}
-                    />
-                    <span className="gm-carousel-img-cta hidden sm:inline-flex absolute bottom-3.5 left-3.5 z-10 px-3.5 py-1.5 rounded-full bg-[#0B0C10]/78 border border-white/18 text-[12px] font-semibold text-white items-center gap-1.5">
-                      Ver detalhes <ArrowUpRight size={13.5} className="text-[var(--gm-accent,#FF7A38)]" />
-                    </span>
-                  </>
-                ) : (
-                  <div className="p-3.5 sm:p-8 flex flex-col items-center gap-1.5 sm:gap-2.5">
-                    <div className="gm-semantic-icon-badge w-12 h-12 sm:w-16 sm:h-16 rounded-[15px] sm:rounded-[20px] flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <SlideIcon size={22} strokeWidth={2} className="gm-semantic-icon sm:w-7 sm:h-7" />
-                    </div>
-                    <span className="text-[11.5px] sm:text-[13px] font-semibold text-white/85 group-hover:text-white inline-flex items-center gap-1 transition-colors whitespace-nowrap">
-                      Ver detalhes <ArrowUpRight size={13} className="gm-semantic-icon" />
-                    </span>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </AnimatePresence>
-
-          <BannerEditPencilButton
-            slotId={currentSlide.slotId}
-            group="carousel"
-          />
-        </div>
-
-        {/* Paginação em pontos centralizada com barra de progresso 3s + botão Exportar Relatório */}
-        <div className="relative flex items-center justify-between sm:justify-center gap-2.5 min-h-[34px] px-0.5 pr-[52px] sm:pr-0">
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2" role="tablist" aria-label="Alternar indicador">
-            {financialSlides.map((slide, idx) => {
-              const active = idx === activeSlide;
-              return (
-                <button
-                  key={slide.label}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-label={slide.label}
-                  onClick={() => goToSlide(idx)}
-                  className={`gm-carousel-dot relative overflow-hidden h-[7px] rounded-full transition-all cursor-pointer ${
-                    active
-                      ? "w-7 sm:w-9 bg-white/20"
-                      : "w-[7px] bg-white/20 hover:bg-[var(--gm-primary,#FE540B)]/60"
-                  }`}
-                >
-                  {active && (
-                    <span
-                      key={`${activeSlide}-${carouselPaused ? "paused" : "run"}`}
-                      className={`absolute inset-0 rounded-full bg-[var(--gm-primary,#FE540B)] ${
-                        carouselPaused ? "" : "gm-carousel-progress-fill"
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={exporting}
-            className="gm-export-report-btn sm:absolute sm:right-0 h-8 sm:h-9 px-3 sm:px-4 rounded-full bg-[#16171E] hover:bg-[#1F212B] border border-[var(--color-border-default)] text-[11.5px] sm:text-[12.5px] font-semibold text-white inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-            title={
-              consolidatedAccess.allowed
-                ? "Exportar Relatório Consolidado em PDF"
-                : "Exclusivo do Plano Profissional"
-            }
-          >
-            {exporting ? (
-              <Loader2 size={13.5} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
-            ) : !consolidatedAccess.allowed ? (
-              <Lock size={13} className="text-amber-400" />
-            ) : (
-              <Download size={13.5} className="text-[var(--gm-primary,#FE540B)]" />
-            )}
-            <span>Exportar relatório</span>
-          </button>
-        </div>
-      </section>
+      {/* 4. BANNER CARROSSEL FINANCEIRO ISOLADO (EVITA RE-RENDER DO DASHBOARD A CADA 3s) */}
+      <DashboardFinancialCarousel
+        slides={financialSlides}
+        globalBannerSlots={globalBanners.slots}
+        isMobileViewport={isMobileViewport}
+        onNavigate={navigate}
+        onExport={handleExport}
+        exporting={exporting}
+        consolidatedAllowed={consolidatedAccess.allowed}
+      />
 
       {/* 5. WORKSPACE PRINCIPAL EM 2 COLUNAS: ACESSO RÁPIDO + ORÇAMENTOS RECENTES */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">

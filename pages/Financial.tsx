@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import ChartBox from "../components/ui/ChartBox";
 import { Page } from "../components/ui/Page";
@@ -9,7 +9,6 @@ import { FileText, Save, History, X, Download, Trash2, ChevronLeft, ChevronRight
 import { WhatsAppIcon } from "../components/ui/WhatsAppIcon";
 import { AnimatedNumber } from "../components/ui/AnimatedNumber";
 import { useAuth } from "../store/AuthContext";
-import { generateFinanceReportPdf } from "../services/pdfService";
 import { fetchSettingsSupabase } from "../lib/settings";
 import { openWhatsapp } from "../services/whatsApp";
 import {
@@ -22,6 +21,7 @@ import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
 import { BannerSlotIcon, TopBannerBackground } from "../components/banners/GlobalBannerOverlay";
+import { getPageCache, setPageCache } from "../lib/pageDataCache";
 
 const cardBase =
   "gm-bg-glass-card relative rounded-[24px] border border-white/[0.08] bg-[#131419] text-[#F5F5F7] shadow-[0_12px_30px_rgba(0,0,0,0.28)] overflow-hidden transition-all";
@@ -89,11 +89,16 @@ export default function Financial() {
     reason?: string;
     requiredPlan?: PlanId;
   } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [rows, setRows] = useState<DayRow[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const financeCacheKey = `financial:${tenantId || "anon"}:${selectedDate.getFullYear()}-${selectedDate.getMonth()}`;
+  const initialFinCache = useMemo(
+    () => getPageCache<{ rows: DayRow[]; transactions: Transaction[] }>(financeCacheKey),
+    [financeCacheKey]
+  );
+
+  const [loading, setLoading] = useState(() => !initialFinCache);
+  const [rows, setRows] = useState<DayRow[]>(() => initialFinCache?.rows ?? []);
+  const [transactions, setTransactions] = useState<Transaction[]>(() => initialFinCache?.transactions ?? []);
 
   const [showHistory, setShowHistory] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -136,9 +141,16 @@ export default function Financial() {
   }
 
   const loadData = async () => {
-    setLoading(true);
-    const start = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
-    const end = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0);
+    const cachedForMonth = getPageCache<{ rows: DayRow[]; transactions: Transaction[] }>(financeCacheKey);
+    if (cachedForMonth) {
+      setRows(cachedForMonth.rows);
+      setTransactions(cachedForMonth.transactions);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    const start = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1, 0, 0, 0, 0);
+    const end = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0, 23, 59, 59, 999);
 
     const startISO = toISODate(start);
     const endISO = toISODate(end);
@@ -154,16 +166,32 @@ export default function Financial() {
 
     if (tenantId) budgetsQ = budgetsQ.eq("tenant_id", tenantId);
 
-    // Expenses
+    // Expenses (exclui itens enviados para a lixeira)
     let expensesQ = supabase
       .from("expenses")
-      .select("id, created_at, amount, description, tenant_id")
+      .select("id, created_at, amount, description, tenant_id, deleted_at")
+      .is("deleted_at", null)
       .gte("created_at", `${startISO}T00:00:00`)
       .lte("created_at", `${endISO}T23:59:59`);
 
     if (tenantId) expensesQ = expensesQ.eq("tenant_id", tenantId);
 
-    const [budgetsRes, expensesRes] = await Promise.all([budgetsQ, expensesQ]);
+    let [budgetsRes, expensesRes] = await Promise.all([budgetsQ, expensesQ]);
+
+    // Fallback defensivo caso algum ambiente legado ainda não possua a coluna is_deleted
+    if (
+      budgetsRes.error &&
+      String(budgetsRes.error.message || "").toLowerCase().includes("is_deleted")
+    ) {
+      let fallbackBudgetsQ = supabase
+        .from("budgets")
+        .select("*")
+        .is("deleted_at", null)
+        .or(`completed_at.gte.${startISO}T00:00:00,created_at.gte.${startISO}T00:00:00`);
+      if (tenantId) fallbackBudgetsQ = fallbackBudgetsQ.eq("tenant_id", tenantId);
+      budgetsRes = await fallbackBudgetsQ;
+    }
+
     const budgets = budgetsRes.data;
     const expenses = expensesRes.data;
 
@@ -179,7 +207,11 @@ export default function Financial() {
     const allTrans: Transaction[] = [];
 
     (budgets ?? [])
-      .filter((b: any) => normalizeStatus(b.status) === "CONCLUIDO")
+      .filter((b: any) => {
+        if (!b || b.deleted_at || b.is_deleted === true) return false;
+        if (String(b.status || "").toLowerCase() === "lixeira") return false;
+        return normalizeStatus(b.status) === "CONCLUIDO";
+      })
       .forEach((b: any) => {
         const dateToUse = b.completed_at || b.created_at;
         const dateObj = new Date(dateToUse);
@@ -199,20 +231,22 @@ export default function Financial() {
         });
       });
 
-    (expenses ?? []).forEach((x: any) => {
-      const day = String(x.created_at).slice(0, 10);
-      const val = Number(x.amount || 0);
-      const item = map.get(day);
-      if (item) item.saidas += val;
+    (expenses ?? [])
+      .filter((x: any) => x && !x.deleted_at && x.is_deleted !== true)
+      .forEach((x: any) => {
+        const day = String(x.created_at).slice(0, 10);
+        const val = Number(x.amount || 0);
+        const item = map.get(day);
+        if (item) item.saidas += val;
 
-      allTrans.push({
-        id: x.id,
-        desc: x.description || "Despesa",
-        amount: val,
-        type: "despesa",
-        date: x.created_at,
+        allTrans.push({
+          id: x.id,
+          desc: x.description || "Despesa",
+          amount: val,
+          type: "despesa",
+          date: x.created_at,
+        });
       });
-    });
 
     // 2. Build Chart Rows
     let acumulado = 0;
@@ -241,23 +275,26 @@ export default function Financial() {
 
     setRows(out);
     setTransactions(uniqueTrans);
+    setPageCache(financeCacheKey, { rows: out, transactions: uniqueTrans });
     setLoading(false);
   };
+
+  const loadDataRef = useRef(loadData);
+  loadDataRef.current = loadData;
 
   useEffect(() => {
     loadData();
   }, [selectedDate, tenantId]);
 
   useEffect(() => {
-    // Realtime subscription (mantive do jeito que estava para não mexer em estabilidade)
     const channel = supabase
       .channel("rt-finance")
       .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, () => {
-        loadData();
+        loadDataRef.current();
         pushToast({ type: "info", title: "Financeiro", message: "Atualizado em tempo real" });
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "budgets" }, () => {
-        loadData();
+        loadDataRef.current();
         pushToast({ type: "info", title: "Financeiro", message: "Atualizado em tempo real" });
       })
       .subscribe();
@@ -345,6 +382,7 @@ export default function Financial() {
         category: item.type === "receita" ? "Receita" : "Despesa",
       }));
 
+      const { generateFinanceReportPdf } = await import("../services/pdfService");
       const blob = await generateFinanceReportPdf({
         rows: rowsForPdf,
         periodLabel: title,
@@ -356,6 +394,7 @@ export default function Financial() {
       a.href = url;
       a.download = `Relatorio_Financeiro_${title.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (e: any) {
       console.error(e);
       pushToast({ type: "error", title: "Erro", message: e?.message || "Não foi possível gerar o PDF" });
@@ -454,6 +493,9 @@ export default function Financial() {
     }
   };
 
+  const receitasList = useMemo(() => transactions.filter((t) => t.type === "receita"), [transactions]);
+  const despesasList = useMemo(() => transactions.filter((t) => t.type === "despesa"), [transactions]);
+
   if (!financialAccess.allowed) {
     return (
       <Page title="Relatórios Financeiros">
@@ -470,8 +512,6 @@ export default function Financial() {
   }
 
   const monthLabel = selectedDate.toLocaleString("pt-BR", { month: "long", year: "numeric" });
-  const receitasList = useMemo(() => transactions.filter((t) => t.type === "receita"), [transactions]);
-  const despesasList = useMemo(() => transactions.filter((t) => t.type === "despesa"), [transactions]);
 
   const chartGridColor = isLightMode ? "rgba(15, 23, 42, 0.09)" : "rgba(255, 255, 255, 0.08)";
   const chartAxisColor = isLightMode ? "#64748B" : "#A1A1AA";
@@ -961,7 +1001,7 @@ export default function Financial() {
                     </div>
                   ) : (
                     <div className="text-sm">
-                      <div className="grid grid-cols-[84px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-2.5 sm:gap-4 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-white/[0.08] font-semibold text-[11px] text-white/48 tracking-[0.04em] bg-[#16171E]">
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)_auto] sm:grid-cols-[120px_minmax(0,1fr)_auto] gap-2.5 sm:gap-4 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-white/[0.08] font-semibold text-[11px] uppercase text-white/50 tracking-[0.06em] bg-[#16171E]">
                         <div>Data</div>
                         <div>Descrição</div>
                         <div className="text-right">Valor</div>
@@ -971,23 +1011,23 @@ export default function Financial() {
                         {/* RECEITAS */}
                         {receitasList.length > 0 && (
                           <div>
-                            <div className="px-5 sm:px-6 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 font-bold text-[11.5px] uppercase tracking-[0.1em]">
-                              <span className="inline-flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                                Ganhos / Receitas
+                            <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 font-bold text-[11.5px] uppercase tracking-[0.08em]">
+                              <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
+                                <span className="truncate">Ganhos / Receitas</span>
                               </span>
-                              <span className="tabular-nums">{CURRENCY_FORMATTER.format(resumo.entradas)}</span>
+                              <span className="tabular-nums shrink-0">{CURRENCY_FORMATTER.format(resumo.entradas)}</span>
                             </div>
                             {receitasList.map((t, idx) => (
                               <div
                                 key={`rec-${t.id}-${idx}`}
-                                className="grid grid-cols-[100px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-3 sm:gap-4 px-5 sm:px-6 py-3.5 border-b border-white/[0.06] hover:bg-white/[0.03] transition-colors items-center"
+                                className="grid grid-cols-[84px_minmax(0,1fr)_auto] sm:grid-cols-[120px_minmax(0,1fr)_auto] gap-2.5 sm:gap-4 px-4 sm:px-6 py-3.5 border-b border-white/[0.06] hover:bg-white/[0.03] transition-colors items-center"
                               >
-                                <div className="text-white/55 text-[12.5px] font-medium tabular-nums">
+                                <div className="text-white/55 text-[12px] sm:text-[12.5px] font-medium tabular-nums whitespace-nowrap">
                                   {new Date(t.date).toLocaleDateString("pt-BR")}
                                 </div>
-                                <div className="font-semibold text-white/90 min-w-0 truncate">{t.desc}</div>
-                                <div className="text-right font-bold text-emerald-500 dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                                <div className="font-semibold text-white/90 text-[13px] sm:text-[14px] min-w-0 truncate">{t.desc}</div>
+                                <div className="text-right font-bold text-[13px] sm:text-[14px] text-emerald-500 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                                   + {CURRENCY_FORMATTER.format(t.amount)}
                                 </div>
                               </div>
@@ -998,23 +1038,23 @@ export default function Financial() {
                         {/* DESPESAS */}
                         {despesasList.length > 0 && (
                           <div>
-                            <div className="px-5 sm:px-6 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-rose-500/10 text-rose-500 dark:text-rose-400 font-bold text-[11.5px] uppercase tracking-[0.1em]">
-                              <span className="inline-flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-rose-500 dark:bg-rose-400" />
-                                Despesas / Saídas
+                            <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-rose-500/10 text-rose-500 dark:text-rose-400 font-bold text-[11.5px] uppercase tracking-[0.08em]">
+                              <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                                <span className="w-2 h-2 rounded-full bg-rose-500 dark:bg-rose-400 shrink-0" />
+                                <span className="truncate">Despesas / Saídas</span>
                               </span>
-                              <span className="tabular-nums">{CURRENCY_FORMATTER.format(resumo.saidas)}</span>
+                              <span className="tabular-nums shrink-0">{CURRENCY_FORMATTER.format(resumo.saidas)}</span>
                             </div>
                             {despesasList.map((t, idx) => (
                               <div
                                 key={`desp-${t.id}-${idx}`}
-                                className="grid grid-cols-[100px_1fr_auto] sm:grid-cols-[120px_1fr_auto] gap-3 sm:gap-4 px-5 sm:px-6 py-3.5 border-b border-white/[0.06] hover:bg-white/[0.03] transition-colors items-center"
+                                className="grid grid-cols-[84px_minmax(0,1fr)_auto] sm:grid-cols-[120px_minmax(0,1fr)_auto] gap-2.5 sm:gap-4 px-4 sm:px-6 py-3.5 border-b border-white/[0.06] hover:bg-white/[0.03] transition-colors items-center"
                               >
-                                <div className="text-white/55 text-[12.5px] font-medium tabular-nums">
+                                <div className="text-white/55 text-[12px] sm:text-[12.5px] font-medium tabular-nums whitespace-nowrap">
                                   {new Date(t.date).toLocaleDateString("pt-BR")}
                                 </div>
-                                <div className="font-semibold text-white/90 min-w-0 truncate">{t.desc}</div>
-                                <div className="text-right font-bold text-rose-500 dark:text-rose-400 tabular-nums whitespace-nowrap">
+                                <div className="font-semibold text-white/90 text-[13px] sm:text-[14px] min-w-0 truncate">{t.desc}</div>
+                                <div className="text-right font-bold text-[13px] sm:text-[14px] text-rose-500 dark:text-rose-400 tabular-nums whitespace-nowrap">
                                   - {CURRENCY_FORMATTER.format(t.amount)}
                                 </div>
                               </div>

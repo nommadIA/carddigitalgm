@@ -18,6 +18,7 @@ import {
 import { handleSocialMediaExtractHttp } from "./server/socialMediaEngine.ts";
 import { attachPushMiddlewares } from "./server/pushEngine.ts";
 import { attachMercadoPagoMiddlewares } from "./server/mercadoPagoEngine.ts";
+import { attachTrialAdminMiddlewares } from "./server/trialAdminEngine.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,6 +43,7 @@ const middlewareRegistry = {
 
 attachPushMiddlewares(middlewareRegistry);
 attachMercadoPagoMiddlewares(middlewareRegistry);
+attachTrialAdminMiddlewares(middlewareRegistry);
 void ensureYtDlpBinary().catch((err) => {
   console.warn("[MediaEngine] yt-dlp warmup warning:", (err as Error)?.message || err);
 });

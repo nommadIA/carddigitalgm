@@ -1,10 +1,9 @@
 
 // components/ui/Layout.tsx
 import { WhatsAppIcon } from "./WhatsAppIcon";
-import { WhatsAppSelectorModal } from "./WhatsAppSelectorModal";
 import { openWhatsapp } from "../../services/whatsApp";
 import PWAInstallButton from "./PWAInstallButton";
-import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -109,12 +108,11 @@ function resolveNotificationVisual(noti: {
 }
 import { useOfficialBranding } from "../../store/OfficialBrandingContext";
 import { DEFAULT_OFFICIAL_APP_LOGO, isRenderableLogoUrl } from "../../lib/officialBranding";
-import { initRealLiquidGlassEngine, createSymbiosisController, SymbiosisController } from "../../lib/liquidGlassEngine";
+import { initRealLiquidGlassEngine } from "../../lib/liquidGlassEngine";
 import { fetchSettingsSupabase, applySettingsToDOM, applyBackgroundToDOM, readSettingsLocal, DEFAULT_SETTINGS, invalidateSettingsMemoryCache } from "../../lib/settings";
 import { initSyncHub, getSavedNotifications } from "../../lib/syncHub";
 import { preloadRoute, lazyWithRetry } from "../../lib/routePreloader";
 import AlarmToast from "./AlarmToast";
-import SmartphonePermissionModal from "./SmartphonePermissionModal";
 import OfficialFooterBar from "./OfficialFooterBar";
 import { ToastHost } from "./Toast";
 import BottomNav from "./BottomNav";
@@ -124,6 +122,10 @@ import { FeatureKey } from "../../lib/subscriptionPlans";
 const AppTutorial = lazyWithRetry(() => import("./AppTutorial"));
 const SmartSearchModal = lazyWithRetry(() => import("./SmartSearchModal"));
 const NotificationCheckinModal = lazyWithRetry(() => import("../notifications/NotificationCheckinModal"));
+const SmartphonePermissionModal = lazyWithRetry(() => import("./SmartphonePermissionModal"));
+const WhatsAppSelectorModal = lazyWithRetry(() =>
+  import("./WhatsAppSelectorModal").then((m) => ({ default: m.WhatsAppSelectorModal }))
+);
 
 const DEFAULT_NOTIFICATIONS = [
   {
@@ -203,99 +205,61 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     visible: false,
   });
 
-  const setCompactSafe = (next: boolean) => {
+  const setCompactSafe = useCallback((next: boolean) => {
     if (mobileScrollCompactRef.current !== next) {
       mobileScrollCompactRef.current = next;
       setMobileScrollCompact(next);
     }
-  };
+  }, []);
 
-  const EXPANDED_SIDEBAR_WIDTH = 342;
-  const COLLAPSED_SIDEBAR_WIDTH = 124;
+  const handleExpandBottomNav = useCallback(() => {
+    setCompactSafe(false);
+  }, [setCompactSafe]);
+
+  const handleOpenSmartSearch = useCallback(() => {
+    setShowSmartSearch(true);
+  }, []);
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("gm.sidebar") === "1");
+  const [isMinimizing, setIsMinimizing] = useState(false);
+  const minimizeTimerRef = useRef<number | null>(null);
+  const [isWideDesktop, setIsWideDesktop] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1440 : true
+  );
+  const EXPANDED_SIDEBAR_WIDTH = isWideDesktop ? 326 : 294;
+  const COLLAPSED_SIDEBAR_WIDTH = isWideDesktop ? 116 : 104;
   const sidebarWidth = collapsed ? COLLAPSED_SIDEBAR_WIDTH : EXPANDED_SIDEBAR_WIDTH;
 
-  const gsbSymbRef = useRef<SymbiosisController | null>(null);
-  const gsbSymbInitializedRef = useRef(false);
+  useEffect(() => {
+    return () => {
+      if (minimizeTimerRef.current) {
+        window.clearTimeout(minimizeTimerRef.current);
+      }
+    };
+  }, []);
 
   // Motor Óptico Real Liquid Glass (#liquid-refraction) com pulso turbulento na rolagem
   useEffect(() => {
     return initRealLiquidGlassEngine();
   }, []);
 
-  // Controlador de Simbiose vertical na barra lateral desktop
-  useEffect(() => {
-    const navEl = gsbNavRef.current;
-    if (!navEl) return;
-    const ctrl = createSymbiosisController(navEl, "y");
-    gsbSymbRef.current = ctrl;
-    gsbSymbInitializedRef.current = false;
-
-    const syncNoAnim = () => {
-      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
-      ctrl.moveTo(activeEl, false);
-    };
-
-    const rafId = window.requestAnimationFrame(() => {
-      syncNoAnim();
-      gsbSymbInitializedRef.current = true;
-    });
-
-    window.addEventListener("resize", syncNoAnim, { passive: true });
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", syncNoAnim);
-      ctrl.destroy();
-      gsbSymbRef.current = null;
-    };
-  }, []);
-
-  // Dispara a ponte líquida de Simbiose ao trocar de página / módulo na sidebar
-  useEffect(() => {
-    const navEl = gsbNavRef.current;
-    const ctrl = gsbSymbRef.current;
-    if (!navEl || !ctrl) return;
-    const rafId = window.requestAnimationFrame(() => {
-      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
-      ctrl.moveTo(activeEl, gsbSymbInitializedRef.current);
-      gsbSymbInitializedRef.current = true;
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [location.pathname, sidebarMsgsOpen]);
-
-  // Reposiciona instantaneamente sem distorção ao colapsar/expandir sidebar ou acordeão Módulos
-  useEffect(() => {
-    const navEl = gsbNavRef.current;
-    const ctrl = gsbSymbRef.current;
-    if (!navEl || !ctrl) return;
-    const t1 = window.setTimeout(() => {
-      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
-      ctrl.moveTo(activeEl, false);
-    }, 60);
-    const t2 = window.setTimeout(() => {
-      const activeEl = navEl.querySelector<HTMLElement>(".gm-gsb-item.on");
-      ctrl.moveTo(activeEl, false);
-    }, 280);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [collapsed, modulesOpen]);
-
   useEffect(() => {
     if (typeof document !== "undefined") {
       const updateSidebarWidth = () => {
+        const w = window.innerWidth;
+        const wide = w >= 1440;
+        setIsWideDesktop((prev) => (prev === wide ? prev : wide));
+        const activeWidth = collapsed ? (wide ? 116 : 104) : (wide ? 326 : 294);
         document.documentElement.style.setProperty(
           "--gm-sidebar-width",
-          window.innerWidth >= 768 ? `${sidebarWidth}px` : "0px"
+          w >= 768 ? `${activeWidth}px` : "0px"
         );
       };
       updateSidebarWidth();
-      window.addEventListener("resize", updateSidebarWidth);
+      window.addEventListener("resize", updateSidebarWidth, { passive: true });
       return () => window.removeEventListener("resize", updateSidebarWidth);
     }
-  }, [sidebarWidth]);
+  }, [collapsed]);
 
   const toggleSidebar = () => {
     setSidebarMsgsOpen(false);
@@ -304,69 +268,59 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
     setCollapsed((prev) => {
       const next = !prev;
       localStorage.setItem("gm.sidebar", next ? "1" : "0");
+      if (minimizeTimerRef.current) {
+        window.clearTimeout(minimizeTimerRef.current);
+        minimizeTimerRef.current = null;
+      }
+      if (next) {
+        setIsMinimizing(true);
+        minimizeTimerRef.current = window.setTimeout(() => {
+          setIsMinimizing(false);
+          minimizeTimerRef.current = null;
+        }, 560);
+      } else {
+        setIsMinimizing(false);
+      }
       return next;
     });
   };
 
+  // Sliding hover pill + icon pop bounce + collapsed spring tooltip (adapted from Glass Sidebar UI)
   const handleGsbItemEnter = (e: React.MouseEvent<HTMLElement>, tipText: string) => {
     const el = e.currentTarget;
-    if (gsbHlRef.current) {
-      gsbHlRef.current.style.opacity = "0";
-    }
     const navEl = gsbNavRef.current;
-    if (navEl) {
-      const navRect = navEl.getBoundingClientRect();
-      const elRect = el.getBoundingClientRect();
-      const pad = 8;
-      if (elRect.bottom > navRect.bottom - pad) {
-        navEl.scrollTop += elRect.bottom - (navRect.bottom - pad);
-      } else if (elRect.top < navRect.top + pad) {
-        navEl.scrollTop -= navRect.top + pad - elRect.top;
-      }
+    const hl = gsbHlRef.current;
+
+    if (hl && navEl) {
+      const nRect = navEl.getBoundingClientRect();
+      const tRect = el.getBoundingClientRect();
+      const relTop = tRect.top - nRect.top + navEl.scrollTop;
+      const relLeft = tRect.left - nRect.left;
+      hl.style.left = `${relLeft}px`;
+      hl.style.width = `${tRect.width}px`;
+      hl.style.height = `${tRect.height}px`;
+      hl.style.transform = `translateY(${relTop}px)`;
+      hl.style.opacity = !collapsed ? "1" : "0";
     }
-    gsbSymbRef.current?.glideTo(el, true);
+
     el.classList.remove("pop");
     void el.offsetWidth;
     el.classList.add("pop");
+
     if (collapsed && el.classList.contains("gm-gsb-item")) {
       const r = el.getBoundingClientRect();
       setGsbTip({
         text: tipText,
         x: r.right + 16,
-        y: r.top + r.height / 2 - 19,
+        y: r.top + r.height / 2 - 20,
         visible: true,
       });
-    }
-  };
-
-  const handleGsbNavMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(".gm-gsb-item, .gm-gsb-sub");
-    if (!target || !gsbSymbRef.current) return;
-    const r = target.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return;
-    const xPct = ((e.clientX - r.left) / r.width) * 100;
-    const yPct = ((e.clientY - r.top) / r.height) * 100;
-    gsbSymbRef.current.setSheen(xPct, yPct);
-  };
-
-  const handleGsbNavClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(".gm-gsb-item, .gm-gsb-sub");
-    if (!target || !gsbSymbRef.current) return;
-    if (target.tagName === "A" || target.classList.contains("on")) {
-      gsbSymbRef.current.settle(target);
     }
   };
 
   const handleGsbNavLeave = () => {
     if (gsbHlRef.current) gsbHlRef.current.style.opacity = "0";
     setGsbTip((prev) => (prev.visible ? { ...prev, visible: false } : prev));
-    const navEl = gsbNavRef.current;
-    if (navEl && gsbSymbRef.current) {
-      const activeEl =
-        navEl.querySelector<HTMLElement>(".gm-gsb-item.on") ||
-        navEl.querySelector<HTMLElement>(".gm-gsb-sub.on");
-      gsbSymbRef.current.glideTo(activeEl, false);
-    }
   };
 
   const { branding: officialBranding, resolvedLogos, refreshBranding } = useOfficialBranding();
@@ -1353,7 +1307,9 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       <AlarmToast />
 
       {/* Modal de Permissões para Smartphone (Notificações em tempo real simultâneas) */}
-      <SmartphonePermissionModal />
+      <Suspense fallback={null}>
+        <SmartphonePermissionModal />
+      </Suspense>
 
       {/* Tutorial Onboarding do Aplicativo */}
       {showTutorial && (
@@ -1536,10 +1492,10 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
       {/* BARRA DE MENU GLASS SIDEBAR UI DESKTOP (FROSTED PILL + 2-PANE NOTIFICAÇÕES) */}
       <aside ref={sidebarRef} id="dkSidebar" className="gm-gsb-wrap">
         <nav
-          className={`gm-gsb${!collapsed ? " open" : ""}${sidebarMsgsOpen ? " msgs" : ""}`}
+          className={`gm-gsb${!collapsed ? " open" : ""}${isMinimizing ? " minimizing" : ""}${sidebarMsgsOpen ? " msgs" : ""}`}
           aria-label="Menu principal"
         >
-          <div className="gm-gsb-glass liquid-glass">
+          <div className="gm-gsb-glass">
             <div className="gm-gsb-views">
               {/* PANE 1: NAVEGAÇÃO PRINCIPAL */}
               <div className="gm-gsb-pane">
@@ -1569,16 +1525,10 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
                 </NavLink>
 
                 <div
-                  className="gm-gsb-nav symb-wrap symb-wrap--vertical"
+                  className="gm-gsb-nav"
                   ref={gsbNavRef}
-                  onMouseMove={handleGsbNavMove}
-                  onClick={handleGsbNavClick}
                   onMouseLeave={handleGsbNavLeave}
                 >
-                  <span className="symb-trail" aria-hidden="true" />
-                  <span className="symb-pill" aria-hidden="true">
-                    <span className="symb-spread" />
-                  </span>
                   <div className="gm-gsb-hl" ref={gsbHlRef} aria-hidden="true" />
 
                   <div className="gm-gsb-main-links">
@@ -1945,6 +1895,19 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
             type="button"
             id="sbToggle"
             onClick={toggleSidebar}
+            onMouseEnter={(e) => {
+              if (!collapsed) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              setGsbTip({
+                text: "Expandir",
+                x: r.right + 12,
+                y: r.top + r.height / 2 - 18,
+                visible: true,
+              });
+            }}
+            onMouseLeave={() => {
+              setGsbTip((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+            }}
             className="gm-gsb-tog"
             title={collapsed ? "Expandir menu" : "Encolher menu"}
             aria-label={collapsed ? "Expandir menu" : "Encolher menu"}
@@ -1954,16 +1917,15 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         </nav>
       </aside>
 
-      {/* Tooltip Flutuante Frosted quando a Glass Sidebar está recolhida */}
+      {/* Tooltip Flutuante Glass Sidebar quando a barra está recolhida */}
       {typeof document !== "undefined" &&
         collapsed &&
-        gsbTip.visible &&
         createPortal(
           <div
             className="gm-gsb-tip hidden md:block"
             style={{
-              opacity: 1,
-              transform: `translate(${gsbTip.x}px, ${gsbTip.y}px)`,
+              opacity: gsbTip.visible ? 1 : 0,
+              transform: `translate3d(${gsbTip.x}px, ${gsbTip.y}px, 0)`,
             }}
           >
             {gsbTip.text}
@@ -1973,9 +1935,9 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
 
       <main
         ref={setMainRefs}
-        className="gm-main flex-1 min-w-0 flex flex-col items-center justify-start h-full min-h-0 overflow-y-auto w-full p-0 relative"
+        className="gm-main flex-1 min-w-0 flex flex-col items-center justify-start h-full min-h-0 overflow-y-auto overflow-x-clip w-full p-0 relative"
       >
-        <div className="gm-container w-full max-w-[1600px] mx-auto flex flex-col items-stretch pl-[max(14px,env(safe-area-inset-left,0px))] pr-[max(14px,env(safe-area-inset-right,0px))] sm:px-5 lg:px-7 xl:px-8 pt-[calc(68px+env(safe-area-inset-top,0px))] md:pt-[76px] lg:pt-[80px] pb-[calc(124px+env(safe-area-inset-bottom,0px))] md:pb-20 relative z-10">
+        <div className="gm-container w-full max-w-[1600px] mx-auto flex flex-col items-stretch pl-[max(14px,env(safe-area-inset-left,0px))] pr-[max(14px,env(safe-area-inset-right,0px))] sm:px-5 lg:px-7 xl:px-8 pt-[calc(68px+env(safe-area-inset-top,0px))] md:pt-[76px] lg:pt-[80px] pb-[calc(124px+env(safe-area-inset-bottom,0px))] md:pb-20 relative z-10 min-w-0">
           {children}
           {/* Barra Oficial de Créditos consistente no final de todas as páginas no mobile */}
           <OfficialFooterBar variant="inline" className="md:hidden pt-4 pb-1" />
@@ -2110,8 +2072,8 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
         )}
       <BottomNav
         compact={mobileScrollCompact}
-        onExpandRequest={() => setCompactSafe(false)}
-        onOpenSearch={() => setShowSmartSearch(true)}
+        onExpandRequest={handleExpandBottomNav}
+        onOpenSearch={handleOpenSmartSearch}
       />
       {showSmartSearch && (
         <Suspense fallback={null}>
@@ -2336,7 +2298,9 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           </div>
         </div>
       )}
-      <WhatsAppSelectorModal />
+      <Suspense fallback={null}>
+        <WhatsAppSelectorModal />
+      </Suspense>
       {showCheckinModal && (
         <Suspense fallback={null}>
           <NotificationCheckinModal

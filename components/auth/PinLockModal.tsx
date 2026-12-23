@@ -25,7 +25,12 @@ import {
   clearPinResetData,
 } from "../../lib/securityPin";
 import { playUiSound } from "../../lib/uiSound";
-import { readSettingsLocal } from "../../lib/settings";
+import { useGlobalBanners } from "../../store/GlobalBannersContext";
+import {
+  BannerSlotConfig,
+  isBannerVideoUrl,
+  resolveBannerVariantForViewport,
+} from "../../lib/globalBanners";
 import {
   isEffectActiveFor,
   getEffectFor,
@@ -46,8 +51,8 @@ interface BackgroundInfo {
   opacity: number;
 }
 
-const DEFAULT_ARCH_WALLPAPER =
-  "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1600&q=80";
+const DEFAULT_LOGIN_HERO_VIDEO_URL =
+  "https://hbvqfpqnuzvzcvhnickt.supabase.co/storage/v1/object/public/tenant-assets/6f4ee596-eb5e-415f-9189-d571ad85ed95/global-banners/login_hero_desktop_1797558348700.mp4?v=1797558348700";
 
 function isMobileDevice(): boolean {
   if (typeof window === "undefined") return false;
@@ -58,93 +63,29 @@ function isMobileDevice(): boolean {
   );
 }
 
-function resolveAppBackground(): BackgroundInfo {
+function resolveLoginHeroBackground(loginHeroSlot?: BannerSlotConfig): BackgroundInfo {
   const isMobile = isMobileDevice();
-  try {
-    const s = readSettingsLocal();
-    const candidate = isMobile
-      ? (s?.mobile_app_background_url || s?.app_background_url)
-      : (s?.app_background_url || s?.mobile_app_background_url);
+  // Prioriza o vídeo em loop da vitrine direita do Login (desktop) em qualquer tela;
+  // se o ADM configurar uma mídia mobile específica, também respeita se for vídeo ou imagem.
+  const desktopVariant = resolveBannerVariantForViewport(loginHeroSlot, false);
+  const mobileVariant = resolveBannerVariantForViewport(loginHeroSlot, true);
+  const chosenVariant =
+    isBannerVideoUrl(desktopVariant?.url) && !isBannerVideoUrl(mobileVariant?.url)
+      ? desktopVariant
+      : isMobile
+        ? mobileVariant || desktopVariant
+        : desktopVariant || mobileVariant;
 
-    if (candidate && typeof candidate === "string" && candidate.trim().length > 0) {
-      const cleanUrl = candidate.trim();
-      const isVideo =
-        cleanUrl.toLowerCase().endsWith(".mp4") ||
-        cleanUrl.toLowerCase().endsWith(".webm");
-      return {
-        url: cleanUrl,
-        isVideo,
-        fit: isMobile
-          ? (s?.mobile_app_background_fit || s?.app_background_fit || "cover")
-          : (s?.app_background_fit || "cover"),
-        pos_x: isMobile
-          ? (s?.mobile_app_background_pos_x || s?.app_background_pos_x || "50%")
-          : (s?.app_background_pos_x || "50%"),
-        pos_y: isMobile
-          ? (s?.mobile_app_background_pos_y || s?.app_background_pos_y || "50%")
-          : (s?.app_background_pos_y || "50%"),
-        scale: isMobile
-          ? Number(s?.mobile_app_background_scale ?? s?.app_background_scale ?? 1.15)
-          : Number(s?.app_background_scale ?? 1),
-        blur: isMobile
-          ? Number(s?.mobile_app_background_blur ?? s?.app_background_blur ?? 0)
-          : Number(s?.app_background_blur ?? 0),
-        opacity: isMobile
-          ? Number(s?.mobile_app_background_opacity ?? s?.app_background_opacity ?? 1)
-          : Number(s?.app_background_opacity ?? 1),
-      };
-    }
-  } catch {}
-
-  // Checagem nas variáveis CSS do root caso tenham sido injetadas
-  if (typeof window !== "undefined") {
-    try {
-      const root = document.documentElement;
-      const cssMobileBg = isMobile ? getComputedStyle(root).getPropertyValue("--gm-mobile-bg-url")?.trim() : null;
-      const cssBg = cssMobileBg && cssMobileBg !== "none" && cssMobileBg.startsWith("url(")
-        ? cssMobileBg
-        : getComputedStyle(root).getPropertyValue("--gm-app-bg-url")?.trim();
-
-      if (cssBg && cssBg !== "none" && cssBg.startsWith("url(")) {
-        const match = cssBg.match(/url\(["']?(.*?)["']?\)/);
-        if (match && match[1]) {
-          const isVideo =
-            match[1].toLowerCase().endsWith(".mp4") ||
-            match[1].toLowerCase().endsWith(".webm");
-          return {
-            url: match[1],
-            isVideo,
-            fit: isMobile
-              ? (getComputedStyle(root).getPropertyValue("--gm-mobile-bg-fit")?.trim() || "cover")
-              : (getComputedStyle(root).getPropertyValue("--gm-app-bg-fit")?.trim() || "cover"),
-            pos_x: isMobile
-              ? (getComputedStyle(root).getPropertyValue("--gm-mobile-bg-pos-x")?.trim() || "50%")
-              : (getComputedStyle(root).getPropertyValue("--gm-app-bg-pos-x")?.trim() || "50%"),
-            pos_y: isMobile
-              ? (getComputedStyle(root).getPropertyValue("--gm-mobile-bg-pos-y")?.trim() || "50%")
-              : (getComputedStyle(root).getPropertyValue("--gm-app-bg-pos-y")?.trim() || "50%"),
-            scale: isMobile
-              ? Number(getComputedStyle(root).getPropertyValue("--gm-mobile-bg-scale")?.trim() || 1.15)
-              : 1,
-            blur: isMobile
-              ? parseFloat(getComputedStyle(root).getPropertyValue("--gm-mobile-bg-blur") || "0") || 0
-              : parseFloat(getComputedStyle(root).getPropertyValue("--gm-app-bg-blur") || "0") || 0,
-            opacity: isMobile
-              ? parseFloat(getComputedStyle(root).getPropertyValue("--gm-mobile-bg-opacity") || "1") || 1
-              : parseFloat(getComputedStyle(root).getPropertyValue("--gm-app-bg-opacity") || "1") || 1,
-          };
-        }
-      }
-    } catch {}
-  }
+  const url = chosenVariant?.url || DEFAULT_LOGIN_HERO_VIDEO_URL;
+  const isVideo = isBannerVideoUrl(url);
 
   return {
-    url: DEFAULT_ARCH_WALLPAPER,
-    isVideo: false,
+    url,
+    isVideo,
     fit: "cover",
-    pos_x: "50%",
-    pos_y: "50%",
-    scale: isMobile ? 1.15 : 1,
+    pos_x: `${chosenVariant?.posX ?? 50}%`,
+    pos_y: `${chosenVariant?.posY ?? 50}%`,
+    scale: chosenVariant?.zoom ?? 1,
     blur: 0,
     opacity: 1,
   };
@@ -191,21 +132,26 @@ export default function PinLockModal({
   const [resetStatusMsg, setResetStatusMsg] = useState<string>("");
   const [emergencyCodeInput, setEmergencyCodeInput] = useState<string>("");
 
-  // Estado do plano de fundo cadastrado da aplicação
-  const [bgInfo, setBgInfo] = useState<BackgroundInfo>(() => resolveAppBackground());
+  const { banners: globalBanners } = useGlobalBanners();
+  const loginHeroSlot = globalBanners.slots.login_hero;
+
+  // Estado do plano de fundo: vídeo em loop da vitrine direita da tela de Login
+  const [bgInfo, setBgInfo] = useState<BackgroundInfo>(() =>
+    resolveLoginHeroBackground(loginHeroSlot)
+  );
 
   // Estado e sincronização dos Efeitos Dinâmicos de Fundo
   const [bgEffect, setBgEffect] = useState<BgEffectConfig>(() => readBgEffectConfig());
   const [lockMouse, setLockMouse] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
-    setBgInfo(resolveAppBackground());
+    setBgInfo(resolveLoginHeroBackground(loginHeroSlot));
     const eff = readBgEffectConfig();
     setBgEffect(eff);
     applyBgEffectToRoot(eff);
 
     const handleUpdate = () => {
-      setBgInfo(resolveAppBackground());
+      setBgInfo(resolveLoginHeroBackground(loginHeroSlot));
     };
 
     const handleBgEffectUpdate = (e: any) => {
@@ -219,18 +165,20 @@ export default function PinLockModal({
       }
     };
 
+    window.addEventListener("resize", handleUpdate, { passive: true });
     window.addEventListener("storage", handleUpdate);
     window.addEventListener("gm:settings_updated", handleUpdate);
     window.addEventListener("gm:theme_synced", handleUpdate);
     window.addEventListener("gm-bg-effect-changed", handleBgEffectUpdate);
 
     return () => {
+      window.removeEventListener("resize", handleUpdate);
       window.removeEventListener("storage", handleUpdate);
       window.removeEventListener("gm:settings_updated", handleUpdate);
       window.removeEventListener("gm:theme_synced", handleUpdate);
       window.removeEventListener("gm-bg-effect-changed", handleBgEffectUpdate);
     };
-  }, [open]);
+  }, [open, loginHeroSlot]);
 
   // Listener global de mouse para efeito parallax interativo fluido na tela de bloqueio
   useEffect(() => {
@@ -588,7 +536,7 @@ export default function PinLockModal({
         transition: { duration: 0.6, ease: "easeOut" },
       };
     }
-    if (!isLockEffectActive) {
+    if (!isLockEffectActive || (bgInfo.isVideo && !isPreviewMode)) {
       return {
         animate: { scale: 1, x: 0, y: 0, rotate: 0, opacity: 1 },
         transition: { duration: 0.4 },
@@ -741,31 +689,26 @@ export default function PinLockModal({
         </div>
       )}
       {/* ========================================================================= */}
-      {/* BACKGROUND COM EFEITO DINÂMICO ESCOLHIDO NA GALERIA */}
-      {/* (SE ESTENDE E ADAPTA AO FORMATO SMARTPHONE - 100% PREENCHIMENTO SEM BORDAS) */}
+      {/* BACKGROUND EM VÍDEO LOOP (VITRINE DA TELA DE LOGIN)                       */}
       {/* ========================================================================= */}
-      <div 
-        className="fixed -inset-[6%] sm:-inset-[4%] pointer-events-none overflow-hidden z-0 flex items-center justify-center w-[112%] sm:w-[108%] h-[112%] sm:h-[108%] min-h-[112dvh] min-w-[112dvw] select-none"
+      <div
+        className="fixed inset-0 pointer-events-none overflow-hidden z-0 flex items-center justify-center w-full h-full min-h-[100dvh] min-w-[100vw] bg-[#06070A] select-none"
         style={{
           position: "fixed",
-          top: "-6%",
-          left: "-6%",
-          right: "-6%",
-          bottom: "-6%",
-          width: "112%",
-          height: "112%",
-          minHeight: "112dvh",
-          minWidth: "112dvw",
+          inset: 0,
+          width: "100vw",
+          height: "100%",
+          minHeight: "100dvh",
           touchAction: "none",
         }}
       >
-        {/* CAMADA AURORA LUMINESCENTE (QUANDO EFEITO AURORA ATIVO NA TELA DE BLOQUEIO) */}
-        {isLockEffectActive && lockEffectType === "aurora" && (
+        {/* CAMADA AURORA LUMINESCENTE (SOMENTE EM MODO PRÉVIA DE EFEITOS) */}
+        {isPreviewMode && isLockEffectActive && lockEffectType === "aurora" && (
           <div className="gm-bg-aurora-layer" style={{ zIndex: 1 }} />
         )}
 
-        {/* CAMADA PRISMA (QUANDO EFEITO PRISMA ATIVO NA TELA DE BLOQUEIO) */}
-        {isLockEffectActive && lockEffectType === "prism" && (
+        {/* CAMADA PRISMA (SOMENTE EM MODO PRÉVIA DE EFEITOS) */}
+        {isPreviewMode && isLockEffectActive && lockEffectType === "prism" && (
           <div className="gm-bg-prism-layer" style={{ zIndex: 1 }} />
         )}
 
@@ -781,6 +724,7 @@ export default function PinLockModal({
         >
           {bgInfo.isVideo ? (
             <video
+              key={bgInfo.url}
               src={bgInfo.url}
               autoPlay
               loop
@@ -792,8 +736,8 @@ export default function PinLockModal({
                 height: "100%",
                 objectFit: (bgInfo.fit as any) || "cover",
                 objectPosition: `${bgInfo.pos_x} ${bgInfo.pos_y}`,
+                transform: bgInfo.scale && bgInfo.scale !== 1 ? `scale(${bgInfo.scale})` : undefined,
                 opacity: bgInfo.opacity ?? 1,
-                filter: `blur(${bgInfo.blur || 0}px) saturate(1.08) contrast(1.05)`,
               }}
             />
           ) : (
@@ -813,11 +757,9 @@ export default function PinLockModal({
           )}
         </motion.div>
 
-        {/* OVERLAY TRANSLÚCIDO APPLE PARA TELA DE BLOQUEIO */}
-        <div className="absolute inset-0 bg-black/35 pointer-events-none" />
-
-        {/* GRADIENTE VERTICAL DE PROFUNDIDADE PARA O FORMATO ALONGADO DO SMARTPHONE */}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/50 pointer-events-none" />
+        {/* OVERLAY TRANSLÚCIDO CALIBRADO PARA DESTACAR O MODAL DO PIN */}
+        <div className="absolute inset-0 bg-black/45 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/60 pointer-events-none" />
       </div>
 
       {/* FLASH SUAVE DE SEGURANÇA NO TRAVAMENTO */}

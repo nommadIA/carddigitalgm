@@ -32,6 +32,7 @@ export function lazyWithRetry<T extends React.ComponentType<any>>(
 }
 
 const routeLoaders: Record<string, LoaderFn> = {
+  "/": () => import("../pages/Dashboard"),
   "/budgets": () => import("../pages/Budgets"),
   "/clients": () => import("../pages/Clients"),
   "/expenses": () => import("../pages/Expenses"),
@@ -51,31 +52,50 @@ const routeLoaders: Record<string, LoaderFn> = {
   "/public-bio": () => import("../pages/PublicBio"),
 };
 
-const preloadedSet = new Set<string>();
+const preloadedPromises = new Map<string, Promise<unknown>>();
+const loadedSet = new Set<string>();
+
+function normalizeRoutePath(path: string): string {
+  if (!path || path === "/") return "/";
+  const clean = path.split(/[?#]/)[0];
+  return `/${clean.replace(/^\/+/, "")}`;
+}
+
+export function isRoutePreloaded(path: string): boolean {
+  return loadedSet.has(normalizeRoutePath(path));
+}
 
 /**
- * Triggers chunk download on hover, focus, or touchStart so navigation feels instant (0ms).
+ * Triggers chunk download on hover, focus, or pointerDown/touchStart so navigation feels instant (0ms).
  */
-export function preloadRoute(path: string): void {
-  const normalized = path === "/" ? "/" : `/${path.replace(/^\/+/, "")}`;
+export function preloadRoute(path: string): Promise<unknown> | void {
+  const normalized = normalizeRoutePath(path);
   const loader = routeLoaders[normalized];
-  if (!loader || preloadedSet.has(normalized)) return;
-  preloadedSet.add(normalized);
-  void loader().catch(() => {
-    preloadedSet.delete(normalized);
-  });
+  if (!loader) return;
+  const existing = preloadedPromises.get(normalized);
+  if (existing) return existing;
+
+  const promise = loader()
+    .then((mod) => {
+      loadedSet.add(normalized);
+      return mod;
+    })
+    .catch(() => {
+      preloadedPromises.delete(normalized);
+    });
+
+  preloadedPromises.set(normalized, promise);
+  return promise;
 }
 
 let idlePreloadStarted = false;
 
 /**
- * Gently warms the top workspace route chunks during true browser idle time after initial paint,
+ * Gently warms all primary workspace route chunks during browser idle time after initial paint,
  * avoiding CPU/bandwidth contention on mobile and respecting Save-Data / slow links.
  */
 export function preloadCoreRoutesIdle(): void {
   if (idlePreloadStarted || typeof window === "undefined") return;
-  // Em modo dev (Vite sem bundle), evita rajada de centenas de requisições de módulos no proxy de preview
-  if (import.meta.env.DEV) return;
   idlePreloadStarted = true;
 
   const navConn = (navigator as Navigator & {
@@ -85,8 +105,24 @@ export function preloadCoreRoutesIdle(): void {
     return;
   }
 
-  // Prioriza apenas as 4 abas principais em idle; as demais carregam em 0ms no hover/touchStart
-  const coreRoutes = ["/budgets", "/clients", "/financial", "/configuracoes"];
+  // Em DEV aquecemos com intervalo maior para evitar rajada no proxy; em PROD aquecemos rapidamente em idle
+  const coreRoutes = import.meta.env.DEV
+    ? ["/budgets", "/clients", "/financial", "/expenses", "/notes", "/market", "/configuracoes", "/planos"]
+    : [
+        "/budgets",
+        "/clients",
+        "/financial",
+        "/expenses",
+        "/notes",
+        "/market",
+        "/minha-bio",
+        "/planos",
+        "/configuracoes",
+        "/admin/usuarios",
+      ];
+
+  const stepDelayMs = import.meta.env.DEV ? 700 : 180;
+  const initialDelayMs = import.meta.env.DEV ? 1200 : 750;
 
   let idx = 0;
   const scheduleNext = () => {
@@ -97,8 +133,8 @@ export function preloadCoreRoutesIdle(): void {
     }
     const nextPath = coreRoutes[idx++];
     const run = () => {
-      preloadRoute(nextPath);
-      window.setTimeout(scheduleNext, 260);
+      void preloadRoute(nextPath);
+      window.setTimeout(scheduleNext, stepDelayMs);
     };
 
     const idleCb = (
@@ -107,15 +143,16 @@ export function preloadCoreRoutesIdle(): void {
       }
     ).requestIdleCallback;
     if (typeof idleCb === "function") {
-      idleCb(run, { timeout: 1800 });
+      idleCb(run, { timeout: 1600 });
     } else {
-      globalThis.setTimeout(run, 220);
+      globalThis.setTimeout(run, 160);
     }
   };
 
-  window.setTimeout(scheduleNext, 1600);
+  window.setTimeout(scheduleNext, initialDelayMs);
 }
 
+export const LazyDashboard = lazyWithRetry(routeLoaders["/"]);
 export const LazyBudgets = lazyWithRetry(routeLoaders["/budgets"]);
 export const LazyClients = lazyWithRetry(routeLoaders["/clients"]);
 export const LazyExpenses = lazyWithRetry(routeLoaders["/expenses"]);

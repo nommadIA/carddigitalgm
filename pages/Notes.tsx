@@ -13,6 +13,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
+import { getPageCache, setPageCache } from "../lib/pageDataCache";
 import {
   Plus,
   Search,
@@ -67,7 +68,6 @@ import {
   Redo2,
 } from "lucide-react";
 import { Note } from "../types";
-import { generateNotePdf } from "../services/pdfService";
 
 export const HIGHLIGHT_COLORS = [
   { hex: "#fef08a", label: "Amarelo Flúor" },
@@ -131,12 +131,9 @@ import {
   syncAlarmsWithNotes,
 } from "../lib/alarmSystem";
 import { uploadNoteAsset } from "../services/storageService";
-import imageCompression from "browser-image-compression";
 import { GlassTimePicker } from "../components/ui/GlassTimePicker";
 import { GlassDatePicker } from "../components/ui/GlassDatePicker";
 import { openWhatsapp } from "../services/whatsApp";
-
-import jsPDF from "jspdf";
 
 const cardBase =
   "relative rounded-lg border border-[#26262A] bg-[#131315] overflow-hidden transition-all";
@@ -249,8 +246,9 @@ export default function Notes() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [loading, setLoading] = useState(false);
+  const notesCacheKey = `notes:${tenantId || "anon"}`;
+  const [notes, setNotes] = useState<Note[]>(() => getPageCache<Note[]>(notesCacheKey) ?? []);
+  const [loading, setLoading] = useState(() => !getPageCache<Note[]>(notesCacheKey));
   const [searchTerm, setSearchTerm] = useState("");
   const [mainTab, setMainTab] = useState<"ALL" | "NOTE" | "PRODUCTION">("ALL");
   const [noteTab, setNoteTab] = useState<
@@ -793,6 +791,7 @@ export default function Notes() {
           maxWidthOrHeight: 1600,
           useWebWorker: true,
         };
+        const { default: imageCompression } = await import("browser-image-compression");
         const compressedFile = await imageCompression(file, options);
         const url = await uploadNoteAsset(tenantId, compressedFile);
 
@@ -858,7 +857,9 @@ export default function Notes() {
   }, [tenantId]);
 
   async function loadNotes() {
-    setLoading(true);
+    if (!getPageCache<Note[]>(notesCacheKey)) {
+      setLoading(true);
+    }
     try {
       // Buscar todas as notas no banco de dados para garantir restauração de notas de produção e de todas as contas
       const { data, error } = await supabase
@@ -889,6 +890,7 @@ export default function Notes() {
           return n;
         });
         setNotes(mappedData);
+        setPageCache(notesCacheKey, mappedData);
         syncAlarmsWithNotes(mappedData);
         
         const toMigrate = data.filter(n => normalizeStatus(n.status) === "APROVADO" || normalizeStatus(n.status) === "AGUARDANDO");
@@ -1628,6 +1630,7 @@ export default function Notes() {
       if (!settings) {
         settings = { company_name: "CardDigital GM", timbrado_url: "" };
       }
+      const { generateNotePdf } = await import("../services/pdfService");
       await generateNotePdf(note, settings);
     } catch (e: any) {
       alert("Erro ao gerar PDF: " + (e?.message || "Erro desconhecido"));
@@ -3217,6 +3220,7 @@ export default function Notes() {
                                     useWebWorker: true,
                                   };
                                   const uploadedUrls: string[] = [];
+                                  const { default: imageCompression } = await import("browser-image-compression");
                                   for (const file of filesToUpload) {
                                     const compressedFile = await imageCompression(file, options);
                                     const url = await uploadNoteAsset(tenantId, compressedFile);

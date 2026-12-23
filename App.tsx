@@ -1,13 +1,16 @@
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useState, useDeferredValue, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './store/AuthContext';
 import { OfficialBrandingProvider, useOfficialBranding } from './store/OfficialBrandingContext';
 import { GlobalBannersProvider } from './store/GlobalBannersContext';
 import { isRenderableLogoUrl } from './lib/officialBranding';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import { MotionConfig as MotionReactConfig } from 'motion/react';
 import { Loader2 } from 'lucide-react';
 import { fetchSettingsSupabase, applySettingsToDOM, AppSettings } from "./lib/settings";
 import { initGlobalUiSoundListener } from "./lib/audio";
+import { ensureCrystalGlassEngine } from "./lib/crystalGlassEngine";
+import { invalidatePageCache } from "./lib/pageDataCache";
 import ThemeSync from './components/ui/ThemeSync';
 import OfflineIndicator from './components/ui/OfflineIndicator';
 import PwaLifecyclePrompt from './components/ui/PwaLifecyclePrompt';
@@ -17,6 +20,7 @@ import RouteBoundary from './RouteBoundary';
 // Heavy secondary routes are code-split + preloaded on hover/touch/idle (with automatic retry)
 import {
   lazyWithRetry,
+  LazyDashboard,
   LazyBudgets,
   LazyClients,
   LazyExpenses,
@@ -38,10 +42,11 @@ import {
 } from './lib/routePreloader';
 
 // Lazy-loaded shells keep initial boot ultra-light with automatic backoff retry
-const Layout = lazyWithRetry(() => import('./components/ui/Layout'));
+const loadLayout = () => import('./components/ui/Layout');
+const loadDevicePinGate = () => import('./components/auth/DevicePinGate');
+const Layout = lazyWithRetry(loadLayout);
 const Login = lazyWithRetry(() => import('./pages/Login'));
-const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
-const DevicePinGate = lazyWithRetry(() => import('./components/auth/DevicePinGate'));
+const DevicePinGate = lazyWithRetry(loadDevicePinGate);
 
 const PageLoader = () => (
   <div className="w-full min-h-[240px] flex items-center justify-center">
@@ -55,6 +60,8 @@ const BrandedLoader = () => {
     typeof document !== "undefined" &&
     (document.documentElement.classList.contains("light") ||
       document.documentElement.getAttribute("data-theme") === "light");
+  const isMobileViewport =
+    typeof window !== "undefined" && window.innerWidth < 768;
   const introLogo = isLight
     ? (isRenderableLogoUrl(branding.intro_logo_light_url)
         ? branding.intro_logo_light_url
@@ -69,17 +76,19 @@ const BrandedLoader = () => {
         isLight ? "bg-[#F1F4F9] text-[#0F172A]" : "bg-[#0B0B0C] text-white"
       }`}
     >
-      {introLogo ? (
-        <img
-          src={introLogo}
-          alt="Logo Oficial do App"
-          referrerPolicy="no-referrer"
-          className="h-14 max-w-[240px] w-auto object-contain block"
-        />
-      ) : (
-        <div className="w-12 h-12 rounded-2xl bg-[var(--gm-primary,#FE540B)] flex items-center justify-center font-black text-white text-xl">
-          GM
-        </div>
+      {!isMobileViewport && (
+        introLogo ? (
+          <img
+            src={introLogo}
+            alt="Logo Oficial do App"
+            referrerPolicy="no-referrer"
+            className="h-14 max-w-[240px] w-auto object-contain block"
+          />
+        ) : (
+          <div className="w-12 h-12 rounded-2xl bg-[var(--gm-primary,#FE540B)] flex items-center justify-center font-black text-white text-xl">
+            GM
+          </div>
+        )
       )}
       <div className={`flex items-center gap-2.5 text-xs font-semibold ${isLight ? "text-[#475569]" : "text-[#CBD5E1]"}`}>
         <Loader2 size={16} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
@@ -106,15 +115,37 @@ const ProtectedRoute = ({ children }: { children?: React.ReactNode }) => {
 
 const PrivateRoutes = () => {
   const location = useLocation();
+  // Concurrent deferred location: mantém a tela atual 100% viva enquanto um módulo frio carrega,
+  // eliminando definitivamente telas brancas e spinners de carregamento ao trocar de aba.
+  const deferredLocation = useDeferredValue(location);
+  const isRoutePending =
+    location.pathname !== deferredLocation.pathname ||
+    location.search !== deferredLocation.search;
+  const [showTopProgress, setShowTopProgress] = useState(false);
+
+  useEffect(() => {
+    if (!isRoutePending) {
+      setShowTopProgress(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowTopProgress(true), 140);
+    return () => window.clearTimeout(timer);
+  }, [isRoutePending]);
 
   return (
     <ProtectedRoute>
       <Suspense fallback={<BrandedLoader />}>
         <Layout>
-          <div className="grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border">
+          {showTopProgress && (
+            <div aria-hidden="true" className="gm-route-progress" />
+          )}
+          <div
+            key={deferredLocation.pathname}
+            className="gm-ios-screen-enter grid grid-cols-1 w-full max-w-full gap-4 sm:gap-6 box-border"
+          >
             <Suspense fallback={<PageLoader />}>
-              <Routes location={location}>
-                <Route path="/" element={<RouteBoundary title="Dashboard"><Dashboard /></RouteBoundary>} />
+              <Routes location={deferredLocation}>
+                <Route path="/" element={<RouteBoundary title="Dashboard"><LazyDashboard /></RouteBoundary>} />
                 <Route path="/budgets" element={<RouteBoundary title="Orçamentos"><LazyBudgets /></RouteBoundary>} />
                 <Route path="/clients" element={<RouteBoundary title="Clientes"><LazyClients /></RouteBoundary>} />
                 <Route path="/expenses" element={<RouteBoundary title="Despesas"><LazyExpenses /></RouteBoundary>} />
@@ -243,7 +274,15 @@ function BootReady() {
 
     let notifTimer: ReturnType<typeof setTimeout> | null = null;
 
+    if (!userId) {
+      invalidatePageCache();
+    }
+
     if (userId && tenantId) {
+      // Pré-aquece shell em paralelo para zero cascata de carregamento
+      void loadLayout().catch(() => {});
+      void loadDevicePinGate().catch(() => {});
+
       fetchSettingsSupabase(tenantId)
         .then((s) => {
           if (s) {
@@ -290,6 +329,7 @@ function BootReady() {
 
 export default function App() {
   useEffect(() => {
+    ensureCrystalGlassEngine();
     const cleanup = initGlobalUiSoundListener();
     const rafId = requestAnimationFrame(() => window.__GM_APP_READY__?.());
     return () => {
@@ -300,20 +340,22 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="never">
-      <OfficialBrandingProvider>
-        <AuthProvider>
-          <GlobalBannersProvider>
-            <BootReady />
-            <OfflineIndicator />
-            <div className="min-h-screen w-full max-w-full overflow-x-clip">
-              <Router>
-                <AppRoutes />
-                <PwaLifecyclePrompt />
-              </Router>
-            </div>
-          </GlobalBannersProvider>
-        </AuthProvider>
-      </OfficialBrandingProvider>
+      <MotionReactConfig reducedMotion="never">
+        <OfficialBrandingProvider>
+          <AuthProvider>
+            <GlobalBannersProvider>
+              <BootReady />
+              <OfflineIndicator />
+              <div className="min-h-screen w-full max-w-full overflow-x-clip">
+                <Router>
+                  <AppRoutes />
+                  <PwaLifecyclePrompt />
+                </Router>
+              </div>
+            </GlobalBannersProvider>
+          </AuthProvider>
+        </OfficialBrandingProvider>
+      </MotionReactConfig>
     </MotionConfig>
   );
 }

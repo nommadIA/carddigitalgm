@@ -16,16 +16,25 @@ import {
   ExternalLink,
   Sun,
   Moon,
+  Film,
+  Smartphone,
+  Monitor,
+  CloudUpload,
 } from "lucide-react";
 import { useAuth } from "../../store/AuthContext";
 import { useOfficialBranding } from "../../store/OfficialBrandingContext";
 import {
+  DEFAULT_OFFICIAL_DESKTOP_INTRO_VIDEO,
+  DEFAULT_OFFICIAL_MOBILE_INTRO_VIDEO,
   OFFICIAL_BRANDING_SLOT_SPECS,
   OfficialAppBranding,
   OfficialBrandingSlot,
+  isCurrentIntroVideoCloudUrl,
   isEpsFileUrl,
+  isIntroVideoSlot,
   isRenderableLogoUrl,
   saveOfficialBranding,
+  syncDefaultIntroVideosToSupabase,
   uploadOfficialBrandingAssetWithMeta,
 } from "../../lib/officialBranding";
 
@@ -106,6 +115,8 @@ function pickDraft(source: OfficialAppBranding): DraftBranding {
     intro_logo_light_url: source.intro_logo_light_url,
     login_top_logo_url: source.login_top_logo_url,
     login_top_logo_light_url: source.login_top_logo_light_url,
+    intro_video_mobile_url: source.intro_video_mobile_url,
+    intro_video_desktop_url: source.intro_video_desktop_url,
   };
 }
 
@@ -115,6 +126,7 @@ export const OfficialAppLogoSettings: React.FC = () => {
 
   const [draft, setDraft] = useState<DraftBranding>(() => pickDraft(branding));
   const [uploadingSlot, setUploadingSlot] = useState<OfficialBrandingSlot | null>(null);
+  const [syncingIntroVideos, setSyncingIntroVideos] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -132,6 +144,8 @@ export const OfficialAppLogoSettings: React.FC = () => {
     branding.intro_logo_light_url,
     branding.login_top_logo_url,
     branding.login_top_logo_light_url,
+    branding.intro_video_mobile_url,
+    branding.intro_video_desktop_url,
   ]);
 
   if (!isAdmin) return null;
@@ -162,12 +176,13 @@ export const OfficialAppLogoSettings: React.FC = () => {
           user?.email || "gmedificacao@gmail.com"
         );
         setBrandingState(saved);
-        const resizeMessage =
-          uploadResult.resized &&
-          uploadResult.originalWidth &&
-          uploadResult.originalHeight &&
-          uploadResult.finalWidth &&
-          uploadResult.finalHeight
+        const resizeMessage = isIntroVideoSlot(slot)
+          ? "Vídeo de abertura enviado e salvo no Supabase para todos os usuários."
+          : uploadResult.resized &&
+              uploadResult.originalWidth &&
+              uploadResult.originalHeight &&
+              uploadResult.finalWidth &&
+              uploadResult.finalHeight
             ? `Logo reajustado automaticamente de ${uploadResult.originalWidth} × ${uploadResult.originalHeight} px para ${uploadResult.finalWidth} × ${uploadResult.finalHeight} px (tamanho ideal da área) e aplicado com sucesso.`
             : file.name.toLowerCase().endsWith(".eps")
               ? "Arquivo EPS enviado e salvo no banco. Para visualização direta no navegador, recomenda-se também o formato SVG."
@@ -484,9 +499,180 @@ export const OfficialAppLogoSettings: React.FC = () => {
         })}
       </div>
 
+      {/* Vídeo de Abertura (Intro do App) — Smartphone & Desktop */}
+      <div className="bg-[#0D0E12] border border-[var(--color-border-default)] rounded-[16px] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <Film size={16} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+              <h4 className="text-[14.5px] font-bold text-[#F2F2F3]">
+                Vídeo de Abertura (Intro Global)
+              </h4>
+            </div>
+            <p className="text-xs text-[#8B8B92] leading-relaxed">
+              Substitui o logo estático ao abrir o app para todos os usuários, com fade suave de 0,5s no final revelando a tela.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[var(--gm-primary,#FE540B)]/10 border border-[var(--gm-primary,#FE540B)]/25 text-[11px] font-bold text-[var(--gm-primary,#FE540B)] shrink-0">
+            MP4 H.264 · Todos os usuários
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {(
+            [
+              {
+                slot: "intro_video_mobile_url" as OfficialBrandingSlot,
+                label: "Smartphone (9:16)",
+                spec: "1080 × 1920 px",
+                icon: Smartphone,
+                previewUrl: isCurrentIntroVideoCloudUrl(draft.intro_video_mobile_url)
+                  ? draft.intro_video_mobile_url!
+                  : DEFAULT_OFFICIAL_MOBILE_INTRO_VIDEO,
+                isCloudSynced: isCurrentIntroVideoCloudUrl(draft.intro_video_mobile_url),
+                hasDefault: true,
+              },
+              {
+                slot: "intro_video_desktop_url" as OfficialBrandingSlot,
+                label: "Desktop (16:9)",
+                spec: "1920 × 1080 px",
+                icon: Monitor,
+                previewUrl: isCurrentIntroVideoCloudUrl(draft.intro_video_desktop_url)
+                  ? draft.intro_video_desktop_url!
+                  : DEFAULT_OFFICIAL_DESKTOP_INTRO_VIDEO,
+                isCloudSynced: isCurrentIntroVideoCloudUrl(draft.intro_video_desktop_url),
+                hasDefault: true,
+              },
+            ] as const
+          ).map((item) => {
+            const DeviceIcon = item.icon;
+            const isUploading = uploadingSlot === item.slot;
+            return (
+              <div
+                key={item.slot}
+                className="flex flex-col gap-2.5 p-3.5 rounded-[14px] bg-[#121318] border border-[#26262A]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#F2F2F3]">
+                    <DeviceIcon size={14} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-[6px] bg-[#181920] border border-[#26262A] text-[#CBD5E1]">
+                    {item.isCloudSynced
+                      ? "Supabase"
+                      : item.hasDefault
+                        ? "Ativo · 1080p"
+                        : item.spec}
+                  </span>
+                </div>
+
+                <div className="w-full h-[148px] rounded-[12px] border border-[#26262A] bg-black flex items-center justify-center overflow-hidden relative">
+                  {isUploading || (!item.isCloudSynced && syncingIntroVideos) ? (
+                    <div className="flex flex-col items-center gap-2 text-xs text-[#CBD5E1]">
+                      <Loader2 size={18} className="animate-spin text-[var(--gm-primary,#FE540B)]" />
+                      <span>Enviando vídeo para o Supabase...</span>
+                    </div>
+                  ) : item.previewUrl ? (
+                    <video
+                      key={item.previewUrl}
+                      src={item.previewUrl}
+                      muted
+                      loop
+                      autoPlay
+                      playsInline
+                      className="w-full h-full object-contain bg-black"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center text-center gap-1.5 px-4 text-[#94A3B8]">
+                      <Film size={18} />
+                      <span className="text-[11.5px] font-semibold">
+                        Aguardando vídeo
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={(el) => {
+                      fileInputRefs.current[item.slot] = el;
+                    }}
+                    type="file"
+                    accept="video/mp4,video/webm,.mp4,.webm"
+                    onChange={(e) => handleFileChange(item.slot, e)}
+                    className="hidden"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={isUploading || saving || syncingIntroVideos}
+                    onClick={() => fileInputRefs.current[item.slot]?.click()}
+                    className="flex-1 h-9 px-3 rounded-[10px] bg-[#181920] hover:bg-[#222430] border border-[#26262A] hover:border-[var(--gm-primary,#FE540B)]/60 text-[#F2F2F3] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                  >
+                    <Upload size={13.5} className="text-[var(--gm-primary,#FE540B)] shrink-0" />
+                    <span>{item.previewUrl ? "Substituir vídeo" : "Subir vídeo"}</span>
+                  </button>
+
+                  {!item.isCloudSynced && (
+                    <button
+                      type="button"
+                      disabled={isUploading || saving || syncingIntroVideos}
+                      onClick={async () => {
+                        setSyncingIntroVideos(true);
+                        setFeedback(null);
+                        try {
+                          const synced = await syncDefaultIntroVideosToSupabase(
+                            { ...branding, ...draft },
+                            user?.email || "gmedificacao@gmail.com",
+                            true
+                          );
+                          if (synced) {
+                            setBrandingState(synced);
+                            setDraft(pickDraft(synced));
+                            setFeedback({
+                              type: "success",
+                              message: "Vídeos de intro (Mobile e Desktop) salvos no Supabase e sincronizados para todos os usuários.",
+                            });
+                          }
+                        } catch (err: any) {
+                          setFeedback({
+                            type: "error",
+                            message: err?.message || "Não foi possível sincronizar os vídeos no Supabase.",
+                          });
+                        } finally {
+                          setSyncingIntroVideos(false);
+                        }
+                      }}
+                      className="h-9 px-3 rounded-[10px] bg-[var(--gm-primary,#FE540B)]/15 hover:bg-[var(--gm-primary,#FE540B)]/25 border border-[var(--gm-primary,#FE540B)]/40 text-[var(--gm-primary,#FE540B)] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                      title="Salvar vídeos otimizados no banco Supabase"
+                    >
+                      <CloudUpload size={13.5} className="shrink-0" />
+                      <span>Salvar nuvem</span>
+                    </button>
+                  )}
+
+                  {draft[item.slot] && (
+                    <button
+                      type="button"
+                      disabled={isUploading || saving || syncingIntroVideos}
+                      onClick={() => handleRemoveSlot(item.slot)}
+                      className="h-9 px-2.5 rounded-[10px] bg-transparent hover:bg-rose-500/10 border border-[#26262A] hover:border-rose-500/35 text-[#8B8B92] hover:text-rose-400 text-[12px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                      title={`Remover vídeo ${item.label}`}
+                      aria-label={`Remover vídeo ${item.label}`}
+                    >
+                      <Trash2 size={13} className="shrink-0" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Nota informativa */}
       <div className="text-xs text-[#8B8B92] pt-2 border-t border-[var(--color-border-default)] flex flex-wrap items-center justify-between gap-2">
-        <span>Formatos aceitos: SVG (vetorial puro), WEBP, PNG, JPG (reajustados automaticamente ao tamanho ideal) e EPS até 10 MB.</span>
+        <span>Formatos aceitos: SVG, WEBP, PNG, JPG, EPS (até 10 MB) e vídeos de abertura MP4/WEBM (até 15 MB).</span>
         {branding.updated_at && (
           <span className="text-[11px] tabular-nums text-[#64748B]">
             Atualizado em {new Date(branding.updated_at).toLocaleString("pt-BR")}

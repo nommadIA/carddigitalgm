@@ -164,7 +164,8 @@ export const syncAlarmsWithBudgets = (budgets: any[]) => {
 
     const isApprovedOrProd = normStatus === "APROVADO" || normStatus === "PRODUCAO";
     
-    if (isApprovedOrProd && !budget.deleted_at) {
+    const isDeletedBudget = Boolean(budget.deleted_at) || budget.is_deleted === true || rawStatus === "LIXEIRA";
+    if (isApprovedOrProd && !isDeletedBudget) {
       // Check if the user has disabled alarms for this budget entirely
       const existingForBudget = budgetAlarms.filter(a => a.budgetId === budget.id);
       const isManuallyDisabled = existingForBudget.length > 0 && existingForBudget.some(a => !a.active);

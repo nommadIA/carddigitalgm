@@ -1217,7 +1217,7 @@ button.secondary svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-f
   height: 18px !important;
 }
 
-button svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg),
+button:not(.gm-gsb-item):not(.gm-gsb-tog):not(.gm-gsb-back) svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg),
 .tc-pill-btn svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg),
 .forge-btn svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg),
 .tc-pill-btn__icon,
@@ -1233,7 +1233,7 @@ button.secondary svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-f
   transition: color 120ms ease, stroke 120ms ease !important;
 }
 
-button:hover svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg):not(.gm-btn-plus-black):not(.gm-btn-plus-rotate):not(.rotate-90),
+button:not(.gm-gsb-item):not(.gm-gsb-tog):not(.gm-gsb-back):hover svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg):not(.gm-btn-plus-black):not(.gm-btn-plus-rotate):not(.rotate-90),
 .tc-pill-btn:hover svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg):not(.gm-btn-plus-black):not(.gm-btn-plus-rotate):not(.rotate-90),
 .tc-pill-btn:hover .tc-pill-btn__icon,
 .gm-btn:hover svg:not(.whatsapp-icon):not([data-icon="whatsapp"]):not([data-fill="true"]):not(.gm-google-logo-svg):not(.gm-btn-plus-black):not(.gm-btn-plus-rotate):not(.rotate-90),
@@ -4420,8 +4420,8 @@ a svg {
 
 /* Individual hover scale on button/action icon only (never container/group wide) */
 .gm-btn:hover svg,
-button:hover svg,
-a:hover svg,
+button:not(.gm-gsb-item):not(.gm-gsb-tog):not(.gm-gsb-back):hover svg,
+a:not(.gm-gsb-item):not(.gm-gsb-head):not(.gm-gsb-sub):hover svg,
 .gm-budget-action-btn:hover svg,
 button.gm-budget-action-btn:hover svg,
 .btn-action-edit:hover svg,
@@ -4439,8 +4439,8 @@ a:hover svg.group-hover\:rotate-180 {
 }
 
 .gm-btn:active svg,
-button:active svg,
-a:active svg,
+button:not(.gm-gsb-item):not(.gm-gsb-tog):not(.gm-gsb-back):active svg,
+a:not(.gm-gsb-item):not(.gm-gsb-head):not(.gm-gsb-sub):active svg,
 .gm-budget-action-btn:active svg {
   transform: scale(0.92) !important;
 }
@@ -13627,10 +13627,10 @@ html .gm-mobile-header.gm-mobile-header--capsule,
   box-shadow: none !important;
 }
 
-/* Floating Stadium Pill Bottom Navigation Bar (legacy — excluído de .gm-bar-ios) */
-html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios),
-html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios),
-.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) {
+/* Floating Stadium Pill Bottom Navigation Bar (legacy — excluído de .gm-bar-ios e .gm-mag-dock) */
+html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock),
+html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock),
+.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) {
   left: 12px !important;
   right: 12px !important;
   width: auto !important;
@@ -13647,9 +13647,9 @@ html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios),
   box-shadow: none !important;
 }
 
-html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a,
-html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a,
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item {
+html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a,
+html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a,
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item {
   border: 1px solid transparent !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -13657,26 +13657,26 @@ nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item {
   border-radius: var(--radius-step8) !important;
 }
 
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a::before,
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a::after,
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item::before,
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item::after {
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a::before,
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a::after,
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item::before,
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item::after {
   content: none !important;
   display: none !important;
   border: none !important;
   box-shadow: none !important;
 }
 
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item svg:not(.gm-bottom-nav-lock),
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item svg.lucide:not(.gm-bottom-nav-lock) {
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item svg:not(.gm-bottom-nav-lock),
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item svg.lucide:not(.gm-bottom-nav-lock) {
   color: var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B))) !important;
   stroke: var(--gm-menu-icon, var(--gm-menu-primary, var(--gm-primary, #FE540B))) !important;
 }
 
-/* Active Solid Pill inside Floating Bottom Nav (legacy — excluído de .gm-bar-ios) */
-html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a.is-active,
-html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a.is-active,
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item.is-active {
+/* Active Solid Pill inside Floating Bottom Nav (legacy — excluído de .gm-bar-ios e .gm-mag-dock) */
+html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a.is-active,
+html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a.is-active,
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item.is-active {
   background: var(--gm-primary, #FE540B) !important;
   border: 1px solid var(--gm-primary, #FE540B) !important;
   border-radius: var(--radius-step8) !important;
@@ -13684,9 +13684,9 @@ nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item.i
   color: #FFFFFF !important;
 }
 
-html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a.is-active svg,
-html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) a.is-active svg,
-nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item.is-active svg {
+html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a.is-active svg,
+html nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) a.is-active svg,
+nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item.is-active svg {
   color: #FFFFFF !important;
   stroke: #FFFFFF !important;
 }
@@ -13881,45 +13881,79 @@ svg.lucide {
   transition: background-color 180ms ease;
 }
 
+@keyframes gmGsbMinimizeIconScale {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(1.30);
+  }
+  64% {
+    transform: scale(0.92);
+  }
+  84% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .gm-gsb-wrap {
   display: none;
 }
 
 @media (min-width: 768px) {
   .gm-gsb-wrap {
-    --gsb-spring: cubic-bezier(0.22, 1, 0.36, 1);
-    --gsb-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    --gsb-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --gsb-smooth: cubic-bezier(0.65, 0, 0.35, 1);
     --gsb-accent: var(--gm-primary, #FE540B);
     --gsb-accent-hi: var(--gm-accent, #FF7A38);
-    --gsb-mute: #94A3B8;
-    --gsb-line: #232530;
+    --gsb-mute: rgba(255, 255, 255, 0.62);
+    --gsb-line: rgba(255, 255, 255, 0.18);
     position: sticky;
     top: 62px;
     height: calc(100vh - 62px);
     flex: none;
     display: flex;
     align-items: stretch;
-    padding: 14px 20px 14px 14px;
+    padding: 12px 14px 12px 12px;
     z-index: 60;
     user-select: none;
   }
 
   .gm-gsb {
     position: relative;
-    width: 90px;
+    width: 78px;
     height: 100%;
     max-height: 100%;
     display: flex;
     flex-direction: column;
-    border-radius: 30px;
+    border-radius: 39px;
     transition:
-      width 240ms var(--gsb-smooth),
-      border-radius 240ms var(--gsb-smooth);
+      width 0.55s var(--gsb-smooth),
+      border-radius 0.55s var(--gsb-smooth);
   }
 
   .gm-gsb.open {
-    width: 308px;
-    border-radius: 26px;
+    width: 268px;
+    border-radius: 32px;
+  }
+
+  @media (min-width: 1440px) {
+    .gm-gsb-wrap {
+      padding: 14px 20px 14px 14px;
+    }
+
+    .gm-gsb {
+      width: 82px;
+      border-radius: 41px;
+    }
+
+    .gm-gsb.open {
+      width: 292px;
+      border-radius: 34px;
+    }
   }
 
   .gm-gsb-glass {
@@ -13931,13 +13965,37 @@ svg.lucide {
     display: flex;
     flex-direction: column;
     border-radius: inherit;
-    background: #121318;
-    border: 1px solid var(--color-border-default);
-    box-shadow: none !important;
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.04) 40%,
+      rgba(255, 255, 255, 0.07)
+    );
+    -webkit-backdrop-filter: blur(24px) saturate(1.3);
+    backdrop-filter: blur(24px) saturate(1.3);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow:
+      0 30px 70px rgba(0, 0, 0, 0.45),
+      inset 0 1px 1px rgba(255, 255, 255, 0.46),
+      inset 1px 1px 1px rgba(255, 255, 255, 0.18),
+      inset -1px -1px 1px rgba(255, 255, 255, 0.14) !important;
     overflow: hidden;
   }
 
-  .gm-gsb-glass::before,
+  .gm-gsb-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 10, 16, 0.62);
+    transition: background 0.6s;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  html.gm-has-bg:not(.light):not([data-theme="light"]):not(.gm-light) .gm-gsb-glass::before {
+    background: rgba(16, 14, 12, 0.38);
+  }
+
   .gm-gsb-glass::after {
     display: none;
   }
@@ -13949,7 +14007,7 @@ svg.lucide {
     min-height: 0;
     display: grid;
     grid-template-columns: 100% 100%;
-    transition: transform 240ms var(--gsb-smooth);
+    transition: transform 0.5s var(--gsb-smooth);
   }
 
   .gm-gsb.msgs .gm-gsb-views {
@@ -13958,7 +14016,7 @@ svg.lucide {
 
   .gm-gsb-pane {
     position: relative;
-    padding: 12px 12px 10px;
+    padding: 14px 12px 12px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -13967,7 +14025,7 @@ svg.lucide {
   }
 
   .gm-gsb:not(.open) .gm-gsb-pane {
-    padding: 12px 10px 10px;
+    padding: 14px 10px 12px;
   }
 
   .gm-gsb-pane > * {
@@ -13991,27 +14049,27 @@ svg.lucide {
     visibility: hidden;
   }
 
-  /* Crisp Protruding Circular Toggle Button (Zero Heavy Shadow) */
+  /* Protruding Circular Toggle Button with Reference Spring Bounce */
   .gm-gsb-tog {
     position: absolute;
-    right: -17px;
-    top: 17px;
+    right: -18px;
+    top: 22px;
     z-index: 8;
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     background: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #E2E8F0;
+    color: #111111;
+    border: 0;
     cursor: pointer;
     display: grid;
     place-items: center;
-    box-shadow: none !important;
-    transition: transform 200ms var(--gsb-spring), background-color 160ms ease, color 160ms ease;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) !important;
+    transition: transform 0.45s var(--gsb-spring), background-color 0.2s ease, color 0.2s ease;
   }
 
   .gm-gsb-tog svg {
-    transition: transform 240ms var(--gsb-smooth);
+    transition: transform 0.55s var(--gsb-smooth);
   }
 
   .gm-gsb.open .gm-gsb-tog svg {
@@ -14019,10 +14077,7 @@ svg.lucide {
   }
 
   .gm-gsb-tog:hover {
-    transform: scale(1.1);
-    background: var(--gsb-accent);
-    border-color: var(--gsb-accent);
-    color: #FFFFFF;
+    transform: scale(1.18);
   }
 
   /* Sidebar Header */
@@ -14031,29 +14086,35 @@ svg.lucide {
     z-index: 2;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 10px 10px 2px;
+    gap: 12px;
+    padding: 0 8px 12px 4px;
     text-decoration: none;
     color: #FFFFFF;
+    transition: padding 0.45s var(--gsb-smooth);
   }
 
   .gm-gsb:not(.open) .gm-gsb-head {
-    justify-content: center;
-    padding: 0 0 10px 0;
-    gap: 0;
+    padding: 0 0 12px 6px;
+  }
+
+  @media (min-width: 1440px) {
+    .gm-gsb:not(.open) .gm-gsb-head {
+      padding: 0 0 12px 8px;
+    }
   }
 
   .gm-gsb-logo {
     flex: none;
-    width: 54px;
-    height: 54px;
+    width: 50px;
+    height: 50px;
     border-radius: 50%;
     display: grid;
     place-items: center;
     overflow: hidden;
     background: #FFFFFF;
     border: 2px solid var(--gsb-accent);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--gsb-accent) 36%, transparent) !important;
+    transition: width 0.45s var(--gsb-smooth), height 0.45s var(--gsb-smooth);
   }
 
   .gm-gsb:not(.open) .gm-gsb-logo {
@@ -14063,12 +14124,13 @@ svg.lucide {
 
   .gm-gsb-fade {
     opacity: 0;
-    transform: translateX(-8px);
+    transform: translateX(-12px);
     transition:
-      opacity 160ms ease,
-      transform 200ms var(--gsb-smooth);
+      opacity 0.25s,
+      transform 0.35s var(--gsb-smooth);
     white-space: nowrap;
     min-width: 0;
+    pointer-events: none;
   }
 
   .gm-gsb-head .gm-gsb-fade {
@@ -14079,14 +14141,11 @@ svg.lucide {
     justify-content: center;
   }
 
-  .gm-gsb:not(.open) .gm-gsb-fade {
-    display: none;
-  }
-
   .gm-gsb.open .gm-gsb-fade {
     opacity: 1;
     transform: none;
-    transition-delay: 40ms;
+    transition-delay: 0.18s;
+    pointer-events: auto;
   }
 
   .gm-gsb-head-title {
@@ -14112,14 +14171,18 @@ svg.lucide {
   }
 
   .gm-gsb-sec {
-    margin: 5px 0 2px 12px;
-    font-size: 9.5px;
-    font-weight: 700;
-    letter-spacing: 0.13em;
-    color: #64748B;
-    height: 13px;
-    line-height: 13px;
-    transition: opacity 160ms ease;
+    margin: 6px 0 3px 14px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: rgba(255, 255, 255, 0.5);
+    height: 14px;
+    line-height: 14px;
+    overflow: hidden;
+    transition:
+      height 0.35s var(--gsb-smooth),
+      margin 0.35s var(--gsb-smooth),
+      opacity 0.25s ease;
   }
 
   .gm-gsb-nav > .gm-gsb-main-links > .gm-gsb-group:first-of-type .gm-gsb-sec {
@@ -14127,25 +14190,21 @@ svg.lucide {
   }
 
   .gm-gsb:not(.open) .gm-gsb-sec {
-    display: none;
+    height: 0;
+    margin: 0;
+    opacity: 0;
   }
 
-  /* Nav Container — Compact vertical rhythm so all sections fit cleanly without scrolling */
+  /* Nav Container */
   .gm-gsb-nav {
     position: relative;
-    z-index: 20;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 4px;
-    margin: 0 -8px;
-    padding: 2px 8px 6px;
+    padding: 2px 0 6px;
     scroll-padding-block: 6px;
-  }
-
-  .gm-gsb:not(.open) .gm-gsb-nav {
-    margin: 0 -6px;
-    padding: 2px 6px 6px;
   }
 
   .gm-gsb-main-links {
@@ -14153,72 +14212,86 @@ svg.lucide {
     display: flex;
     flex-direction: column;
     justify-content: space-evenly;
-    gap: 1px;
+    gap: 2px;
     min-height: min-content;
   }
 
   .gm-gsb-group {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
   }
 
+  /* Reference Sliding Spring Hover Highlight Pill */
   .gm-gsb-hl {
     position: absolute;
     left: 0;
-    right: 0;
     top: 0;
-    height: clamp(30px, 3.6vh, 36px);
-    border-radius: 13px;
-    background: rgba(255, 255, 255, 0.07);
+    width: 100%;
+    height: clamp(32px, 3.8vh, 38px);
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.10);
     opacity: 0;
     pointer-events: none;
+    z-index: 0;
     transition:
-      transform 340ms cubic-bezier(0.34, 1.38, 0.64, 1),
-      height 200ms var(--gsb-smooth),
-      opacity 140ms ease;
+      transform 0.5s var(--gsb-spring),
+      opacity 0.25s,
+      height 0.35s var(--gsb-smooth),
+      left 0.35s var(--gsb-smooth),
+      width 0.35s var(--gsb-smooth);
   }
 
   .gm-gsb-item {
     position: relative;
-    z-index: 25;
+    z-index: 1;
     display: flex;
     align-items: center;
-    gap: 11px;
-    height: clamp(30px, 3.6vh, 36px);
-    padding: 0 12px;
-    border-radius: 13px;
+    gap: 13px;
+    height: clamp(33px, 3.9vh, 40px);
+    padding: 0 14px;
+    border-radius: 9999px;
     text-align: left;
-    font-size: clamp(13px, 1.45vh, 14px);
-    font-weight: 600;
+    font-size: clamp(13px, 1.48vh, 14.5px);
+    font-weight: 500;
     letter-spacing: -0.01em;
     width: 100%;
-    color: #E2E8F0;
+    color: rgba(255, 255, 255, 0.92);
     background: transparent;
-    border: 0;
+    border: 1px solid transparent;
     cursor: pointer;
     text-decoration: none;
-    transition: background-color 160ms ease, color 160ms ease;
+    transition:
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.25s ease,
+      color 0.2s ease,
+      padding 0.45s var(--gsb-smooth);
   }
 
   .gm-gsb:not(.open) .gm-gsb-item {
-    width: 48px;
-    height: clamp(34px, 4.1vh, 42px);
-    padding: 0;
-    margin: 0 auto;
-    justify-content: center;
-    gap: 0;
-    border-radius: 13px;
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 9999px;
+  }
+
+  @media (min-width: 1440px) {
+    .gm-gsb:not(.open) .gm-gsb-item {
+      padding: 0 20px;
+    }
   }
 
   .gm-gsb-item svg.gm-gsb-ico {
     flex: none;
-    width: 18px;
-    height: 18px;
-    color: #CBD5E1;
+    width: 19px;
+    height: 19px;
+    color: rgba(255, 255, 255, 0.88);
     stroke: currentColor;
     transform-origin: center;
-    transition: transform 240ms var(--gsb-spring), color 160ms ease;
+    will-change: transform;
+    transition:
+      transform 0.44s var(--gsb-spring),
+      color 0.2s ease !important;
   }
 
   .gm-gsb:not(.open) .gm-gsb-item svg.gm-gsb-ico {
@@ -14226,12 +14299,22 @@ svg.lucide {
     height: 20px;
   }
 
-  /* Active Sidebar Item — Solid Vibrant Orange + Crisp Pure White Text & Icon */
+  /* Active Sidebar Item — Matching Container Glass Capsule with Extra Specular Highlight */
   .gm-gsb-item.on {
-    background: var(--gsb-accent) !important;
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(255, 255, 255, 0.13) 44%,
+      rgba(255, 255, 255, 0.19) 100%
+    ) !important;
+    border: 1px solid rgba(255, 255, 255, 0.30) !important;
     color: #FFFFFF !important;
     font-weight: 700 !important;
-    box-shadow: none !important;
+    box-shadow:
+      0 10px 26px -8px rgba(0, 0, 0, 0.44),
+      inset 0 1px 1px rgba(255, 255, 255, 0.62),
+      inset 1px 1px 1px rgba(255, 255, 255, 0.26),
+      inset -1px -1px 1px rgba(255, 255, 255, 0.18) !important;
   }
 
   .gm-gsb-item.on svg.gm-gsb-ico,
@@ -14246,14 +14329,83 @@ svg.lucide {
     color: #FFFFFF !important;
   }
 
+  /* Logo stays static (zero scale on hover or while minimizing) */
+  .gm-gsb-head .gm-gsb-logo {
+    transition:
+      width 0.45s var(--gsb-smooth),
+      height 0.45s var(--gsb-smooth) !important;
+  }
+
+  .gm-gsb-head:hover .gm-gsb-logo,
+  .gm-gsb:not(.open) .gm-gsb-head:hover .gm-gsb-logo,
+  .gm-gsb.open .gm-gsb-head:hover .gm-gsb-head-title,
+  .gm-gsb.minimizing .gm-gsb-logo {
+    transform: none !important;
+    animation: none !important;
+  }
+
+  /* Simultaneous Spring Hover Scale on Menu Item Icons & Labels (Open + Collapsed + Minimizing) */
+  .gm-gsb-item .gm-gsb-lab {
+    display: inline-block;
+    transform-origin: left center;
+    will-change: transform;
+    transition:
+      transform 0.44s var(--gsb-spring),
+      opacity 0.25s ease,
+      color 0.2s ease !important;
+  }
+
+  .gm-gsb.open .gm-gsb-item .gm-gsb-lab {
+    transition:
+      transform 0.44s var(--gsb-spring) 0s,
+      opacity 0.25s ease 0.18s,
+      color 0.2s ease 0s !important;
+  }
+
+  .gm-gsb.open .gm-gsb-item:hover .gm-gsb-lab {
+    transform: translateX(5px) scale(1.10) !important;
+  }
+
+  .gm-gsb.open .gm-gsb-item:hover svg.gm-gsb-ico {
+    transform: scale(1.23) !important;
+  }
+
+  .gm-gsb:not(.open) .gm-gsb-item:hover:not(.on) {
+    background: rgba(255, 255, 255, 0.10);
+  }
+
+  .gm-gsb:not(.open) .gm-gsb-item:hover svg.gm-gsb-ico {
+    transform: scale(1.29) !important;
+  }
+
+  .gm-gsb-item:active svg.gm-gsb-ico {
+    transform: scale(0.92) !important;
+    transition-duration: 90ms !important;
+  }
+
+  .gm-gsb.open .gm-gsb-item:active .gm-gsb-lab {
+    transform: translateX(2px) scale(0.97) !important;
+    transition-duration: 90ms !important;
+  }
+
+  /* Spring Icon Scale Pulse while Sidebar Modal is Minimizing */
+  .gm-gsb.minimizing .gm-gsb-item svg.gm-gsb-ico {
+    animation: gmGsbMinimizeIconScale 0.56s cubic-bezier(0.34, 1.56, 0.64, 1) both !important;
+  }
+
+  .gm-gsb-item:hover:not(.on) svg.gm-gsb-ico,
+  .gm-gsb-item:hover:not(.on) .gm-gsb-lab {
+    color: #FFFFFF;
+  }
+
   /* Bottom System Utilities Section */
   .gm-gsb-utils {
     flex: none;
-    padding-top: 5px;
+    padding-top: 6px;
     border-top: 1px solid var(--gsb-line);
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
   }
 
   .gm-gsb:not(.open) .gm-gsb-utils {
@@ -14275,67 +14427,15 @@ svg.lucide {
     color: #FDA4AF;
   }
 
-  .gm-gsb-item .gm-gsb-lab {
-    display: inline-block;
-    transform-origin: left center;
-    will-change: transform;
-    transition: transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1), color 160ms ease;
-  }
-
-  .gm-gsb.open .gm-gsb-item .gm-gsb-lab {
-    transition-delay: 0s;
-  }
-
-  .gm-gsb-item svg.gm-gsb-ico {
-    will-change: transform;
-    transition: transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1), color 160ms ease;
-  }
-
-  .gm-gsb-item:hover:not(.on) svg.gm-gsb-ico {
-    color: var(--gsb-accent-hi);
-    transform: translateY(-1px) scale(1.1);
-  }
-
-  .gm-gsb-item:hover:not(.on) .gm-gsb-lab {
-    color: #FFFFFF;
-    transform: translateX(4px);
-  }
-
-  .gm-gsb-item:hover.pop svg.gm-gsb-ico {
-    animation: gmGsbIconElastic 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-
-  .gm-gsb-item:hover.pop .gm-gsb-lab {
-    animation: gmGsbTextElastic 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-
-  @keyframes gmGsbIconElastic {
-    0%   { transform: translateY(0) scale(1) rotate(0deg); }
-    24%  { transform: translateY(-2.5px) scale(1.18, 0.92) rotate(-6deg); }
-    48%  { transform: translateY(0.5px) scale(0.94, 1.08) rotate(3.5deg); }
-    72%  { transform: translateY(-1.5px) scale(1.09, 0.97) rotate(-1.5deg); }
-    88%  { transform: translateY(-0.5px) scale(1.03, 1.01) rotate(0.5deg); }
-    100% { transform: translateY(-1px) scale(1.07) rotate(0deg); }
-  }
-
-  @keyframes gmGsbTextElastic {
-    0%   { transform: translateX(0) scale(1, 1); }
-    26%  { transform: translateX(7px) scale(1.035, 0.975); }
-    50%  { transform: translateX(2px) scale(0.985, 1.018); }
-    74%  { transform: translateX(5px) scale(1.012, 0.994); }
-    90%  { transform: translateX(3.5px) scale(0.998, 1.002); }
-    100% { transform: translateX(4px) scale(1, 1); }
-  }
-
   .gm-gsb-badge {
     margin-left: auto;
     font-size: 12px;
     font-weight: 700;
     padding: 2px 9px;
-    border-radius: 10px;
-    background: #1E202B;
-    border: 1px solid #2D3040;
-    color: #CBD5E1;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: #FFFFFF;
     font-variant-numeric: tabular-nums;
   }
 
@@ -14346,19 +14446,19 @@ svg.lucide {
   }
 
   .gm-gsb-item.on .gm-gsb-badge.accent {
-    background: #FFFFFF !important;
-    color: var(--gsb-accent) !important;
+    background: var(--gsb-accent) !important;
+    color: #FFFFFF !important;
   }
 
   .gm-gsb-dot {
     position: absolute;
-    right: 9px;
+    left: 33px;
     top: 9px;
     width: 9px;
     height: 9px;
     border-radius: 50%;
     background: var(--gsb-accent);
-    border: 2px solid #121318;
+    box-shadow: 0 0 0 3px rgba(20, 20, 20, 0.5) !important;
   }
 
   .gm-gsb.open .gm-gsb-dot {
@@ -14374,8 +14474,8 @@ svg.lucide {
   .gm-gsb-chev {
     margin-left: auto;
     flex: none;
-    transition: transform 240ms var(--gsb-spring);
-    color: #94A3B8;
+    transition: transform 0.5s var(--gsb-spring);
+    color: rgba(255, 255, 255, 0.72);
   }
 
   .gm-gsb-proj.closed .gm-gsb-chev {
@@ -14385,34 +14485,74 @@ svg.lucide {
   .gm-gsb-subs {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 240ms var(--gsb-smooth);
+    opacity: 1;
+    transition:
+      grid-template-rows 0.45s var(--gsb-smooth),
+      opacity 0.25s ease;
   }
 
   .gm-gsb-proj.closed + .gm-gsb-subs,
   .gm-gsb:not(.open) .gm-gsb-subs {
     grid-template-rows: 0fr;
+    opacity: 0;
   }
 
   .gm-gsb-subs > div {
+    position: relative;
     overflow: hidden;
-    padding-left: 36px;
+    padding-left: 34px;
+    padding-top: 2px;
+    padding-bottom: 2px;
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
+  }
+
+  .gm-gsb-subs > div::before {
+    content: "";
+    position: absolute;
+    left: 21px;
+    top: 4px;
+    bottom: 12px;
+    width: 1px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.12) 85%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+    pointer-events: none;
   }
 
   .gm-gsb-sub {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 10px;
-    height: clamp(23px, 2.7vh, 28px);
-    font-size: 12.5px;
+    height: clamp(27px, 3.1vh, 32px);
+    font-size: 13px;
     font-weight: 500;
-    color: #CBD5E1;
+    color: rgba(255, 255, 255, 0.82);
     text-decoration: none;
-    border-radius: 10px;
-    padding: 0 10px 0 4px;
-    transition: color 150ms ease, background-color 150ms ease;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    padding: 0 12px 0 10px;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .gm-gsb-sub::before {
+    content: "";
+    position: absolute;
+    left: -13px;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    transform: translateY(-100%);
+    border-left: 1px solid rgba(255, 255, 255, 0.16);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    border-bottom-left-radius: 6px;
+    pointer-events: none;
   }
 
   .gm-gsb-sub i {
@@ -14420,31 +14560,44 @@ svg.lucide {
     height: 8px;
     border-radius: 50%;
     flex: none;
-    transition: transform 240ms var(--gsb-spring);
+    transform-origin: center;
+    transition: transform 0.44s var(--gsb-spring) !important;
+  }
+
+  .gm-gsb-sub:hover i {
+    transform: scale(1.43) !important;
   }
 
   .gm-gsb-sub span {
     display: inline-block;
     transform-origin: left center;
-    transition: transform 240ms var(--gsb-spring);
+    transition: transform 0.44s var(--gsb-spring), color 0.2s ease !important;
+  }
+
+  .gm-gsb-sub:hover span {
+    transform: translateX(5px) scale(1.10) !important;
   }
 
   .gm-gsb-sub:hover,
   .gm-gsb-sub.on {
     color: #FFFFFF;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .gm-gsb-sub.on {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.11) 46%,
+      rgba(255, 255, 255, 0.16) 100%
+    ) !important;
+    border: 1px solid rgba(255, 255, 255, 0.26) !important;
     color: var(--gsb-accent-hi);
-  }
-
-  .gm-gsb-sub:hover i {
-    animation: gmGsbIconElastic 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-
-  .gm-gsb-sub:hover span {
-    animation: gmGsbTextElastic 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    box-shadow:
+      0 8px 18px -8px rgba(0, 0, 0, 0.38),
+      inset 0 1px 1px rgba(255, 255, 255, 0.54),
+      inset 1px 1px 1px rgba(255, 255, 255, 0.20),
+      inset -1px -1px 1px rgba(255, 255, 255, 0.14) !important;
   }
 
   /* Notifications Sub-View (Pane 2) */
@@ -14456,28 +14609,27 @@ svg.lucide {
   }
 
   .gm-gsb-back {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 1px solid var(--gsb-line);
-    background: #181A22;
+    background: transparent;
     color: #FFFFFF;
     display: grid;
     place-items: center;
     cursor: pointer;
     flex: none;
-    transition: transform 200ms var(--gsb-spring), background-color 150ms ease;
+    transition: transform 0.45s var(--gsb-spring), background-color 0.2s ease;
   }
 
   .gm-gsb-back:hover {
-    transform: scale(1.08);
-    background: var(--gsb-accent);
-    border-color: var(--gsb-accent);
+    transform: scale(1.15);
+    background: rgba(255, 255, 255, 0.12);
   }
 
   .gm-gsb-mhead h2 {
     margin: 0;
-    font-size: 19px;
+    font-size: 20px;
     font-weight: 700;
     color: #FFFFFF;
     letter-spacing: -0.02em;
@@ -14494,30 +14646,30 @@ svg.lucide {
     gap: 12px;
     align-items: center;
     padding: 10px 8px;
-    border-radius: 16px;
+    border-radius: 20px;
     cursor: pointer;
-    transition: background-color 150ms ease;
+    transition: background-color 0.2s ease;
   }
 
   .gm-gsb-msg:hover {
-    background: #181A22;
+    background: rgba(255, 255, 255, 0.10);
   }
 
   .gm-gsb-ini {
     flex: none;
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     display: grid;
     place-items: center;
     color: #FFFFFF;
     font-weight: 800;
     font-size: 14px;
-    transition: transform 200ms var(--gsb-spring);
+    transition: transform 0.45s var(--gsb-spring);
   }
 
   .gm-gsb-msg:hover .gm-gsb-ini {
-    transform: scale(1.08);
+    transform: scale(1.16);
   }
 
   .gm-gsb-msg b {
@@ -14550,8 +14702,8 @@ svg.lucide {
 
   .gm-gsb-new {
     margin-top: 14px;
-    height: 46px;
-    border-radius: 16px;
+    height: 48px;
+    border-radius: 24px;
     border: 0;
     cursor: pointer;
     background: var(--gsb-accent);
@@ -14559,33 +14711,37 @@ svg.lucide {
     font-weight: 700;
     font-size: 14px;
     width: 100%;
-    transition: transform 180ms var(--gsb-spring), filter 150ms ease;
+    transition: transform 0.45s var(--gsb-spring), filter 0.15s ease;
   }
 
   .gm-gsb-new:hover {
-    transform: scale(1.02);
+    transform: scale(1.04);
     filter: brightness(1.06);
   }
 }
 
-/* Floating Solid Tooltip when Sidebar is Collapsed */
+/* Floating Frosted Tooltip when Sidebar is Collapsed (Reference Spring Glide) */
 .gm-gsb-tip {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 10020;
   pointer-events: none;
-  padding: 9px 15px;
-  border-radius: 12px;
-  background: #111216;
-  color: #FFFFFF;
-  border: 1px solid #2A2D3A;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #1D1D1D;
+  border: 1px solid rgba(255, 255, 255, 0.55);
   font-size: 13.5px;
   font-weight: 600;
-  box-shadow: none !important;
+  letter-spacing: -0.01em;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.30) !important;
+  opacity: 0;
   transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 140ms ease;
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.2s ease;
   white-space: nowrap;
 }
 
@@ -14871,31 +15027,32 @@ html.light .gm-hero-toolbar .gm-viewmode-btn-active svg {
 /* Chave Modo Claro / Escuro dentro da Sidebar (SISTEMA) */
 .gm-gsb-switch {
   margin-left: auto;
-  width: 42px;
-  height: 24px;
+  width: 44px;
+  height: 26px;
   border-radius: 9999px;
-  padding: 2px;
+  padding: 3px;
   display: inline-flex;
   align-items: center;
-  background: #232530;
-  border: 1px solid #323544;
-  transition: background-color 200ms ease, border-color 200ms ease;
+  background: rgba(255, 255, 255, 0.22);
+  border: 0;
+  transition: background 0.3s ease;
   flex: none;
 }
 
 .gm-gsb-switch-knob {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #FFFFFF;
   box-shadow: none !important;
   transform: translateX(0);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  transition:
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.3s ease;
 }
 
 .gm-gsb-switch.is-light {
   background: var(--gm-primary, #FE540B);
-  border-color: var(--gm-primary, #FE540B);
 }
 
 .gm-gsb-switch.is-light .gm-gsb-switch-knob {
@@ -15088,33 +15245,52 @@ html[data-theme="light"] .gm-topbar-search kbd {
   color: #475569 !important;
 }
 
-/* Sidebar Desktop Sólida no Modo Claro */
+/* Glass Sidebar UI no Modo Claro */
 html.light .gm-gsb-wrap,
 html[data-theme="light"] .gm-gsb-wrap {
   --gsb-mute: #64748B;
-  --gsb-line: #E2E8F0;
+  --gsb-line: rgba(15, 23, 42, 0.10);
 }
 
 html.light .gm-gsb-glass,
 html[data-theme="light"] .gm-gsb-glass {
-  background: #FFFFFF !important;
-  border: 1px solid #E2E8F0 !important;
-  box-shadow: none !important;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.58),
+    rgba(248, 250, 252, 0.42) 45%,
+    rgba(255, 255, 255, 0.50)
+  ) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.35) !important;
+  backdrop-filter: blur(24px) saturate(1.35) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.76),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.62) !important;
+}
+
+html.light .gm-gsb-glass::before,
+html[data-theme="light"] .gm-gsb-glass::before {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.light .gm-gsb-glass::after,
+html[data-theme="light"] .gm-gsb-glass::after {
+  display: none !important;
+}
+
+html.light .gm-gsb:not(.open) .gm-gsb-item:hover:not(.on),
+html[data-theme="light"] .gm-gsb:not(.open) .gm-gsb-item:hover:not(.on) {
+  background: rgba(15, 23, 42, 0.065) !important;
 }
 
 html.light .gm-gsb-tog,
 html[data-theme="light"] .gm-gsb-tog {
   background: #FFFFFF !important;
-  color: #0F172A !important;
-  border: 1px solid #CBD5E1 !important;
-  box-shadow: none !important;
-}
-
-html.light .gm-gsb-tog:hover,
-html[data-theme="light"] .gm-gsb-tog:hover {
-  background: var(--gm-primary, #FE540B) !important;
-  border-color: var(--gm-primary, #FE540B) !important;
-  color: #FFFFFF !important;
+  color: #111111 !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16) !important;
 }
 
 html.light .gm-gsb-head,
@@ -15126,12 +15302,12 @@ html[data-theme="light"] .gm-gsb-head-title {
 
 html.light .gm-gsb-sec,
 html[data-theme="light"] .gm-gsb-sec {
-  color: #94A3B8 !important;
+  color: rgba(15, 23, 42, 0.45) !important;
 }
 
 html.light .gm-gsb-hl,
 html[data-theme="light"] .gm-gsb-hl {
-  background: #F1F5F9 !important;
+  background: rgba(15, 23, 42, 0.065) !important;
 }
 
 html.light .gm-gsb-item,
@@ -15151,29 +15327,47 @@ html[data-theme="light"] .gm-gsb-item:hover:not(.on) .gm-gsb-lab {
 
 html.light .gm-gsb-item:hover:not(.on) svg.gm-gsb-ico,
 html[data-theme="light"] .gm-gsb-item:hover:not(.on) svg.gm-gsb-ico {
-  color: var(--gm-primary, #FE540B) !important;
+  color: #0F172A !important;
 }
 
-/* Active Sidebar Item in Light Mode: Solid Brand Orange + Crisp Pure White Text & Icon */
+/* Active Sidebar Item in Light Mode: Matching Container Glass Capsule with Extra Highlight */
 html.light .gm-gsb-item.on,
 html[data-theme="light"] .gm-gsb-item.on {
-  background: var(--gm-primary, #FE540B) !important;
-  color: #FFFFFF !important;
-  box-shadow: none !important;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(241, 245, 249, 0.58) 48%,
+    rgba(255, 255, 255, 0.68) 100%
+  ) !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  color: #0F172A !important;
+  box-shadow:
+    0 10px 24px -10px rgba(15, 23, 42, 0.16),
+    inset 0 1px 1px rgba(255, 255, 255, 0.98),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.84),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.70) !important;
 }
 
 html.light .gm-gsb-item.on .gm-gsb-lab,
-html.light .gm-gsb-item.on svg.gm-gsb-ico,
-html.light .gm-gsb-item.on .gm-gsb-chev,
+html.light .gm-gsb-item.on:hover .gm-gsb-lab,
 html[data-theme="light"] .gm-gsb-item.on .gm-gsb-lab,
-html[data-theme="light"] .gm-gsb-item.on svg.gm-gsb-ico {
-  color: #FFFFFF !important;
-  stroke: #FFFFFF !important;
+html[data-theme="light"] .gm-gsb-item.on:hover .gm-gsb-lab {
+  color: #0F172A !important;
+}
+
+html.light .gm-gsb-item.on svg.gm-gsb-ico,
+html.light .gm-gsb-item.on:hover svg.gm-gsb-ico,
+html.light .gm-gsb-item.on .gm-gsb-chev,
+html[data-theme="light"] .gm-gsb-item.on svg.gm-gsb-ico,
+html[data-theme="light"] .gm-gsb-item.on:hover svg.gm-gsb-ico,
+html[data-theme="light"] .gm-gsb-item.on .gm-gsb-chev {
+  color: var(--gm-primary, #FE540B) !important;
+  stroke: var(--gm-primary, #FE540B) !important;
 }
 
 html.light .gm-gsb-utils,
 html[data-theme="light"] .gm-gsb-utils {
-  border-top-color: #E2E8F0 !important;
+  border-top-color: rgba(15, 23, 42, 0.10) !important;
 }
 
 html.light .gm-gsb-item--danger,
@@ -15209,26 +15403,43 @@ html[data-theme="light"] .gm-gsb-sub:hover {
 
 html.light .gm-gsb-sub.on,
 html[data-theme="light"] .gm-gsb-sub.on {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(241, 245, 249, 0.54) 48%,
+    rgba(255, 255, 255, 0.64) 100%
+  ) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
   color: var(--gm-primary, #FE540B) !important;
+  box-shadow:
+    0 8px 18px -8px rgba(15, 23, 42, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.94),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.78),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.66) !important;
 }
 
 html.light .gm-gsb-badge:not(.accent),
 html[data-theme="light"] .gm-gsb-badge:not(.accent) {
-  background: #F1F5F9 !important;
-  border-color: #CBD5E1 !important;
-  color: #475569 !important;
+  background: rgba(15, 23, 42, 0.07) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #334155 !important;
 }
 
 html.light .gm-gsb-dot,
 html[data-theme="light"] .gm-gsb-dot {
-  border-color: #FFFFFF !important;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9) !important;
 }
 
 html.light .gm-gsb-back,
 html[data-theme="light"] .gm-gsb-back {
-  background: #F1F5F9 !important;
-  border-color: #E2E8F0 !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
   color: #0F172A !important;
+}
+
+html.light .gm-gsb-back:hover,
+html[data-theme="light"] .gm-gsb-back:hover {
+  background: rgba(15, 23, 42, 0.10) !important;
 }
 
 html.light .gm-gsb-mhead h2,
@@ -15240,20 +15451,36 @@ html[data-theme="light"] .gm-gsb-msg b {
 
 html.light .gm-gsb-msg:hover,
 html[data-theme="light"] .gm-gsb-msg:hover {
-  background: #F1F5F9 !important;
+  background: rgba(15, 23, 42, 0.06) !important;
+}
+
+html.light .gm-gsb-subs > div::before,
+html[data-theme="light"] .gm-gsb-subs > div::before {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.16) 0%,
+    rgba(15, 23, 42, 0.09) 85%,
+    rgba(15, 23, 42, 0.03) 100%
+  ) !important;
+}
+
+html.light .gm-gsb-sub::before,
+html[data-theme="light"] .gm-gsb-sub::before {
+  border-left-color: rgba(15, 23, 42, 0.14) !important;
+  border-bottom-color: rgba(15, 23, 42, 0.14) !important;
 }
 
 html.light .gm-gsb-tip,
 html[data-theme="light"] .gm-gsb-tip {
-  background: #0F172A !important;
+  background: rgba(15, 23, 42, 0.86) !important;
   color: #FFFFFF !important;
-  border-color: #0F172A !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.24) !important;
 }
 
 html.light .gm-gsb-switch:not(.is-light),
 html[data-theme="light"] .gm-gsb-switch:not(.is-light) {
-  background: #CBD5E1 !important;
-  border-color: #CBD5E1 !important;
+  background: rgba(15, 23, 42, 0.18) !important;
 }
 
 /* Mobile Header, Floating Bottom Nav, Footer & Search Panel no Modo Claro */
@@ -15274,12 +15501,12 @@ html[data-theme="light"] .gm-mobile-brand-card {
   color: #0F172A !important;
 }
 
-html.light nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios),
-html.light .gm-liquid-orb,
+html.light nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock),
+html.light .gm-liquid-orb:not(.gm-crystal-orb),
 html.light .gm-liquid-glass-surface,
 html.light .gm-smart-search-panel,
-html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios),
-html[data-theme="light"] .gm-liquid-orb,
+html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock),
+html[data-theme="light"] .gm-liquid-orb:not(.gm-crystal-orb),
 html[data-theme="light"] .gm-liquid-glass-surface,
 html[data-theme="light"] .gm-smart-search-panel {
   background: #FFFFFF !important;
@@ -15288,8 +15515,8 @@ html[data-theme="light"] .gm-smart-search-panel {
   color: #0F172A !important;
 }
 
-html.light nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item.is-active,
-html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios) .gm-bottom-nav-item.is-active {
+html.light nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item.is-active,
+html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating:not(.gm-bar-ios):not(.gm-mag-dock) .gm-bottom-nav-item.is-active {
   background: var(--gm-primary, #FE540B) !important;
   border-color: var(--gm-primary, #FE540B) !important;
   color: #FFFFFF !important;
@@ -16222,8 +16449,90 @@ html.gm-light .symb-pill {
   100% { opacity: 0; transform: scale(1); }
 }
 
-/* Deslizamento 120Hz acompanhando o ponteiro do mouse estilo Apple iOS Liquid Glass (elástico e leve) */
-.symb-wrap.symb-glide .symb-pill {
+.symb-spread.is-pulsing {
+  animation: symbSpread 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Cápsula Seletor Líquida Gelatinosa iOS (Vidro cristalino limpo, 100% GPU, sem refração SVG nem cáustica dupla) */
+.symb-wrap--vertical .symb-pill {
+  left: 0 !important;
+  top: 0 !important;
+  border-radius: 9999px !important;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  transition:
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.03) 52%,
+    rgba(255, 255, 255, 0.06) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(145%) brightness(1.06) !important;
+  backdrop-filter: saturate(145%) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 8px 22px -10px rgba(0, 0, 0, 0.45),
+    inset 0 0.75px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -0.75px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+.symb-wrap--vertical .symb-spread {
+  display: none !important;
+}
+
+.symb-wrap--vertical.symb-hovering .symb-pill {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    0 12px 28px -10px rgba(0, 0, 0, 0.52),
+    inset 0 0.75px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -0.75px 0 rgba(255, 255, 255, 0.11) !important;
+}
+
+html.light .symb-wrap--vertical .symb-pill,
+html[data-theme="light"] .symb-wrap--vertical .symb-pill,
+html.gm-light .symb-wrap--vertical .symb-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 255, 255, 0.22) 52%,
+    rgba(255, 255, 255, 0.38) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(140%) brightness(1.03) !important;
+  backdrop-filter: saturate(140%) brightness(1.03) !important;
+  border: 1px solid rgba(15, 23, 42, 0.09) !important;
+  box-shadow:
+    0 8px 20px -10px rgba(15, 23, 42, 0.14),
+    inset 0 0.75px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -0.75px 0 rgba(15, 23, 42, 0.05) !important;
+}
+
+html.light .symb-wrap--vertical.symb-hovering .symb-pill,
+html[data-theme="light"] .symb-wrap--vertical.symb-hovering .symb-pill,
+html.gm-light .symb-wrap--vertical.symb-hovering .symb-pill {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow:
+    0 12px 26px -10px rgba(15, 23, 42, 0.18),
+    inset 0 0.75px 0 #FFFFFF,
+    inset 0 -0.75px 0 rgba(15, 23, 42, 0.07) !important;
+}
+
+.symb-wrap--vertical .symb-trail {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-gsb-nav.symb-wrap .gm-gsb-item,
+  .gm-gsb-nav.symb-wrap .gm-gsb-sub,
+  .gm-gsb-sec {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Deslizamento 120Hz acompanhando o ponteiro do mouse (outros containers horizontais/2D) */
+.symb-wrap:not(.symb-wrap--vertical).symb-glide .symb-pill {
   transition:
     left 0.22s cubic-bezier(0.22, 1.18, 0.36, 1),
     top 0.22s cubic-bezier(0.22, 1.18, 0.36, 1),
@@ -16234,7 +16543,7 @@ html.gm-light .symb-pill {
     border-radius 0.22s ease;
 }
 
-.symb-wrap.symb-hovering .symb-pill {
+.symb-wrap:not(.symb-wrap--vertical).symb-hovering .symb-pill {
   transform: none;
   border-color: rgba(255, 255, 255, 0.44) !important;
   box-shadow:
@@ -16243,9 +16552,9 @@ html.gm-light .symb-pill {
     inset 0 -1px 0 rgba(255, 255, 255, 0.14) !important;
 }
 
-html.light .symb-wrap.symb-hovering .symb-pill,
-html[data-theme="light"] .symb-wrap.symb-hovering .symb-pill,
-html.gm-light .symb-wrap.symb-hovering .symb-pill {
+html.light .symb-wrap:not(.symb-wrap--vertical).symb-hovering .symb-pill,
+html[data-theme="light"] .symb-wrap:not(.symb-wrap--vertical).symb-hovering .symb-pill,
+html.gm-light .symb-wrap:not(.symb-wrap--vertical).symb-hovering .symb-pill {
   transform: none;
   border-color: rgba(255, 255, 255, 0.96) !important;
   box-shadow:
@@ -16254,75 +16563,7 @@ html.gm-light .symb-wrap.symb-hovering .symb-pill {
     inset 0 -1px 0 rgba(255, 255, 255, 0.52) !important;
 }
 
-/* Remove barra cinza duplicada no hover — a cápsula Liquid Glass assume o rastreamento */
-.gm-gsb-nav.symb-wrap .gm-gsb-hl {
-  display: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-/* Primeira camada superior para botões e seletor nunca sofrerem corte */
-.gm-gsb-nav.symb-wrap .symb-pill {
-  z-index: 15;
-}
-
-.gm-gsb-nav.symb-wrap .gm-gsb-item,
-.gm-gsb-nav.symb-wrap .gm-gsb-sub {
-  position: relative;
-  z-index: 25;
-}
-
-.gm-gsb-nav.symb-wrap .gm-gsb-item:hover,
-.gm-gsb-nav.symb-wrap .gm-gsb-item.on,
-.gm-gsb-nav.symb-wrap .gm-gsb-sub:hover,
-.gm-gsb-nav.symb-wrap .gm-gsb-sub.on {
-  z-index: 30;
-}
-
-.gm-gsb-nav.symb-wrap .gm-gsb-item.on,
-html.light .gm-gsb-nav.symb-wrap .gm-gsb-item.on,
-html[data-theme="light"] .gm-gsb-nav.symb-wrap .gm-gsb-item.on {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-}
-
-.gm-gsb-nav.symb-wrap .gm-gsb-item.on .gm-gsb-lab,
-.gm-gsb-nav.symb-wrap .gm-gsb-item.on:hover .gm-gsb-lab {
-  color: var(--gm-primary, #FE540B) !important;
-  font-weight: 800 !important;
-  filter: saturate(1.32);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
-}
-
-.gm-gsb-nav.symb-wrap .gm-gsb-item.on svg.gm-gsb-ico,
-.gm-gsb-nav.symb-wrap .gm-gsb-item.on:hover svg.gm-gsb-ico,
-.gm-gsb-nav.symb-wrap .gm-gsb-item.on .gm-gsb-chev {
-  color: var(--gm-primary, #FE540B) !important;
-  stroke: var(--gm-primary, #FE540B) !important;
-  filter: saturate(1.32) drop-shadow(0 1px 4px color-mix(in srgb, var(--gm-primary, #FE540B) 35%, transparent));
-}
-
-html.light .gm-gsb-nav.symb-wrap .gm-gsb-item.on .gm-gsb-lab,
-html.light .gm-gsb-nav.symb-wrap .gm-gsb-item.on:hover .gm-gsb-lab,
-html[data-theme="light"] .gm-gsb-nav.symb-wrap .gm-gsb-item.on .gm-gsb-lab,
-html[data-theme="light"] .gm-gsb-nav.symb-wrap .gm-gsb-item.on:hover .gm-gsb-lab {
-  color: var(--gm-primary, #FE540B) !important;
-  font-weight: 800 !important;
-  filter: saturate(1.32);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
-}
-
-html.light .gm-gsb-nav.symb-wrap .gm-gsb-item.on svg.gm-gsb-ico,
-html.light .gm-gsb-nav.symb-wrap .gm-gsb-item.on:hover svg.gm-gsb-ico,
-html.light .gm-gsb-nav.symb-wrap .gm-gsb-item.on .gm-gsb-chev,
-html[data-theme="light"] .gm-gsb-nav.symb-wrap .gm-gsb-item.on svg.gm-gsb-ico,
-html[data-theme="light"] .gm-gsb-nav.symb-wrap .gm-gsb-item.on:hover svg.gm-gsb-ico,
-html[data-theme="light"] .gm-gsb-nav.symb-wrap .gm-gsb-item.on .gm-gsb-chev {
-  color: var(--gm-primary, #FE540B) !important;
-  stroke: var(--gm-primary, #FE540B) !important;
-  filter: saturate(1.32) drop-shadow(0 1px 3px color-mix(in srgb, var(--gm-primary, #FE540B) 24%, transparent));
-}
+/* Desktop Glass Sidebar uses native .gm-gsb-hl spring highlight (adapted from Glass Sidebar UI) */
 
 /* Barra Mobile Flutuante com Simbiose */
 nav.gm-bottom-nav.gm-bottom-nav--floating .gm-bottom-nav-item.is-active,
@@ -22252,8 +22493,8 @@ html.gm-light .gm-mobile-brand-chevron {
 
   .gm-gsb-item,
   .gm-gsb-hl {
-    height: 29px;
-    border-radius: 11px;
+    height: 30px;
+    border-radius: 9999px;
     font-size: 12.5px;
     gap: 10px;
   }
@@ -28215,6 +28456,2512 @@ html.light .gm-page-hero .gm-hero-secondary-btn:hover {
   transform: scale(1.06);
 }
 
+/* ============================================================================
+   34. AUDITORIA UX/PERFORMANCE — DESKTOP, TABLET & SMARTPHONE ERGONOMICS
+   ============================================================================ */
 
+/* Prevenção global de rolagem horizontal indevida preservando position: sticky */
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
 
+/* Elimina atraso de toque (300ms) em todos os controles interativos */
+button,
+a,
+[role="button"],
+[role="tab"],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* Navegação por teclado nítida na identidade CardDigital GM (grafite + laranja) */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--gm-primary, #FE540B);
+  outline-offset: 2px;
+}
+
+/* Estabilidade numérica em tabelas, KPIs e valores financeiros */
+table,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Melhoria de rolagem suave em listas horizontais intencionais no touch */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Desktop & Notebooks: aproveitamento equilibrado e alinhamento de painéis */
+@media (min-width: 1024px) {
+  .gm-container {
+    --gm-section-gap: 20px;
+  }
+
+  .gm-budget-row {
+    contain: layout style;
+  }
+}
+
+/* Smartphone (< 768px): ergonomia de toque, anti-zoom iOS e zero vazamento lateral */
+@media (max-width: 767px) {
+  .gm-container {
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
+  /* Evita zoom involuntário no iOS Safari ao focar inputs em formulários e modais */
+  input[type="text"]:not(.gm-compact-input),
+  input[type="email"],
+  input[type="tel"],
+  input[type="number"],
+  input[type="password"],
+  input[type="url"],
+  input[type="search"]:not(.gm-compact-input),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Conforto de toque nos botões do cabeçalho mobile */
+  .gm-mobile-header-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* Garante que qualquer modal respeite margens seguras em telas 360px-430px */
+  [role="dialog"],
+  .gm-raw-dialog {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+/* Modo claro: garante legibilidade de texto secundário no card mobile de orçamentos */
+html.light .gm-budget-row {
+  background-color: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.10);
+}
+
+html.light .gm-budget-row:hover {
+  background-color: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+/* ============================================================================
+   MAGNETIC DOCK NAV — CRYSTAL LIQUID GLASS (SMARTPHONE BOTTOM BAR)
+   Superfícies [glass] aninhadas com --glass-frost: 0, sheen: 0.82,
+   trilho externo (66px / r=33px / dome=0.22 / depth=1.08) +
+   lente cristalina interna deslizante (54px / r=27px / dome=0.30 / depth=1.16)
+   com curva magnética cubic-bezier(.28, 1.32, .42, 1) (460ms).
+   ============================================================================ */
+
+/* Trilho principal externo (.nv-bar[glass]) */
+html:not([data-theme="light"]):not(.gm-light) nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock,
+html nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock,
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock {
+  --glass-pull: 0;
+  --glass-depth: 1.08;
+  --glass-dome: 0.22;
+  --glass-ior: 1.48;
+  --glass-chroma: 0.015;
+  --glass-frost: 0;
+  --glass-tint: rgba(0, 0, 0, 0);
+  --glass-shadow: 0.95;
+  --glass-glow: 0;
+  --glass-press: 1.03;
+  --glass-sheen: 0.82;
+  --cg-sheen-x: 50%;
+
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), 14px) + 10px) !important;
+  width: min(calc(100% - 24px), 416px) !important;
+  max-width: 416px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  z-index: 800 !important;
+
+  box-sizing: border-box !important;
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  align-items: center !important;
+  gap: 0 !important;
+  height: 66px !important;
+  min-height: 66px !important;
+  padding: 6px !important;
+  border-radius: 33px !important;
+  overflow: hidden !important;
+  isolation: isolate !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+
+  /* CRYSTAL Liquid Glass (Modo Escuro): frost = 0 (cristal puro sem névoa leitosa) */
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(10, 12, 18, 0.32) 48%,
+    rgba(8, 10, 15, 0.44) 100%
+  ) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: saturate(162%) contrast(1.06) brightness(0.96) !important;
+  backdrop-filter: saturate(162%) contrast(1.06) brightness(0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    0 22px 46px -10px rgba(0, 0, 0, 0.66),
+    0 5px 16px rgba(0, 0, 0, 0.34),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1.25px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 22px rgba(255, 255, 255, 0.035) !important;
+}
+
+/* Refração óptica real Snell + dispersão cromática no trilho (Chromium desktop & Android) */
+html.gm-crystal-optical:not(.light):not([data-theme="light"]):not(.gm-light)
+  nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock {
+  -webkit-backdrop-filter: url(#gm-crystal-dock-refract) saturate(165%) contrast(1.06) brightness(0.97) !important;
+  backdrop-filter: url(#gm-crystal-dock-refract) saturate(165%) contrast(1.06) brightness(0.97) !important;
+}
+
+/* Chanfro prismático especular de 1px do trilho externo (sheen: 0.82 + chroma: 0.015) */
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock::before {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: inherit !important;
+  padding: 1px !important;
+  pointer-events: none !important;
+  z-index: 3 !important;
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(165, 224, 255, 0.28) 18%,
+    rgba(255, 255, 255, 0.05) 45%,
+    rgba(255, 198, 175, 0.22) 78%,
+    rgba(255, 255, 255, 0.52) 100%
+  ) !important;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0) !important;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0) !important;
+  -webkit-mask-composite: xor !important;
+  mask-composite: exclude !important;
+}
+
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Reflexo especular superior dinâmico que acompanha a lente (sheen="0.82") */
+.gm-mag-dock .gm-mag-dock-sheen {
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: inherit !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+  background:
+    radial-gradient(
+      46% 85% at var(--cg-sheen-x, 50%) 0%,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(255, 255, 255, 0.07) 42%,
+      transparent 76%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.02) 34%,
+      transparent 55%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+  transition: opacity 220ms ease;
+}
+
+/* ----- LENTE CRISTALINA INTERNA DESLIZANTE (.nv-ind[glass]) ----- */
+.gm-mag-dock .gm-mag-lens {
+  --glass-depth: 1.16;
+  --glass-dome: 0.30;
+  --glass-ior: 1.48;
+  --glass-chroma: 0.015;
+  --glass-frost: 0;
+  --glass-tint: rgba(255, 255, 255, 0.04);
+  --glass-press: 1.03;
+
+  position: absolute !important;
+  left: 6px !important;
+  top: 6px !important;
+  height: 54px !important;
+  border-radius: 27px !important;
+  pointer-events: none !important;
+  z-index: 1 !important;
+  overflow: hidden !important;
+  opacity: 0;
+  transform-origin: center center !important;
+  will-change: transform, opacity;
+
+  /* Curva elástica exata do Magnetic Dock Nav */
+  transition:
+    transform 460ms cubic-bezier(0.28, 1.32, 0.42, 1),
+    opacity 200ms ease,
+    box-shadow 260ms ease !important;
+
+  /* Camada cristalina interna aninhada (frost = 0, tint = 0.04) */
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 46%,
+    rgba(255, 255, 255, 0.02) 72%,
+    rgba(255, 255, 255, 0.11) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(195%) contrast(1.09) brightness(1.14) !important;
+  backdrop-filter: saturate(195%) contrast(1.09) brightness(1.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  box-shadow:
+    0 10px 22px -6px rgba(0, 0, 0, 0.48),
+    0 2px 6px rgba(0, 0, 0, 0.24),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -1.5px 1px rgba(255, 255, 255, 0.26),
+    inset 0 0 14px rgba(255, 255, 255, 0.09) !important;
+}
+
+.gm-mag-dock .gm-mag-lens.is-visible {
+  opacity: 1;
+}
+
+/* Durante arrasto com o polegar, acompanha o dedo em 60fps sem atraso */
+.gm-mag-dock .gm-mag-lens.is-dragging {
+  transition: opacity 140ms ease, box-shadow 180ms ease !important;
+}
+
+/* Refração real de cúpula convexa (--glass-dome: 0.30, --glass-depth: 1.16) sobre o trilho pai */
+html.gm-crystal-optical:not(.light):not([data-theme="light"]):not(.gm-light)
+  .gm-mag-dock
+  .gm-mag-lens {
+  -webkit-backdrop-filter: url(#gm-crystal-lens-refract) saturate(190%) contrast(1.10) brightness(1.15) !important;
+  backdrop-filter: url(#gm-crystal-lens-refract) saturate(190%) contrast(1.10) brightness(1.15) !important;
+}
+
+/* Brilho convexo de cúpula da lente cristalina */
+.gm-mag-dock .gm-mag-lens-dome {
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: inherit !important;
+  pointer-events: none !important;
+  background:
+    radial-gradient(
+      76% 52% at 50% 8%,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.12) 44%,
+      transparent 78%
+    ),
+    radial-gradient(
+      68% 36% at 50% 96%,
+      rgba(255, 255, 255, 0.22) 0%,
+      transparent 72%
+    );
+  opacity: 0.88;
+  transition: opacity 220ms ease;
+}
+
+/* Chanfro prismático com dispersão cromática da lente interna */
+.gm-mag-dock .gm-mag-lens-rim {
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: inherit !important;
+  padding: 1.25px !important;
+  pointer-events: none !important;
+  background: linear-gradient(
+    132deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(135, 218, 255, 0.46) 22%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 184, 152, 0.38) 78%,
+    rgba(255, 255, 255, 0.68) 100%
+  ) !important;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0) !important;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0) !important;
+  -webkit-mask-composite: xor !important;
+  mask-composite: exclude !important;
+}
+
+/* Realce óptico extra enquanto a lente desliza ou está pressionada */
+.gm-mag-dock .gm-mag-lens.is-gliding,
+.gm-mag-dock .gm-mag-lens.is-pressed,
+.gm-mag-dock .gm-mag-lens.is-dragging {
+  box-shadow:
+    0 12px 26px -5px rgba(0, 0, 0, 0.52),
+    0 2px 8px rgba(0, 0, 0, 0.26),
+    inset 0 1.75px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 1px rgba(255, 255, 255, 0.36),
+    inset 0 0 18px rgba(255, 255, 255, 0.14) !important;
+}
+
+.gm-mag-dock .gm-mag-lens.is-gliding .gm-mag-lens-dome,
+.gm-mag-dock .gm-mag-lens.is-pressed .gm-mag-lens-dome,
+.gm-mag-dock .gm-mag-lens.is-dragging .gm-mag-lens-dome {
+  opacity: 1;
+}
+
+/* ----- ITENS / ABAS DO MAGNETIC DOCK (.nv-item) ----- */
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock > .gm-mag-item {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  margin: 0 !important;
+  padding: 6px 2px !important;
+  border: 0 !important;
+  border-radius: 27px !important;
+  position: relative !important;
+  z-index: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  transition: color 180ms ease, transform 180ms ease !important;
+}
+
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item .gm-mag-icon,
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item svg:not(.gm-bottom-nav-lock) {
+  width: 20px !important;
+  height: 20px !important;
+  flex: none !important;
+  position: relative !important;
+  z-index: 2 !important;
+  color: var(--ic, var(--gm-primary, #FE540B)) !important;
+  stroke: var(--ic, var(--gm-primary, #FE540B)) !important;
+  opacity: 0.78;
+  transition: transform 240ms cubic-bezier(0.28, 1.32, 0.42, 1), opacity 180ms ease !important;
+}
+
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item .gm-mag-label {
+  font-size: 10.5px !important;
+  line-height: 1.08 !important;
+  letter-spacing: -0.01em !important;
+  font-weight: 600 !important;
+  position: relative !important;
+  z-index: 2 !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+  white-space: nowrap !important;
+  transition: color 180ms ease !important;
+}
+
+/* Estado ativo dentro da lente cristalina (.nv-item.on) */
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock > .gm-mag-item.on,
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock > .gm-mag-item.is-active {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #FFFFFF !important;
+}
+
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item.on .gm-mag-icon,
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item.on svg:not(.gm-bottom-nav-lock) {
+  opacity: 1 !important;
+  transform: translateY(-0.5px) scale(1.07);
+}
+
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item.on .gm-mag-label,
+nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item.is-active .gm-mag-label {
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
+/* ============================================================================
+   MAGNETIC DOCK NAV — MODO CLARO (CRYSTAL LIQUID GLASS TRANSPARENTE)
+   ============================================================================ */
+html.light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock,
+html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock,
+html.gm-light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(248, 250, 253, 0.28) 50%,
+    rgba(240, 245, 252, 0.44) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(172%) contrast(1.04) brightness(1.02) !important;
+  backdrop-filter: saturate(172%) contrast(1.04) brightness(1.02) !important;
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow:
+    0 16px 36px -10px rgba(15, 23, 42, 0.18),
+    0 4px 12px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1.25px 0 rgba(15, 23, 42, 0.08) !important;
+}
+
+html.gm-crystal-optical.light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock,
+html.gm-crystal-optical[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock,
+html.gm-crystal-optical.gm-light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock {
+  -webkit-backdrop-filter: url(#gm-crystal-dock-refract) saturate(172%) contrast(1.04) brightness(1.03) !important;
+  backdrop-filter: url(#gm-crystal-dock-refract) saturate(172%) contrast(1.04) brightness(1.03) !important;
+}
+
+html.light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock::before,
+html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock::before,
+html.gm-light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock::before {
+  background: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(120, 198, 255, 0.34) 22%,
+    rgba(255, 255, 255, 0.20) 50%,
+    rgba(255, 168, 130, 0.28) 78%,
+    rgba(255, 255, 255, 0.92) 100%
+  ) !important;
+}
+
+html.light .gm-mag-dock .gm-mag-lens,
+html[data-theme="light"] .gm-mag-dock .gm-mag-lens,
+html.gm-light .gm-mag-dock .gm-mag-lens {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.24) 48%,
+    rgba(255, 255, 255, 0.48) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(195%) contrast(1.06) brightness(1.06) !important;
+  backdrop-filter: saturate(195%) contrast(1.06) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    0 8px 18px -6px rgba(15, 23, 42, 0.16),
+    0 2px 5px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 0 #FFFFFF,
+    inset 0 -1.5px 1px rgba(15, 23, 42, 0.08) !important;
+}
+
+html.gm-crystal-optical.light .gm-mag-dock .gm-mag-lens,
+html.gm-crystal-optical[data-theme="light"] .gm-mag-dock .gm-mag-lens,
+html.gm-crystal-optical.gm-light .gm-mag-dock .gm-mag-lens {
+  -webkit-backdrop-filter: url(#gm-crystal-lens-refract) saturate(195%) contrast(1.08) brightness(1.07) !important;
+  backdrop-filter: url(#gm-crystal-lens-refract) saturate(195%) contrast(1.08) brightness(1.07) !important;
+}
+
+html.light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item .gm-mag-label,
+html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item .gm-mag-label,
+html.gm-light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item .gm-mag-label {
+  color: rgba(15, 23, 42, 0.68) !important;
+}
+
+html.light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item.on .gm-mag-label,
+html[data-theme="light"] nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item.on .gm-mag-label,
+html.gm-light nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item.on .gm-mag-label {
+  color: #090D16 !important;
+  font-weight: 700 !important;
+}
+
+/* ----- ORBES COMPACTOS (SCROLL DOWN) COM O MESMO CRYSTAL LIQUID GLASS ----- */
+html:not([data-theme="light"]):not(.gm-light) button.gm-liquid-orb.gm-crystal-orb,
+button.gm-liquid-orb.gm-crystal-orb {
+  position: relative !important;
+  overflow: hidden !important;
+  isolation: isolate !important;
+  width: 62px !important;
+  height: 62px !important;
+  min-width: 62px !important;
+  min-height: 62px !important;
+  border-radius: 9999px !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(12, 14, 20, 0.36) 52%,
+    rgba(8, 10, 15, 0.48) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(175%) contrast(1.08) brightness(1.02) !important;
+  backdrop-filter: saturate(175%) contrast(1.08) brightness(1.02) !important;
+  border: 1px solid rgba(255, 255, 255, 0.30) !important;
+  box-shadow:
+    0 18px 36px -8px rgba(0, 0, 0, 0.58),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1.5px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+html.gm-crystal-optical:not(.light):not([data-theme="light"]):not(.gm-light)
+  button.gm-liquid-orb.gm-crystal-orb {
+  -webkit-backdrop-filter: url(#gm-crystal-orb-refract) saturate(180%) contrast(1.08) brightness(1.04) !important;
+  backdrop-filter: url(#gm-crystal-orb-refract) saturate(180%) contrast(1.08) brightness(1.04) !important;
+}
+
+html.light button.gm-liquid-orb.gm-crystal-orb,
+html[data-theme="light"] button.gm-liquid-orb.gm-crystal-orb,
+html.gm-light button.gm-liquid-orb.gm-crystal-orb {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(248, 250, 252, 0.30) 54%,
+    rgba(240, 245, 252, 0.50) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(180%) contrast(1.05) brightness(1.04) !important;
+  backdrop-filter: saturate(180%) contrast(1.05) brightness(1.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow:
+    0 14px 30px -8px rgba(15, 23, 42, 0.18),
+    inset 0 1.5px 0 #FFFFFF,
+    inset 0 -1.25px 0 rgba(15, 23, 42, 0.08) !important;
+}
+
+html.gm-crystal-optical.light button.gm-liquid-orb.gm-crystal-orb,
+html.gm-crystal-optical[data-theme="light"] button.gm-liquid-orb.gm-crystal-orb,
+html.gm-crystal-optical.gm-light button.gm-liquid-orb.gm-crystal-orb {
+  -webkit-backdrop-filter: url(#gm-crystal-orb-refract) saturate(180%) contrast(1.05) brightness(1.05) !important;
+  backdrop-filter: url(#gm-crystal-orb-refract) saturate(180%) contrast(1.05) brightness(1.05) !important;
+}
+
+/* Responsivo para smartphones muito estreitos (<= 360px) */
+@media (max-width: 360px) {
+  nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item .gm-mag-icon,
+  nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item svg:not(.gm-bottom-nav-lock) {
+    width: 18px !important;
+    height: 18px !important;
+  }
+  nav.gm-bottom-nav.gm-bottom-nav--floating.gm-mag-dock .gm-mag-item .gm-mag-label {
+    font-size: 9.5px !important;
+  }
+}
+
+/* ============================================================================
+   CRYSTAL LIQUID GLASS — BARRA FLUTUANTE INFERIOR (OfficialFooterBar)
+   Refração óptica Snell (#gm-crystal-bar-refract), chanfro prismático 1px
+   e brilho especular dinâmico (--cg-sheen-x) com paridade Dark + Light Mode.
+   ============================================================================ */
+.gm-crystal-footer-bar {
+  --cg-sheen-x: 50%;
+  position: relative !important;
+  overflow: hidden !important;
+  isolation: isolate !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(12, 14, 20, 0.34) 46%,
+    rgba(8, 10, 16, 0.46) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(168%) contrast(1.06) brightness(0.98) blur(6px) !important;
+  backdrop-filter: saturate(168%) contrast(1.06) brightness(0.98) blur(6px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    0 18px 42px -12px rgba(0, 0, 0, 0.65),
+    0 4px 14px rgba(0, 0, 0, 0.32),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 18px rgba(255, 255, 255, 0.03) !important;
+  transition:
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html.gm-crystal-optical:not(.light):not([data-theme="light"]):not(.gm-light) .gm-crystal-footer-bar {
+  -webkit-backdrop-filter: url(#gm-crystal-bar-refract) saturate(172%) contrast(1.06) brightness(1.00) !important;
+  backdrop-filter: url(#gm-crystal-bar-refract) saturate(172%) contrast(1.06) brightness(1.00) !important;
+}
+
+.gm-crystal-footer-bar::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: inherit !important;
+  padding: 1px !important;
+  pointer-events: none !important;
+  z-index: 3 !important;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.14) 36%,
+    rgba(130, 185, 255, 0.14) 68%,
+    rgba(255, 200, 165, 0.26) 100%
+  ) !important;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+  -webkit-mask-composite: xor !important;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+  mask-composite: exclude !important;
+}
+
+.gm-crystal-footer-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(
+      260px 68px at var(--cg-sheen-x, 50%) 0%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.05) 48%,
+      rgba(255, 255, 255, 0) 78%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.11) 0%,
+      rgba(255, 255, 255, 0) 44%
+    );
+  transition: opacity 220ms ease;
+}
+
+.gm-crystal-footer-primary {
+  color: #F8FAFC;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.gm-crystal-footer-secondary {
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.gm-crystal-footer-dot {
+  color: rgba(255, 255, 255, 0.30);
+}
+
+/* Barra Flutuante Inferior — Modo Claro CRYSTAL */
+html.light .gm-crystal-footer-bar,
+html[data-theme="light"] .gm-crystal-footer-bar,
+html.gm-light .gm-crystal-footer-bar {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(248, 250, 252, 0.48) 52%,
+    rgba(241, 245, 249, 0.62) 100%
+  ) !important;
+  -webkit-backdrop-filter: saturate(180%) contrast(1.04) brightness(1.03) blur(8px) !important;
+  backdrop-filter: saturate(180%) contrast(1.04) brightness(1.03) blur(8px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow:
+    0 14px 32px -10px rgba(15, 23, 42, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.06),
+    inset 0 1.5px 0 #FFFFFF,
+    inset 0 -1px 0 rgba(15, 23, 42, 0.08) !important;
+}
+
+html.gm-crystal-optical.light .gm-crystal-footer-bar,
+html.gm-crystal-optical[data-theme="light"] .gm-crystal-footer-bar,
+html.gm-crystal-optical.gm-light .gm-crystal-footer-bar {
+  -webkit-backdrop-filter: url(#gm-crystal-bar-refract) saturate(182%) contrast(1.04) brightness(1.04) !important;
+  backdrop-filter: url(#gm-crystal-bar-refract) saturate(182%) contrast(1.04) brightness(1.04) !important;
+}
+
+html.light .gm-crystal-footer-bar::before,
+html[data-theme="light"] .gm-crystal-footer-bar::before,
+html.gm-light .gm-crystal-footer-bar::before {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.42) 45%,
+    rgba(15, 23, 42, 0.12) 100%
+  ) !important;
+}
+
+html.light .gm-crystal-footer-sheen,
+html[data-theme="light"] .gm-crystal-footer-sheen,
+html.gm-light .gm-crystal-footer-sheen {
+  background:
+    radial-gradient(
+      260px 68px at var(--cg-sheen-x, 50%) 0%,
+      rgba(255, 255, 255, 0.85) 0%,
+      rgba(255, 255, 255, 0.25) 48%,
+      rgba(255, 255, 255, 0) 78%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(255, 255, 255, 0) 48%
+    );
+}
+
+html.light .gm-crystal-footer-primary,
+html[data-theme="light"] .gm-crystal-footer-primary,
+html.gm-light .gm-crystal-footer-primary {
+  color: #0F172A !important;
+  text-shadow: none !important;
+}
+
+html.light .gm-crystal-footer-secondary,
+html[data-theme="light"] .gm-crystal-footer-secondary,
+html.gm-light .gm-crystal-footer-secondary {
+  color: #475569 !important;
+}
+
+html.light .gm-crystal-footer-dot,
+html[data-theme="light"] .gm-crystal-footer-dot,
+html.gm-light .gm-crystal-footer-dot {
+  color: rgba(15, 23, 42, 0.28) !important;
+}
+
+/* ============================================================================
+   CRYSTAL LIQUID GLASS — MODAL DE GERENCIAMENTO DE PERÍODO DE TESTE (ADM)
+   Vidro cristalino translúcido real (#gm-crystal-modal-refract) com cúpula
+   óptica, layout amplo sem rolagem vertical no desktop e adaptação mobile.
+   ============================================================================ */
+.gm-crystal-backdrop {
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(6, 10, 18, 0.28) 0%,
+    rgba(4, 6, 12, 0.50) 100%
+  );
+  -webkit-backdrop-filter: blur(3.5px) saturate(130%);
+  backdrop-filter: blur(3.5px) saturate(130%);
+}
+
+html.light .gm-crystal-backdrop,
+html[data-theme="light"] .gm-crystal-backdrop,
+html.gm-light .gm-crystal-backdrop {
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(15, 23, 42, 0.14) 0%,
+    rgba(15, 23, 42, 0.30) 100%
+  );
+  -webkit-backdrop-filter: blur(4px) saturate(135%);
+  backdrop-filter: blur(4px) saturate(135%);
+}
+
+.gm-adm-modal.gm-crystal-modal {
+  --cg-sheen-x: 50%;
+  --cg-sheen-y: 10%;
+  position: relative !important;
+  isolation: isolate !important;
+  border-radius: 26px !important;
+  background: linear-gradient(
+    162deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(15, 19, 28, 0.46) 34%,
+    rgba(9, 12, 19, 0.58) 100%
+  ) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(190%) contrast(1.08) brightness(1.02) !important;
+  backdrop-filter: blur(18px) saturate(190%) contrast(1.08) brightness(1.02) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    0 32px 84px -16px rgba(0, 0, 0, 0.72),
+    0 10px 30px -8px rgba(0, 0, 0, 0.40),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.56),
+    inset 0 -1.5px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 38px rgba(255, 255, 255, 0.04) !important;
+}
+
+html.gm-crystal-optical:not(.light):not([data-theme="light"]):not(.gm-light) .gm-adm-modal.gm-crystal-modal {
+  -webkit-backdrop-filter: url(#gm-crystal-modal-refract) blur(12px) saturate(195%) contrast(1.08) brightness(1.03) !important;
+  backdrop-filter: url(#gm-crystal-modal-refract) blur(12px) saturate(195%) contrast(1.08) brightness(1.03) !important;
+}
+
+.gm-adm-modal.gm-crystal-modal::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: inherit !important;
+  padding: 1px !important;
+  pointer-events: none !important;
+  z-index: 4 !important;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.18) 28%,
+    rgba(56, 189, 248, 0.24) 64%,
+    rgba(254, 140, 80, 0.28) 100%
+  ) !important;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+  -webkit-mask-composite: xor !important;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+  mask-composite: exclude !important;
+}
+
+.gm-crystal-modal-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(
+      380px 220px at var(--cg-sheen-x, 50%) var(--cg-sheen-y, 10%),
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(56, 189, 248, 0.05) 42%,
+      rgba(255, 255, 255, 0) 76%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0) 24%
+    );
+}
+
+.gm-crystal-modal-header {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.01) 100%
+  ) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+
+.gm-crystal-strip {
+  background: rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.gm-crystal-mini-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(241, 245, 249, 0.88);
+}
+
+.gm-crystal-preview-row {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.gm-crystal-toggle {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(203, 213, 225, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.gm-crystal-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #FFFFFF;
+}
+
+.gm-crystal-toggle.is-on {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #E0F2FE;
+}
+
+.gm-crystal-toggle.is-on-green {
+  background: rgba(37, 211, 102, 0.16);
+  border-color: rgba(37, 211, 102, 0.55);
+  color: #DCFCE7;
+}
+
+.gm-crystal-circle-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+  transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease !important;
+}
+
+.gm-crystal-circle-btn:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  transform: scale(1.04);
+}
+
+.gm-crystal-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+.gm-crystal-segmented {
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+
+.gm-crystal-segmented-active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.10) 100%
+  );
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.gm-crystal-pill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 13px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  color: rgba(226, 232, 240, 0.88);
+  cursor: pointer;
+  transition:
+    transform 220ms cubic-bezier(0.28, 1.32, 0.42, 1),
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.gm-crystal-pill:hover {
+  border-color: rgba(255, 255, 255, 0.30);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+}
+
+.gm-crystal-pill:active {
+  transform: scale(0.97);
+}
+
+.gm-crystal-pill.is-selected.is-tone-sky {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.30) 0%, rgba(14, 165, 233, 0.16) 100%);
+  border-color: rgba(56, 189, 248, 0.80);
+  color: #E0F2FE;
+  box-shadow: 0 8px 20px -6px rgba(14, 165, 233, 0.44), inset 0 1.25px 0 rgba(255, 255, 255, 0.48);
+}
+
+.gm-crystal-pill.is-selected.is-tone-amber {
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.30) 0%, rgba(245, 158, 11, 0.16) 100%);
+  border-color: rgba(251, 191, 36, 0.80);
+  color: #FEF3C7;
+  box-shadow: 0 8px 20px -6px rgba(245, 158, 11, 0.42), inset 0 1.25px 0 rgba(255, 255, 255, 0.48);
+}
+
+.gm-crystal-pill.is-selected.is-tone-primary {
+  background: linear-gradient(180deg, rgba(254, 110, 40, 0.32) 0%, rgba(254, 84, 11, 0.18) 100%);
+  border-color: rgba(254, 84, 11, 0.85);
+  color: #FFEDD5;
+  box-shadow: 0 8px 20px -6px rgba(254, 84, 11, 0.44), inset 0 1.25px 0 rgba(255, 255, 255, 0.48);
+}
+
+.gm-crystal-pill.is-selected.is-tone-rose {
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.36) 0%, rgba(225, 29, 72, 0.22) 100%);
+  border-color: rgba(251, 113, 133, 0.85);
+  color: #FFE4E6;
+  box-shadow: 0 8px 20px -6px rgba(244, 63, 94, 0.46), inset 0 1.25px 0 rgba(255, 255, 255, 0.48);
+}
+
+.gm-crystal-tile {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 4px;
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  color: #E2E8F0;
+  cursor: pointer;
+  transition:
+    transform 240ms cubic-bezier(0.28, 1.32, 0.42, 1),
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.gm-crystal-tile:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #FFFFFF;
+  transform: translateY(-1.5px) scale(1.02);
+}
+
+.gm-crystal-tile:active {
+  transform: scale(0.96);
+}
+
+.gm-crystal-tile.is-selected.is-tone-sky {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.30) 0%, rgba(14, 165, 233, 0.14) 100%);
+  border-color: rgba(56, 189, 248, 0.88);
+  color: #7DD3FC;
+  box-shadow: 0 10px 24px -8px rgba(14, 165, 233, 0.50), inset 0 1.5px 0 rgba(255, 255, 255, 0.55);
+}
+
+.gm-crystal-tile.is-selected.is-tone-amber {
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.30) 0%, rgba(245, 158, 11, 0.14) 100%);
+  border-color: rgba(251, 191, 36, 0.88);
+  color: #FDE68A;
+  box-shadow: 0 10px 24px -8px rgba(245, 158, 11, 0.48), inset 0 1.5px 0 rgba(255, 255, 255, 0.55);
+}
+
+.gm-crystal-tile.is-selected.is-tone-primary {
+  background: linear-gradient(180deg, rgba(254, 110, 40, 0.30) 0%, rgba(254, 84, 11, 0.14) 100%);
+  border-color: rgba(254, 84, 11, 0.88);
+  color: #FDBA74;
+  box-shadow: 0 10px 24px -8px rgba(254, 84, 11, 0.48), inset 0 1.5px 0 rgba(255, 255, 255, 0.55);
+}
+
+html.gm-crystal-optical .gm-crystal-tile.is-selected,
+html.gm-crystal-optical .gm-crystal-pill.is-selected {
+  -webkit-backdrop-filter: url(#gm-crystal-chip-refract) saturate(165%);
+  backdrop-filter: url(#gm-crystal-chip-refract) saturate(165%);
+}
+
+.gm-crystal-input {
+  background: rgba(0, 0, 0, 0.22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25) !important;
+}
+
+.gm-crystal-input:focus {
+  border-color: rgba(56, 189, 248, 0.68) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16), inset 0 1px 3px rgba(0, 0, 0, 0.20) !important;
+}
+
+.gm-crystal-reason-chip {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: rgba(203, 213, 225, 0.84);
+}
+
+.gm-crystal-reason-chip:hover,
+.gm-crystal-reason-chip.is-active {
+  background: rgba(254, 84, 11, 0.20);
+  border-color: rgba(254, 84, 11, 0.48);
+  color: #FDBA74;
+}
+
+.gm-crystal-btn-cancel {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.17) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+.gm-crystal-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+
+.gm-crystal-btn-sky {
+  background: linear-gradient(180deg, #38BDF8 0%, #0EA5E9 100%) !important;
+  color: #06131D !important;
+  border: 1px solid rgba(255, 255, 255, 0.44) !important;
+  box-shadow:
+    0 12px 26px -8px rgba(14, 165, 233, 0.56),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.64) !important;
+}
+
+.gm-crystal-btn-sky:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.gm-crystal-btn-amber {
+  background: linear-gradient(180deg, #FBBF24 0%, #F59E0B 100%) !important;
+  color: #1A1002 !important;
+  border: 1px solid rgba(255, 255, 255, 0.44) !important;
+  box-shadow:
+    0 12px 26px -8px rgba(245, 158, 11, 0.54),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.64) !important;
+}
+
+.gm-crystal-btn-amber:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+/* Modal CRYSTAL Liquid Glass — Paridade Completa no Modo Claro */
+html.light .gm-adm-modal.gm-crystal-modal,
+html[data-theme="light"] .gm-adm-modal.gm-crystal-modal,
+html.gm-light .gm-adm-modal.gm-crystal-modal {
+  background: linear-gradient(
+    162deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(248, 250, 252, 0.58) 52%,
+    rgba(241, 245, 249, 0.68) 100%
+  ) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(190%) contrast(1.04) !important;
+  backdrop-filter: blur(20px) saturate(190%) contrast(1.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  color: #0F172A !important;
+  box-shadow:
+    0 28px 72px -16px rgba(15, 23, 42, 0.22),
+    0 8px 24px -6px rgba(15, 23, 42, 0.10),
+    inset 0 1.5px 0 #FFFFFF,
+    inset 0 -1.5px 0 rgba(15, 23, 42, 0.08) !important;
+}
+
+html.gm-crystal-optical.light .gm-adm-modal.gm-crystal-modal,
+html.gm-crystal-optical[data-theme="light"] .gm-adm-modal.gm-crystal-modal,
+html.gm-crystal-optical.gm-light .gm-adm-modal.gm-crystal-modal {
+  -webkit-backdrop-filter: url(#gm-crystal-modal-refract) blur(14px) saturate(190%) !important;
+  backdrop-filter: url(#gm-crystal-modal-refract) blur(14px) saturate(190%) !important;
+}
+
+html.light .gm-adm-modal.gm-crystal-modal::before,
+html[data-theme="light"] .gm-adm-modal.gm-crystal-modal::before,
+html.gm-light .gm-adm-modal.gm-crystal-modal::before {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(255, 255, 255, 0.48) 40%,
+    rgba(14, 165, 233, 0.22) 75%,
+    rgba(15, 23, 42, 0.14) 100%
+  ) !important;
+}
+
+html.light .gm-crystal-modal-header,
+html[data-theme="light"] .gm-crystal-modal-header,
+html.gm-light .gm-crystal-modal-header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.22) 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+}
+
+html.light .gm-crystal-strip,
+html[data-theme="light"] .gm-crystal-strip,
+html.gm-light .gm-crystal-strip {
+  background: rgba(255, 255, 255, 0.42);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+html.light .gm-crystal-mini-badge,
+html[data-theme="light"] .gm-crystal-mini-badge,
+html.gm-light .gm-crystal-mini-badge {
+  background: rgba(15, 23, 42, 0.07);
+  border-color: rgba(15, 23, 42, 0.10);
+  color: #334155;
+}
+
+html.light .gm-crystal-preview-row,
+html[data-theme="light"] .gm-crystal-preview-row,
+html.gm-light .gm-crystal-preview-row {
+  background: rgba(255, 255, 255, 0.65);
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+html.light .gm-crystal-toggle,
+html[data-theme="light"] .gm-crystal-toggle,
+html.gm-light .gm-crystal-toggle {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #475569;
+}
+
+html.light .gm-crystal-toggle.is-on,
+html[data-theme="light"] .gm-crystal-toggle.is-on,
+html.gm-light .gm-crystal-toggle.is-on {
+  background: rgba(14, 165, 233, 0.14);
+  border-color: #0284C7;
+  color: #0369A1;
+}
+
+html.light .gm-crystal-toggle.is-on-green,
+html[data-theme="light"] .gm-crystal-toggle.is-on-green,
+html.gm-light .gm-crystal-toggle.is-on-green {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: #16A34A;
+  color: #15803D;
+}
+
+html.light .gm-crystal-panel,
+html[data-theme="light"] .gm-crystal-panel,
+html.gm-light .gm-crystal-panel {
+  background: rgba(255, 255, 255, 0.64) !important;
+  border: 1px solid rgba(15, 23, 42, 0.09) !important;
+  box-shadow: inset 0 1px 0 #FFFFFF !important;
+}
+
+html.light .gm-crystal-segmented,
+html[data-theme="light"] .gm-crystal-segmented,
+html.gm-light .gm-crystal-segmented {
+  background: rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+html.light .gm-crystal-segmented-active,
+html[data-theme="light"] .gm-crystal-segmented-active,
+html.gm-light .gm-crystal-segmented-active {
+  background: #FFFFFF;
+  color: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.10);
+}
+
+html.light .gm-crystal-pill,
+html[data-theme="light"] .gm-crystal-pill,
+html.gm-light .gm-crystal-pill,
+html.light .gm-crystal-tile,
+html[data-theme="light"] .gm-crystal-tile,
+html.gm-light .gm-crystal-tile {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(241, 245, 249, 0.58) 100%);
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  color: #334155;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px -4px rgba(15, 23, 42, 0.08);
+}
+
+html.light .gm-crystal-pill:hover,
+html[data-theme="light"] .gm-crystal-pill:hover,
+html.gm-light .gm-crystal-pill:hover,
+html.light .gm-crystal-tile:hover,
+html[data-theme="light"] .gm-crystal-tile:hover,
+html.gm-light .gm-crystal-tile:hover {
+  border-color: rgba(15, 23, 42, 0.24);
+  color: #0F172A;
+}
+
+html.light .gm-crystal-pill.is-selected.is-tone-sky,
+html[data-theme="light"] .gm-crystal-pill.is-selected.is-tone-sky,
+html.gm-light .gm-crystal-pill.is-selected.is-tone-sky,
+html.light .gm-crystal-tile.is-selected.is-tone-sky,
+html[data-theme="light"] .gm-crystal-tile.is-selected.is-tone-sky,
+html.gm-light .gm-crystal-tile.is-selected.is-tone-sky {
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.18) 0%, rgba(14, 165, 233, 0.10) 100%);
+  border-color: #0284C7;
+  color: #0369A1;
+}
+
+html.light .gm-crystal-pill.is-selected.is-tone-amber,
+html[data-theme="light"] .gm-crystal-pill.is-selected.is-tone-amber,
+html.gm-light .gm-crystal-pill.is-selected.is-tone-amber,
+html.light .gm-crystal-tile.is-selected.is-tone-amber,
+html[data-theme="light"] .gm-crystal-tile.is-selected.is-tone-amber,
+html.gm-light .gm-crystal-tile.is-selected.is-tone-amber {
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.20) 0%, rgba(245, 158, 11, 0.10) 100%);
+  border-color: #D97706;
+  color: #B45309;
+}
+
+html.light .gm-crystal-pill.is-selected.is-tone-primary,
+html[data-theme="light"] .gm-crystal-pill.is-selected.is-tone-primary,
+html.gm-light .gm-crystal-pill.is-selected.is-tone-primary,
+html.light .gm-crystal-tile.is-selected.is-tone-primary,
+html[data-theme="light"] .gm-crystal-tile.is-selected.is-tone-primary,
+html.gm-light .gm-crystal-tile.is-selected.is-tone-primary {
+  background: linear-gradient(180deg, rgba(254, 84, 11, 0.18) 0%, rgba(254, 84, 11, 0.10) 100%);
+  border-color: #EA580C;
+  color: #C2410C;
+}
+
+html.light .gm-crystal-pill.is-selected.is-tone-rose,
+html[data-theme="light"] .gm-crystal-pill.is-selected.is-tone-rose,
+html.gm-light .gm-crystal-pill.is-selected.is-tone-rose {
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.18) 0%, rgba(244, 63, 94, 0.10) 100%);
+  border-color: #E11D48;
+  color: #BE123C;
+}
+
+html.light .gm-crystal-input,
+html[data-theme="light"] .gm-crystal-input,
+html.gm-light .gm-crystal-input {
+  background: rgba(255, 255, 255, 0.80) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #0F172A !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+
+html.light .gm-crystal-reason-chip,
+html[data-theme="light"] .gm-crystal-reason-chip,
+html.gm-light .gm-crystal-reason-chip {
+  background: rgba(15, 23, 42, 0.055);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: #475569;
+}
+
+html.light .gm-crystal-reason-chip:hover,
+html.light .gm-crystal-reason-chip.is-active,
+html[data-theme="light"] .gm-crystal-reason-chip:hover,
+html[data-theme="light"] .gm-crystal-reason-chip.is-active,
+html.gm-light .gm-crystal-reason-chip:hover,
+html.gm-light .gm-crystal-reason-chip.is-active {
+  background: rgba(254, 84, 11, 0.12);
+  border-color: rgba(254, 84, 11, 0.42);
+  color: #C2410C;
+}
+
+html.light .gm-crystal-circle-btn,
+html[data-theme="light"] .gm-crystal-circle-btn,
+html.gm-light .gm-crystal-circle-btn,
+html.light .gm-crystal-btn-cancel,
+html[data-theme="light"] .gm-crystal-btn-cancel,
+html.gm-light .gm-crystal-btn-cancel {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #334155 !important;
+  box-shadow: inset 0 1px 0 #FFFFFF !important;
+}
+
+@media (min-width: 768px) {
+  .gm-crystal-col-divider {
+    border-left: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  html.light .gm-crystal-col-divider,
+  html[data-theme="light"] .gm-crystal-col-divider,
+  html.gm-light .gm-crystal-col-divider {
+    border-left: 1px solid rgba(15, 23, 42, 0.09);
+  }
+}
+
+/* Mobile bottom-sheet safe-area padding */
+@media (max-width: 639px) {
+  .gm-adm-modal.gm-crystal-modal {
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+  }
+}
+
+/* ============================================================================
+   CRYSTAL LIQUID GLASS — CASCATA USUÁRIOS & ASSINATURAS (DESKTOP + MOBILE)
+   Remove container opaco único; cada conta flutua como um card de vidro
+   cristalino em cascata sticky (#gm-crystal-card-refract) com brilho dinâmico.
+   ============================================================================ */
+.gm-adm-directory.gm-adm-directory--cascade {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
+  padding: 0 !important;
+}
+
+.gm-adm-directory.gm-adm-directory--cascade .gm-adm-dir-header {
+  padding: 4px 4px 10px !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+}
+
+.gm-adm-directory.gm-adm-directory--cascade .gm-adm-cascade-head {
+  padding: 2px 22px 8px !important;
+  background: transparent !important;
+  border-bottom: 0 !important;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(148, 163, 184, 0.72);
+}
+
+html.light .gm-adm-directory.gm-adm-directory--cascade .gm-adm-cascade-head,
+html[data-theme="light"] .gm-adm-directory.gm-adm-directory--cascade .gm-adm-cascade-head,
+html.gm-light .gm-adm-directory.gm-adm-directory--cascade .gm-adm-cascade-head {
+  color: #64748B;
+}
+
+.gm-adm-desktop-cascade {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 28px;
+  position: relative;
+}
+
+/* Card individual da Cascata CRYSTAL Liquid Glass (Desktop + Mobile) */
+.gm-crystal-cascade-card {
+  --cg-sheen-x: 50%;
+  position: sticky !important;
+  z-index: var(--adm-stack-z, 10) !important;
+  border-radius: 20px !important;
+  overflow: hidden !important;
+  isolation: isolate !important;
+  background: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(16, 20, 30, 0.50) 38%,
+    rgba(9, 12, 19, 0.62) 100%
+  ) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(185%) contrast(1.06) !important;
+  backdrop-filter: blur(16px) saturate(185%) contrast(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  box-shadow:
+    0 -10px 26px -8px rgba(0, 0, 0, 0.62),
+    0 14px 34px -14px rgba(0, 0, 0, 0.64),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 26px rgba(255, 255, 255, 0.025) !important;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 220ms ease !important;
+}
+
+.gm-adm-cascade-card.gm-crystal-cascade-card {
+  top: var(--adm-stack-top-desktop, 78px) !important;
+  padding: 15px 22px !important;
+}
+
+.gm-adm-mobile-card.gm-crystal-cascade-card {
+  top: var(--adm-stack-top, calc(68px + env(safe-area-inset-top, 0px))) !important;
+  padding: 15px !important;
+}
+
+.gm-adm-empty-cascade.gm-crystal-cascade-card {
+  position: relative !important;
+  top: auto !important;
+}
+
+.gm-crystal-cascade-card:first-child {
+  box-shadow:
+    0 14px 34px -14px rgba(0, 0, 0, 0.58),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 26px rgba(255, 255, 255, 0.025) !important;
+}
+
+html.gm-crystal-optical:not(.light):not([data-theme="light"]):not(.gm-light) .gm-crystal-cascade-card {
+  -webkit-backdrop-filter: url(#gm-crystal-card-refract) blur(10px) saturate(190%) contrast(1.07) !important;
+  backdrop-filter: url(#gm-crystal-card-refract) blur(10px) saturate(190%) contrast(1.07) !important;
+}
+
+.gm-crystal-cascade-card::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  border-radius: inherit !important;
+  padding: 1px !important;
+  pointer-events: none !important;
+  z-index: 3 !important;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0.14) 32%,
+    rgba(130, 185, 255, 0.16) 68%,
+    rgba(254, 140, 80, 0.22) 100%
+  ) !important;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+  -webkit-mask-composite: xor !important;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) !important;
+  mask-composite: exclude !important;
+}
+
+.gm-crystal-card-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(
+      340px 92px at var(--cg-sheen-x, 50%) 0%,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.04) 46%,
+      rgba(255, 255, 255, 0) 76%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.10) 0%,
+      rgba(255, 255, 255, 0) 38%
+    );
+}
+
+.gm-crystal-cascade-card > *:not(.gm-crystal-card-sheen) {
+  position: relative;
+  z-index: 2;
+}
+
+.gm-crystal-cascade-card:hover {
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 -10px 28px -6px rgba(0, 0, 0, 0.66),
+    0 20px 42px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.58),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+.gm-crystal-cascade-card.is-pending {
+  border-color: rgba(251, 191, 36, 0.42) !important;
+  background: linear-gradient(
+    168deg,
+    rgba(251, 191, 36, 0.12) 0%,
+    rgba(26, 21, 14, 0.56) 40%,
+    rgba(12, 13, 19, 0.66) 100%
+  ) !important;
+}
+
+.gm-crystal-cascade-card.is-master {
+  border-color: rgba(254, 84, 11, 0.30) !important;
+}
+
+/* Cascata CRYSTAL Liquid Glass — Paridade Completa no Modo Claro */
+html.light .gm-crystal-cascade-card,
+html[data-theme="light"] .gm-crystal-cascade-card,
+html.gm-light .gm-crystal-cascade-card,
+html.light.gm-has-bg .gm-crystal-cascade-card,
+html[data-theme="light"].gm-has-bg .gm-crystal-cascade-card,
+html.gm-light.gm-has-bg .gm-crystal-cascade-card {
+  background: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(248, 250, 252, 0.62) 48%,
+    rgba(241, 245, 249, 0.72) 100%
+  ) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(185%) contrast(1.03) !important;
+  backdrop-filter: blur(18px) saturate(185%) contrast(1.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.90) !important;
+  box-shadow:
+    0 -8px 22px -8px rgba(15, 23, 42, 0.11),
+    0 12px 30px -14px rgba(15, 23, 42, 0.16),
+    inset 0 1.5px 0 #FFFFFF,
+    inset 0 -1px 0 rgba(15, 23, 42, 0.08) !important;
+}
+
+html.gm-crystal-optical.light .gm-crystal-cascade-card,
+html.gm-crystal-optical[data-theme="light"] .gm-crystal-cascade-card,
+html.gm-crystal-optical.gm-light .gm-crystal-cascade-card {
+  -webkit-backdrop-filter: url(#gm-crystal-card-refract) blur(12px) saturate(188%) !important;
+  backdrop-filter: url(#gm-crystal-card-refract) blur(12px) saturate(188%) !important;
+}
+
+html.light .gm-crystal-cascade-card::before,
+html[data-theme="light"] .gm-crystal-cascade-card::before,
+html.gm-light .gm-crystal-cascade-card::before {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(255, 255, 255, 0.48) 42%,
+    rgba(14, 165, 233, 0.16) 76%,
+    rgba(15, 23, 42, 0.12) 100%
+  ) !important;
+}
+
+html.light .gm-crystal-card-sheen,
+html[data-theme="light"] .gm-crystal-card-sheen,
+html.gm-light .gm-crystal-card-sheen {
+  background:
+    radial-gradient(
+      340px 92px at var(--cg-sheen-x, 50%) 0%,
+      rgba(255, 255, 255, 0.85) 0%,
+      rgba(255, 255, 255, 0.25) 48%,
+      rgba(255, 255, 255, 0) 76%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.45) 0%,
+      rgba(255, 255, 255, 0) 42%
+    );
+}
+
+html.light .gm-crystal-cascade-card:hover,
+html[data-theme="light"] .gm-crystal-cascade-card:hover,
+html.gm-light .gm-crystal-cascade-card:hover {
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  box-shadow:
+    0 -8px 24px -8px rgba(15, 23, 42, 0.14),
+    0 18px 36px -14px rgba(15, 23, 42, 0.20),
+    inset 0 1.5px 0 #FFFFFF !important;
+}
+
+html.light .gm-crystal-cascade-card.is-pending,
+html[data-theme="light"] .gm-crystal-cascade-card.is-pending,
+html.gm-light .gm-crystal-cascade-card.is-pending {
+  border-color: rgba(217, 119, 6, 0.40) !important;
+  background: linear-gradient(
+    168deg,
+    rgba(255, 251, 235, 0.88) 0%,
+    rgba(254, 243, 199, 0.65) 100%
+  ) !important;
+}
+
+html.light .gm-crystal-cascade-card.is-master,
+html[data-theme="light"] .gm-crystal-cascade-card.is-master,
+html.gm-light .gm-crystal-cascade-card.is-master {
+  border-color: rgba(254, 84, 11, 0.34) !important;
+}
+
+/* ============================================================================
+   CRYSTAL LIQUID GLASS — CASCATA PAGAMENTOS MERCADO PAGO (DESKTOP + MOBILE)
+   ============================================================================ */
+.gm-mp-cascade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 44px;
+  position: relative;
+}
+
+.gm-mp-cascade-card.gm-crystal-cascade-card {
+  top: var(--adm-stack-top, calc(68px + env(safe-area-inset-top, 0px))) !important;
+  padding: 15px 16px !important;
+}
+
+@media (min-width: 1024px) {
+  .gm-mp-cascade-card.gm-crystal-cascade-card {
+    top: var(--adm-stack-top-desktop, 78px) !important;
+    padding: 17px 22px !important;
+  }
+}
+
+.gm-crystal-cascade-card.is-approved {
+  border-color: rgba(16, 185, 129, 0.30) !important;
+}
+
+.gm-crystal-cascade-card.is-failed {
+  border-color: rgba(244, 63, 94, 0.28) !important;
+}
+
+html.light .gm-crystal-cascade-card.is-approved,
+html[data-theme="light"] .gm-crystal-cascade-card.is-approved,
+html.gm-light .gm-crystal-cascade-card.is-approved {
+  border-color: rgba(16, 185, 129, 0.34) !important;
+}
+
+html.light .gm-crystal-cascade-card.is-failed,
+html[data-theme="light"] .gm-crystal-cascade-card.is-failed,
+html.gm-light .gm-crystal-cascade-card.is-failed {
+  border-color: rgba(225, 29, 72, 0.28) !important;
+}
+
+/* Badges e chips de método/status nos cards CRYSTAL Mercado Pago (Dark + Light) */
+.gm-mp-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.gm-mp-status-badge.is-approved {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6EE7B7;
+  border-color: rgba(16, 185, 129, 0.36);
+}
+.gm-mp-status-badge.is-pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #FCD34D;
+  border-color: rgba(245, 158, 11, 0.36);
+}
+.gm-mp-status-badge.is-rejected {
+  background: rgba(244, 63, 94, 0.16);
+  color: #FDA4AF;
+  border-color: rgba(244, 63, 94, 0.36);
+}
+.gm-mp-status-badge.is-cancelled {
+  background: rgba(113, 113, 122, 0.18);
+  color: #D4D4D8;
+  border-color: rgba(113, 113, 122, 0.36);
+}
+.gm-mp-status-badge.is-refunded {
+  background: rgba(168, 85, 247, 0.16);
+  color: #D8B4FE;
+  border-color: rgba(168, 85, 247, 0.36);
+}
+
+.gm-mp-plan-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(254, 84, 11, 0.15);
+  color: #FF7A3D;
+  border: 1px solid rgba(254, 84, 11, 0.32);
+}
+
+.gm-mp-method-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.07);
+  color: #CBD5E1;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.gm-mp-meta-text {
+  color: #9CA3AF;
+}
+
+.gm-mp-id-text {
+  color: #71717A;
+}
+
+.gm-mp-active-until {
+  color: #34D399;
+}
+
+.gm-mp-action-verify {
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  color: #BAE6FD;
+}
+.gm-mp-action-verify:hover:not(:disabled) {
+  background: rgba(14, 165, 233, 0.26);
+}
+
+.gm-mp-action-approve {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  color: #6EE7B7;
+}
+.gm-mp-action-approve:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.26);
+}
+
+.gm-mp-action-wa {
+  background: rgba(37, 211, 102, 0.13);
+  border: 1px solid rgba(37, 211, 102, 0.35);
+  color: #25D366;
+}
+.gm-mp-action-wa:hover:not(:disabled) {
+  background: rgba(37, 211, 102, 0.23);
+}
+
+/* Paridade Modo Claro — Pagamentos Mercado Pago CRYSTAL */
+html.light .gm-mp-status-badge.is-approved,
+html[data-theme="light"] .gm-mp-status-badge.is-approved,
+html.gm-light .gm-mp-status-badge.is-approved {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.34);
+}
+html.light .gm-mp-status-badge.is-pending,
+html[data-theme="light"] .gm-mp-status-badge.is-pending,
+html.gm-light .gm-mp-status-badge.is-pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #B45309;
+  border-color: rgba(217, 119, 6, 0.36);
+}
+html.light .gm-mp-status-badge.is-rejected,
+html[data-theme="light"] .gm-mp-status-badge.is-rejected,
+html.gm-light .gm-mp-status-badge.is-rejected {
+  background: rgba(244, 63, 94, 0.14);
+  color: #BE123C;
+  border-color: rgba(225, 29, 72, 0.32);
+}
+html.light .gm-mp-status-badge.is-cancelled,
+html[data-theme="light"] .gm-mp-status-badge.is-cancelled,
+html.gm-light .gm-mp-status-badge.is-cancelled {
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
+  border-color: rgba(100, 116, 139, 0.30);
+}
+html.light .gm-mp-status-badge.is-refunded,
+html[data-theme="light"] .gm-mp-status-badge.is-refunded,
+html.gm-light .gm-mp-status-badge.is-refunded {
+  background: rgba(147, 51, 234, 0.14);
+  color: #7E22CE;
+  border-color: rgba(147, 51, 234, 0.30);
+}
+
+html.light .gm-mp-plan-chip,
+html[data-theme="light"] .gm-mp-plan-chip,
+html.gm-light .gm-mp-plan-chip {
+  background: rgba(254, 84, 11, 0.12);
+  color: #C2410C;
+  border-color: rgba(234, 88, 12, 0.30);
+}
+
+html.light .gm-mp-method-chip,
+html[data-theme="light"] .gm-mp-method-chip,
+html.gm-light .gm-mp-method-chip {
+  background: rgba(15, 23, 42, 0.06);
+  color: #334155;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html.light .gm-mp-meta-text,
+html[data-theme="light"] .gm-mp-meta-text,
+html.gm-light .gm-mp-meta-text {
+  color: #475569;
+}
+
+html.light .gm-mp-id-text,
+html[data-theme="light"] .gm-mp-id-text,
+html.gm-light .gm-mp-id-text {
+  color: #64748B;
+}
+
+html.light .gm-mp-active-until,
+html[data-theme="light"] .gm-mp-active-until,
+html.gm-light .gm-mp-active-until {
+  color: #059669;
+}
+
+html.light .gm-mp-action-verify,
+html[data-theme="light"] .gm-mp-action-verify,
+html.gm-light .gm-mp-action-verify {
+  background: rgba(14, 165, 233, 0.14);
+  border-color: rgba(2, 132, 199, 0.32);
+  color: #0369A1;
+}
+
+html.light .gm-mp-action-approve,
+html[data-theme="light"] .gm-mp-action-approve,
+html.gm-light .gm-mp-action-approve {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.32);
+  color: #047857;
+}
+
+html.light .gm-mp-action-wa,
+html[data-theme="light"] .gm-mp-action-wa,
+html.gm-light .gm-mp-action-wa {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(22, 163, 74, 0.32);
+  color: #15803D;
+}
+
+/* ============================================================================
+   TRANSIÇÃO DE TELAS 120Hz (ESTILO APPLE iOS — ZERO TELA BRANCA / ZERO SALTO)
+   Usa animation-fill-mode: backwards para liberar transform após 170ms,
+   preservando position: fixed de modais internos no viewport.
+   ============================================================================ */
+@keyframes gmIosScreenEnter {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.gm-ios-screen-enter {
+  animation: gmIosScreenEnter 170ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes gmRouteProgressSlide {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  55% {
+    transform: translate3d(-15%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.gm-route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 100050;
+  pointer-events: none;
+  overflow: hidden;
+  background: transparent;
+}
+
+.gm-route-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--gm-primary, #FE540B) 45%,
+    #38BDF8 80%,
+    transparent 100%
+  );
+  will-change: transform;
+  animation: gmRouteProgressSlide 900ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* ============================================================================
+   UNIFIED MENU CONTAINER GLASS — TODOS OS CARDS, PÁGINAS & MODAIS DO APP
+   Reproduz com exatidão 1:1 o efeito vidro fosco luminoso de 24px e traçado
+   especular suave de 1px sem serrilhado do container do menu (.gm-gsb-glass),
+   em Modo Escuro e Modo Claro (com ou sem plano de fundo personalizado).
+   ============================================================================ */
+
+/* 1. TODOS OS CARDS, PAINÉIS E CONTAINERS DE PÁGINA — MODO ESCURO (COM FUNDO) */
+html.gm-has-bg:not(.light):not([data-theme="light"]):not(.gm-light) :is(
+  .gm-bg-glass-card,
+  .gm-week-calendar-card,
+  .gm-alert-bar,
+  .gm-alert-bar--clear,
+  .gm-dashboard-carousel-shell,
+  .gm-plans-mini-shell,
+  .gm-plan-mini-card:not(.has-custom-bg),
+  .gm-mobile-feature-outline,
+  .gm-card,
+  .gm-budget-card,
+  .gm-budget-grid-card,
+  .gm-budget-row,
+  .gm-client-card,
+  .gm-client-row,
+  .gm-client-cascade-card,
+  .gm-dashboard-card,
+  .gm-stat-card,
+  .gm-metric-folder-card,
+  .gm-panel,
+  .forge-spec,
+  .forge-card,
+  .gm-plan-folder-card:not(.has-custom-bg),
+  .gm-adm-kpi,
+  .gm-adm-surface,
+  .gm-adm-mobile-card,
+  .gm-crystal-cascade-card,
+  .gm-banner-editor-card,
+  .gm-banner-specs-bar,
+  .gm-settings-shell,
+  .gm-settings-card,
+  .gm-settings-section,
+  .gm-theme-preset-card,
+  .gm-font-card,
+  .gm-fin-mobile-btn:not(.gm-fin-mobile-btn--primary),
+  .gm-finance-card,
+  .gm-finance-chart,
+  .gm-finance-summary,
+  .gm-expense-card,
+  .gm-expense-row,
+  .gm-market-card,
+  .gm-market-category,
+  .gm-note-card,
+  .gm-note-pinned,
+  .gm-note-category,
+  .gm-bio-card,
+  .gm-bio-container,
+  .gm-chart-container,
+  .gm-table-container,
+  .gm-table-card,
+  .gm-filter-bar,
+  .gm-toolbar,
+  .gm-box,
+  .gm-section,
+  .gm-search-apple-glass,
+  .glass-card,
+  .apple-glass-card,
+  .gm-push-glass-card
+):not(.gm-gsb-glass):not(.gm-adm-directory--cascade):not([data-bio-public-preview]):not([data-bio-public-preview] *):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen) {
+  background:
+    linear-gradient(rgba(16, 14, 12, 0.38), rgba(16, 14, 12, 0.38)),
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.04) 40%,
+      rgba(255, 255, 255, 0.07)
+    ) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
+  backdrop-filter: blur(24px) saturate(1.3) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    0 26px 64px -12px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1px rgba(255, 255, 255, 0.46),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.18),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 2. TODOS OS CARDS, PAINÉIS E CONTAINERS DE PÁGINA — MODO ESCURO (SEM FUNDO PERSONALIZADO) */
+html:not(.gm-has-bg):not(.light):not([data-theme="light"]):not(.gm-light) :is(
+  .gm-bg-glass-card,
+  .gm-week-calendar-card,
+  .gm-alert-bar,
+  .gm-alert-bar--clear,
+  .gm-dashboard-carousel-shell,
+  .gm-plans-mini-shell,
+  .gm-plan-mini-card:not(.has-custom-bg),
+  .gm-mobile-feature-outline,
+  .gm-card,
+  .gm-budget-card,
+  .gm-budget-grid-card,
+  .gm-budget-row,
+  .gm-client-card,
+  .gm-client-row,
+  .gm-client-cascade-card,
+  .gm-dashboard-card,
+  .gm-stat-card,
+  .gm-metric-folder-card,
+  .gm-panel,
+  .forge-spec,
+  .forge-card,
+  .gm-plan-folder-card:not(.has-custom-bg),
+  .gm-adm-kpi,
+  .gm-adm-surface,
+  .gm-adm-mobile-card,
+  .gm-crystal-cascade-card,
+  .gm-banner-editor-card,
+  .gm-banner-specs-bar,
+  .gm-settings-shell,
+  .gm-settings-card,
+  .gm-settings-section,
+  .gm-theme-preset-card,
+  .gm-font-card,
+  .gm-fin-mobile-btn:not(.gm-fin-mobile-btn--primary),
+  .gm-finance-card,
+  .gm-finance-chart,
+  .gm-finance-summary,
+  .gm-expense-card,
+  .gm-expense-row,
+  .gm-market-card,
+  .gm-market-category,
+  .gm-note-card,
+  .gm-note-pinned,
+  .gm-note-category,
+  .gm-bio-card,
+  .gm-bio-container,
+  .gm-chart-container,
+  .gm-table-container,
+  .gm-table-card,
+  .gm-filter-bar,
+  .gm-toolbar,
+  .gm-box,
+  .gm-section,
+  .gm-search-apple-glass,
+  .glass-card,
+  .apple-glass-card,
+  .gm-push-glass-card
+):not(.gm-gsb-glass):not(.gm-adm-directory--cascade):not([data-bio-public-preview]):not([data-bio-public-preview] *):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen) {
+  background:
+    linear-gradient(rgba(8, 10, 16, 0.62), rgba(8, 10, 16, 0.62)),
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.04) 40%,
+      rgba(255, 255, 255, 0.07)
+    ) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
+  backdrop-filter: blur(24px) saturate(1.3) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    0 24px 58px -12px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1px rgba(255, 255, 255, 0.46),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.18),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 3. TODOS OS CARDS, PAINÉIS E CONTAINERS DE PÁGINA — MODO CLARO (COM OU SEM FUNDO) */
+html.light :is(
+  .gm-bg-glass-card,
+  .gm-week-calendar-card,
+  .gm-alert-bar,
+  .gm-alert-bar--clear,
+  .gm-dashboard-carousel-shell,
+  .gm-plans-mini-shell,
+  .gm-plan-mini-card:not(.has-custom-bg),
+  .gm-mobile-feature-outline,
+  .gm-card,
+  .gm-budget-card,
+  .gm-budget-grid-card,
+  .gm-budget-row,
+  .gm-client-card,
+  .gm-client-row,
+  .gm-client-cascade-card,
+  .gm-dashboard-card,
+  .gm-stat-card,
+  .gm-metric-folder-card,
+  .gm-panel,
+  .forge-spec,
+  .forge-card,
+  .gm-plan-folder-card:not(.has-custom-bg),
+  .gm-adm-kpi,
+  .gm-adm-surface,
+  .gm-adm-mobile-card,
+  .gm-crystal-cascade-card,
+  .gm-banner-editor-card,
+  .gm-banner-specs-bar,
+  .gm-settings-shell,
+  .gm-settings-card,
+  .gm-settings-section,
+  .gm-theme-preset-card,
+  .gm-font-card,
+  .gm-fin-mobile-btn:not(.gm-fin-mobile-btn--primary),
+  .gm-finance-card,
+  .gm-finance-chart,
+  .gm-finance-summary,
+  .gm-expense-card,
+  .gm-expense-row,
+  .gm-market-card,
+  .gm-market-category,
+  .gm-note-card,
+  .gm-note-pinned,
+  .gm-note-category,
+  .gm-bio-card,
+  .gm-bio-container,
+  .gm-chart-container,
+  .gm-table-container,
+  .gm-table-card,
+  .gm-filter-bar,
+  .gm-toolbar,
+  .gm-box,
+  .gm-section,
+  .gm-search-apple-glass,
+  .glass-card,
+  .apple-glass-card,
+  .gm-push-glass-card
+):not(.gm-gsb-glass):not(.gm-adm-directory--cascade):not([data-bio-public-preview]):not([data-bio-public-preview] *):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen),
+html[data-theme="light"] :is(
+  .gm-bg-glass-card,
+  .gm-week-calendar-card,
+  .gm-alert-bar,
+  .gm-alert-bar--clear,
+  .gm-dashboard-carousel-shell,
+  .gm-plans-mini-shell,
+  .gm-plan-mini-card:not(.has-custom-bg),
+  .gm-mobile-feature-outline,
+  .gm-card,
+  .gm-budget-card,
+  .gm-budget-grid-card,
+  .gm-budget-row,
+  .gm-client-card,
+  .gm-client-row,
+  .gm-client-cascade-card,
+  .gm-dashboard-card,
+  .gm-stat-card,
+  .gm-metric-folder-card,
+  .gm-panel,
+  .forge-spec,
+  .forge-card,
+  .gm-plan-folder-card:not(.has-custom-bg),
+  .gm-adm-kpi,
+  .gm-adm-surface,
+  .gm-adm-mobile-card,
+  .gm-crystal-cascade-card,
+  .gm-banner-editor-card,
+  .gm-banner-specs-bar,
+  .gm-settings-shell,
+  .gm-settings-card,
+  .gm-settings-section,
+  .gm-theme-preset-card,
+  .gm-font-card,
+  .gm-fin-mobile-btn:not(.gm-fin-mobile-btn--primary),
+  .gm-finance-card,
+  .gm-finance-chart,
+  .gm-finance-summary,
+  .gm-expense-card,
+  .gm-expense-row,
+  .gm-market-card,
+  .gm-market-category,
+  .gm-note-card,
+  .gm-note-pinned,
+  .gm-note-category,
+  .gm-bio-card,
+  .gm-bio-container,
+  .gm-chart-container,
+  .gm-table-container,
+  .gm-table-card,
+  .gm-filter-bar,
+  .gm-toolbar,
+  .gm-box,
+  .gm-section,
+  .gm-search-apple-glass,
+  .glass-card,
+  .apple-glass-card,
+  .gm-push-glass-card
+):not(.gm-gsb-glass):not(.gm-adm-directory--cascade):not([data-bio-public-preview]):not([data-bio-public-preview] *):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen),
+html.gm-light :is(
+  .gm-bg-glass-card,
+  .gm-week-calendar-card,
+  .gm-alert-bar,
+  .gm-alert-bar--clear,
+  .gm-dashboard-carousel-shell,
+  .gm-plans-mini-shell,
+  .gm-plan-mini-card:not(.has-custom-bg),
+  .gm-mobile-feature-outline,
+  .gm-card,
+  .gm-budget-card,
+  .gm-budget-grid-card,
+  .gm-budget-row,
+  .gm-client-card,
+  .gm-client-row,
+  .gm-client-cascade-card,
+  .gm-dashboard-card,
+  .gm-stat-card,
+  .gm-metric-folder-card,
+  .gm-panel,
+  .forge-spec,
+  .forge-card,
+  .gm-plan-folder-card:not(.has-custom-bg),
+  .gm-adm-kpi,
+  .gm-adm-surface,
+  .gm-adm-mobile-card,
+  .gm-crystal-cascade-card,
+  .gm-banner-editor-card,
+  .gm-banner-specs-bar,
+  .gm-settings-shell,
+  .gm-settings-card,
+  .gm-settings-section,
+  .gm-theme-preset-card,
+  .gm-font-card,
+  .gm-fin-mobile-btn:not(.gm-fin-mobile-btn--primary),
+  .gm-finance-card,
+  .gm-finance-chart,
+  .gm-finance-summary,
+  .gm-expense-card,
+  .gm-expense-row,
+  .gm-market-card,
+  .gm-market-category,
+  .gm-note-card,
+  .gm-note-pinned,
+  .gm-note-category,
+  .gm-bio-card,
+  .gm-bio-container,
+  .gm-chart-container,
+  .gm-table-container,
+  .gm-table-card,
+  .gm-filter-bar,
+  .gm-toolbar,
+  .gm-box,
+  .gm-section,
+  .gm-search-apple-glass,
+  .glass-card,
+  .apple-glass-card,
+  .gm-push-glass-card
+):not(.gm-gsb-glass):not(.gm-adm-directory--cascade):not([data-bio-public-preview]):not([data-bio-public-preview] *):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen) {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)),
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.58),
+      rgba(248, 250, 252, 0.42) 45%,
+      rgba(255, 255, 255, 0.50)
+    ) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.35) !important;
+  backdrop-filter: blur(24px) saturate(1.35) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.76),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.62) !important;
+  color: #090D16 !important;
+}
+
+/* 4. TODOS OS MODAIS E DIÁLOGOS DO APP — MODO ESCURO (COM FUNDO) */
+html.gm-has-bg:not(.light):not([data-theme="light"]):not(.gm-light) :is(
+  .gm-modal,
+  .gm-modal-content,
+  .gm-solid-modal,
+  .gm-dialog-container,
+  .gm-note-modal,
+  .gm-adm-modal,
+  .gm-adm-modal.gm-crystal-modal,
+  .gm-trial-static-modal,
+  .gm-banner-confirm-box,
+  #apple-permission-dialog,
+  [role="dialog"],
+  [aria-modal="true"],
+  .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *) > div:not(.absolute):not(.fixed):not(.pointer-events-none):not([aria-hidden="true"])
+):not(.gm-raw-dialog):not(.gm-pin-lock-screen):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.ss-sheet):not(.gm-gsb-glass):not([data-bio-public-preview]):not([data-bio-public-preview] *) {
+  background:
+    linear-gradient(rgba(16, 14, 12, 0.48), rgba(16, 14, 12, 0.48)),
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.04) 40%,
+      rgba(255, 255, 255, 0.07)
+    ) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
+  backdrop-filter: blur(24px) saturate(1.3) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    0 30px 70px rgba(0, 0, 0, 0.52),
+    inset 0 1px 1px rgba(255, 255, 255, 0.46),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.18),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 5. TODOS OS MODAIS E DIÁLOGOS DO APP — MODO ESCURO (SEM FUNDO PERSONALIZADO) */
+html:not(.gm-has-bg):not(.light):not([data-theme="light"]):not(.gm-light) :is(
+  .gm-modal,
+  .gm-modal-content,
+  .gm-solid-modal,
+  .gm-dialog-container,
+  .gm-note-modal,
+  .gm-adm-modal,
+  .gm-adm-modal.gm-crystal-modal,
+  .gm-trial-static-modal,
+  .gm-banner-confirm-box,
+  #apple-permission-dialog,
+  [role="dialog"],
+  [aria-modal="true"],
+  .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *) > div:not(.absolute):not(.fixed):not(.pointer-events-none):not([aria-hidden="true"])
+):not(.gm-raw-dialog):not(.gm-pin-lock-screen):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.ss-sheet):not(.gm-gsb-glass):not([data-bio-public-preview]):not([data-bio-public-preview] *) {
+  background:
+    linear-gradient(rgba(8, 10, 16, 0.68), rgba(8, 10, 16, 0.68)),
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.04) 40%,
+      rgba(255, 255, 255, 0.07)
+    ) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
+  backdrop-filter: blur(24px) saturate(1.3) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    0 30px 70px rgba(0, 0, 0, 0.56),
+    inset 0 1px 1px rgba(255, 255, 255, 0.46),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.18),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 6. TODOS OS MODAIS E DIÁLOGOS DO APP — MODO CLARO (COM OU SEM FUNDO) */
+html.light :is(
+  .gm-modal,
+  .gm-modal-content,
+  .gm-solid-modal,
+  .gm-dialog-container,
+  .gm-note-modal,
+  .gm-adm-modal,
+  .gm-adm-modal.gm-crystal-modal,
+  .gm-trial-static-modal,
+  .gm-banner-confirm-box,
+  #apple-permission-dialog,
+  [role="dialog"],
+  [aria-modal="true"],
+  .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *) > div:not(.absolute):not(.fixed):not(.pointer-events-none):not([aria-hidden="true"])
+):not(.gm-raw-dialog):not(.gm-pin-lock-screen):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.ss-sheet):not(.gm-gsb-glass):not([data-bio-public-preview]):not([data-bio-public-preview] *),
+html[data-theme="light"] :is(
+  .gm-modal,
+  .gm-modal-content,
+  .gm-solid-modal,
+  .gm-dialog-container,
+  .gm-note-modal,
+  .gm-adm-modal,
+  .gm-adm-modal.gm-crystal-modal,
+  .gm-trial-static-modal,
+  .gm-banner-confirm-box,
+  #apple-permission-dialog,
+  [role="dialog"],
+  [aria-modal="true"],
+  .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *) > div:not(.absolute):not(.fixed):not(.pointer-events-none):not([aria-hidden="true"])
+):not(.gm-raw-dialog):not(.gm-pin-lock-screen):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.ss-sheet):not(.gm-gsb-glass):not([data-bio-public-preview]):not([data-bio-public-preview] *),
+html.gm-light :is(
+  .gm-modal,
+  .gm-modal-content,
+  .gm-solid-modal,
+  .gm-dialog-container,
+  .gm-note-modal,
+  .gm-adm-modal,
+  .gm-adm-modal.gm-crystal-modal,
+  .gm-trial-static-modal,
+  .gm-banner-confirm-box,
+  #apple-permission-dialog,
+  [role="dialog"],
+  [aria-modal="true"],
+  .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *) > div:not(.absolute):not(.fixed):not(.pointer-events-none):not([aria-hidden="true"])
+):not(.gm-raw-dialog):not(.gm-pin-lock-screen):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.ss-sheet):not(.gm-gsb-glass):not([data-bio-public-preview]):not([data-bio-public-preview] *) {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)),
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.66),
+      rgba(248, 250, 252, 0.50) 45%,
+      rgba(255, 255, 255, 0.58)
+    ) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.35) !important;
+  backdrop-filter: blur(24px) saturate(1.35) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.78),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.64) !important;
+  color: #090D16 !important;
+}
+
+/* 7. Scrim de modais sem backdrop-filter para que o próprio modal desfoque o conteúdo real atrás */
+html:not(.gm-has-bg) .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *):has(> div:not(.pointer-events-none):not([aria-hidden="true"])) {
+  background: rgba(0, 0, 0, 0.42) !important;
+  background-color: rgba(0, 0, 0, 0.42) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html:not(.gm-has-bg).light .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *):has(> div:not(.pointer-events-none):not([aria-hidden="true"])),
+html:not(.gm-has-bg)[data-theme="light"] .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *):has(> div:not(.pointer-events-none):not([aria-hidden="true"])),
+html:not(.gm-has-bg).gm-light .fixed.inset-0:not(.gm-pin-lock-overlay):not(.gm-website-fullscreen):not(.site-full-viewport):not(.gm-website-viewport):not([data-website-root]):not([data-site-preview]):not(.gm-site-fullscreen):not(.pointer-events-none):not(.justify-between):not([data-bio-public-preview]):not([data-bio-public-preview] *):has(> div:not(.pointer-events-none):not([aria-hidden="true"])) {
+  background: rgba(15, 23, 42, 0.28) !important;
+  background-color: rgba(15, 23, 42, 0.28) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* 8. Remove pseudo-bordas com mask-composite (serrilhadas) dos modais/cards CRYSTAL para usar a borda nativa 1px */
+.gm-adm-modal.gm-crystal-modal::before,
+.gm-crystal-cascade-card::before {
+  display: none !important;
+  content: none !important;
+}
+
+/* 9. Harmonia interna: Carrossel Financeiro transparente sobre o vidro do shell (em ambos os modos, preservando foto ADM) */
+.gm-dashboard-carousel-shell .gm-dashboard-carousel-slide,
+.gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg),
+html.light .gm-dashboard-carousel-shell .gm-dashboard-carousel-slide,
+html[data-theme="light"] .gm-dashboard-carousel-shell .gm-dashboard-carousel-slide,
+html.gm-light .gm-dashboard-carousel-shell .gm-dashboard-carousel-slide,
+html.light .gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg),
+html[data-theme="light"] .gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg),
+html.gm-light .gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+.gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg) {
+  border-left-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+html.light .gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg),
+html[data-theme="light"] .gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg),
+html.gm-light .gm-dashboard-carousel-shell .gm-dashboard-carousel-right:not(.has-custom-bg) {
+  border-left-color: rgba(15, 23, 42, 0.10) !important;
+}
+
+/* 10. Sub-blocos internos (dias do calendário, subcards de configurações) translúcidos e integrados */
+html:not(.light):not([data-theme="light"]):not(.gm-light) .gm-week-calendar-card .gm-week-day-btn:not(.is-selected):not(.is-today) {
+  background: rgba(255, 255, 255, 0.05) !important;
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html:not(.light):not([data-theme="light"]):not(.gm-light) .gm-week-calendar-card .gm-week-day-btn:not(.is-selected):not(.is-today):hover {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.62) !important;
+}
+
+html:not(.light):not([data-theme="light"]):not(.gm-light) .gm-settings-subcard {
+  background: rgba(255, 255, 255, 0.055) !important;
+  background-color: rgba(255, 255, 255, 0.055) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+html.light .gm-settings-subcard,
+html[data-theme="light"] .gm-settings-subcard,
+html.gm-light .gm-settings-subcard {
+  background: rgba(255, 255, 255, 0.42) !important;
+  background-color: rgba(255, 255, 255, 0.42) !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+}
+
+/* 11. Preserva acentos semânticos na borda da barra de alerta e dos cards de planos */
+.gm-alert-bar {
+  border-color: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.46) !important;
+}
+
+.gm-plan-folder-card--1:not(.has-custom-bg) {
+  border-color: rgba(56, 189, 248, 0.58) !important;
+}
+
+.gm-plan-folder-card--2:not(.has-custom-bg) {
+  border-color: rgba(var(--gm-primary-rgb, 254, 84, 11), 0.78) !important;
+}
+
+.gm-plan-folder-card--3:not(.has-custom-bg) {
+  border-color: rgba(52, 211, 153, 0.58) !important;
+}
 

@@ -1229,85 +1229,144 @@ export default function Plans() {
           </button>
 
           {isCompareOpen && (
-            <div className="p-4 sm:p-6 border-t border-[#26262A] overflow-x-auto">
-              <table className="w-full min-w-[620px] text-xs text-left tabular-nums">
-                <thead>
-                  <tr className="border-b border-[#26262A] text-[#8B8B92] font-mono text-[11px] uppercase">
-                    <th className="py-3 px-2">Recurso / Módulo</th>
-                    <th className="py-3 px-2 text-center text-sky-400">Essencial</th>
-                    <th className="py-3 px-2 text-center text-[var(--gm-primary,#FE540B)] font-bold">Criador (Popular)</th>
-                    <th className="py-3 px-2 text-center text-emerald-400">Profissional</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#26262A] text-[#CBD5E1]">
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Cota Mensal de Orçamentos</td>
-                    <td className="py-3 px-2 text-center">15 / mês</td>
-                    <td className="py-3 px-2 text-center font-bold text-[var(--gm-primary,#FE540B)]">100 / mês</td>
-                    <td className="py-3 px-2 text-center font-bold text-emerald-400">Ilimitados (∞)</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Base de Clientes Cadastrados</td>
-                    <td className="py-3 px-2 text-center">Até 20 clientes</td>
-                    <td className="py-3 px-2 text-center font-bold text-white">Ilimitados</td>
-                    <td className="py-3 px-2 text-center font-bold text-emerald-400">Ilimitados</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Papel Timbrado A4 Oficial</td>
-                    <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Envio no WhatsApp em 1 clique</td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-sky-400" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Controle de Despesas & Categorias</td>
-                    <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">DRE & Relatórios Analíticos</td>
-                    <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Catálogo de Mercado & Materiais</td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-sky-400" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Minha Bio / Portfólio Website</td>
-                    <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Exportação Consolidada PDF (Todos os Módulos)</td>
-                    <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                    <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                    <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Alarmes & Notificações Push em Tempo Real</td>
-                    <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
-                    <td className="py-3 px-2 text-center">Básico (Local)</td>
-                    <td className="py-3 px-2 text-center font-bold text-emerald-400">Tempo Real VIP</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-2 font-bold text-white">Suporte Humanizado</td>
-                    <td className="py-3 px-2 text-center">E-mail</td>
-                    <td className="py-3 px-2 text-center font-bold text-white">WhatsApp Direto</td>
-                    <td className="py-3 px-2 text-center font-bold text-emerald-400">VIP Prioritário</td>
-                  </tr>
-                </tbody>
-              </table>
+            <div className="p-4 sm:p-6 border-t border-[#26262A]">
+              {/* VERSÃO SMARTPHONE: CARDS EMPILHADOS SEM ROLAGEM HORIZONTAL */}
+              <div className="sm:hidden flex flex-col gap-2.5">
+                {[
+                  { label: "Cota Mensal de Orçamentos", e: "15 / mês", c: "100 / mês", p: "Ilimitados (∞)" },
+                  { label: "Base de Clientes Cadastrados", e: "Até 20", c: "Ilimitados", p: "Ilimitados" },
+                  { label: "Papel Timbrado A4 Oficial", e: false, c: true, p: true },
+                  { label: "Envio no WhatsApp em 1 clique", e: true, c: true, p: true },
+                  { label: "Controle de Despesas & Categorias", e: false, c: true, p: true },
+                  { label: "DRE & Relatórios Analíticos", e: false, c: true, p: true },
+                  { label: "Catálogo de Mercado & Materiais", e: true, c: true, p: true },
+                  { label: "Minha Bio / Portfólio Website", e: false, c: true, p: true },
+                  { label: "Exportação Consolidada PDF", e: false, c: false, p: true },
+                  { label: "Alarmes & Push em Tempo Real", e: false, c: "Básico", p: "Tempo Real VIP" },
+                  { label: "Suporte Humanizado", e: "E-mail", c: "WhatsApp", p: "VIP Prioritário" },
+                ].map((row) => (
+                  <div
+                    key={row.label}
+                    className="rounded-lg border border-[#26262A] bg-[#0B0B0C]/80 p-3 flex flex-col gap-2.5"
+                  >
+                    <div className="text-[12.5px] font-bold text-white leading-snug">{row.label}</div>
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-center tabular-nums">
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="text-[10px] font-mono uppercase text-sky-400">Essencial</span>
+                        <span className="text-[11.5px] text-[#CBD5E1] font-semibold">
+                          {typeof row.e === "boolean" ? (
+                            row.e ? <Check size={15} className="mx-auto text-sky-400" /> : <X size={14} className="mx-auto text-zinc-600" />
+                          ) : (
+                            row.e
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex flex-col items-center gap-1 border-x border-white/[0.06] px-1">
+                        <span className="text-[10px] font-mono uppercase text-[var(--gm-primary,#FE540B)] font-bold">Criador</span>
+                        <span className="text-[11.5px] text-white font-bold">
+                          {typeof row.c === "boolean" ? (
+                            row.c ? <Check size={15} className="mx-auto text-[var(--gm-primary,#FE540B)]" /> : <X size={14} className="mx-auto text-zinc-600" />
+                          ) : (
+                            row.c
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="text-[10px] font-mono uppercase text-emerald-400">Profissional</span>
+                        <span className="text-[11.5px] text-emerald-400 font-bold">
+                          {typeof row.p === "boolean" ? (
+                            row.p ? <Check size={15} className="mx-auto text-emerald-400" /> : <X size={14} className="mx-auto text-zinc-600" />
+                          ) : (
+                            row.p
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* VERSÃO TABLET & DESKTOP: TABELA COMPARATIVA COMPLETA */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full min-w-[580px] text-xs text-left tabular-nums">
+                  <thead>
+                    <tr className="border-b border-[#26262A] text-[#8B8B92] font-mono text-[11px] uppercase">
+                      <th className="py-3 px-2">Recurso / Módulo</th>
+                      <th className="py-3 px-2 text-center text-sky-400">Essencial</th>
+                      <th className="py-3 px-2 text-center text-[var(--gm-primary,#FE540B)] font-bold">Criador (Popular)</th>
+                      <th className="py-3 px-2 text-center text-emerald-400">Profissional</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#26262A] text-[#CBD5E1]">
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Cota Mensal de Orçamentos</td>
+                      <td className="py-3 px-2 text-center">15 / mês</td>
+                      <td className="py-3 px-2 text-center font-bold text-[var(--gm-primary,#FE540B)]">100 / mês</td>
+                      <td className="py-3 px-2 text-center font-bold text-emerald-400">Ilimitados (∞)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Base de Clientes Cadastrados</td>
+                      <td className="py-3 px-2 text-center">Até 20 clientes</td>
+                      <td className="py-3 px-2 text-center font-bold text-white">Ilimitados</td>
+                      <td className="py-3 px-2 text-center font-bold text-emerald-400">Ilimitados</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Papel Timbrado A4 Oficial</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Envio no WhatsApp em 1 clique</td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-sky-400" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Controle de Despesas & Categorias</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">DRE & Relatórios Analíticos</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Catálogo de Mercado & Materiais</td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-sky-400" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Minha Bio / Portfólio Website</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-[var(--gm-primary,#FE540B)]" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Exportação Consolidada PDF (Todos os Módulos)</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center"><Check size={16} className="mx-auto text-emerald-400" /></td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Alarmes & Notificações Push em Tempo Real</td>
+                      <td className="py-3 px-2 text-center"><X size={15} className="mx-auto text-zinc-600" /></td>
+                      <td className="py-3 px-2 text-center">Básico (Local)</td>
+                      <td className="py-3 px-2 text-center font-bold text-emerald-400">Tempo Real VIP</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-2 font-bold text-white">Suporte Humanizado</td>
+                      <td className="py-3 px-2 text-center">E-mail</td>
+                      <td className="py-3 px-2 text-center font-bold text-white">WhatsApp Direto</td>
+                      <td className="py-3 px-2 text-center font-bold text-emerald-400">VIP Prioritário</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

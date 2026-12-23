@@ -13,7 +13,6 @@ import { softDelete as softDeleteApi, restore as restoreApi } from "../lib/trash
 import { useAuth } from "../store/AuthContext";
 import { scheduleApprovedBudgetReminders, removeAlarmsForBudget, getBudgetRemindersEnabled, getBudgetReminderTimes, syncAlarmsWithBudgets } from "../lib/alarmSystem";
 import { broadcastAppNotification } from "../lib/syncHub";
-import { generateOrcamentoPdf } from "../services/pdfService";
 import { buildWhatsappMessage, openWhatsapp } from "../services/whatsApp";
 import { useLocation, useNavigate } from "react-router-dom";
 import NewBudgetModal from "./budgets/NewBudgetModal";
@@ -242,24 +241,22 @@ function VirtualizedBudgetList({
   }
 
   return (
-    <div className="flex flex-col gap-2 w-full pb-10">
-      {/* CABEÇALHO DO MODO LISTA NO DESKTOP */}
-      <div className="hidden lg:block w-full overflow-x-auto no-scrollbar">
-        <div className="flex items-center min-w-[1080px] 2xl:min-w-0 w-full px-4 py-2.5 text-xs font-black uppercase tracking-wider select-none bg-[#131315] border border-[#26262A] rounded-md">
-          <div className="flex items-center gap-3 w-[310px] 2xl:w-[350px] shrink-0">
-            <span className="w-7 text-center text-slate-400">EXP.</span>
-            <span className="w-24 text-left text-[var(--gm-primary)] font-black">EMISSÃO</span>
-            <span className="text-left text-[var(--gm-primary)] font-black">CLIENTE</span>
-          </div>
-          <div className="text-left w-[385px] 2xl:w-[440px] shrink-0 pl-4 2xl:pl-8">
-            <span className="text-[var(--gm-primary)] font-black">STATUS DO ORÇAMENTO</span>
-          </div>
-          <div className="text-left w-[195px] 2xl:w-[230px] shrink-0 pl-4 2xl:pl-12">
-            <span className="text-[var(--gm-primary)] font-black">VALOR TOTAL</span>
-          </div>
-          <div className="ml-auto text-right pr-2 min-w-[164px]">
-            <span className="text-[var(--gm-primary)] font-black">AÇÕES</span>
-          </div>
+    <div className="flex flex-col gap-2.5 w-full pb-10">
+      {/* CABEÇALHO DO MODO LISTA NO DESKTOP (GRID FLUIDO — SEM ROLAGEM HORIZONTAL EM NOTEBOOKS) */}
+      <div className="hidden lg:grid lg:grid-cols-[minmax(210px,1.25fr)_minmax(272px,auto)_minmax(115px,0.55fr)_minmax(144px,auto)] xl:grid-cols-[minmax(260px,1.35fr)_minmax(316px,auto)_minmax(132px,0.6fr)_minmax(164px,auto)] items-center gap-3 xl:gap-4 w-full px-4 py-2.5 text-[11px] font-black uppercase tracking-[0.07em] select-none bg-[#131315] border border-[#26262A] rounded-lg">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-7 text-center text-slate-400 shrink-0">EXP.</span>
+          <span className="w-[78px] text-left text-[var(--gm-primary)] font-black shrink-0">EMISSÃO</span>
+          <span className="text-left text-[var(--gm-primary)] font-black truncate">CLIENTE</span>
+        </div>
+        <div className="text-left">
+          <span className="text-[var(--gm-primary)] font-black">STATUS DO ORÇAMENTO</span>
+        </div>
+        <div className="text-right">
+          <span className="text-[var(--gm-primary)] font-black">VALOR TOTAL</span>
+        </div>
+        <div className="text-right pr-1">
+          <span className="text-[var(--gm-primary)] font-black">AÇÕES</span>
         </div>
       </div>
 
@@ -281,8 +278,188 @@ function VirtualizedBudgetList({
 
         const currentStatus = normalizeStatus(r.status);
         const isConcluido = currentStatus === "CONCLUIDO";
-        const isAprovado = currentStatus === "APROVADO";
-        const isCancelado = currentStatus === "CANCELADO";
+
+        const renderActionButtons = (mobileMode = false) => {
+          const btnExtra = mobileMode ? "!w-full !h-10 !min-h-[40px] gap-1.5 text-[11.5px] font-bold" : "";
+          if (tab === "LIXEIRA") {
+            return (
+              <>
+                <button
+                  className={`${listBtnClass("green")} ${btnExtra}`}
+                  title="Restaurar Orçamento"
+                  aria-label={`Restaurar orçamento de ${clientDisplayName}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    restore(r.id);
+                  }}
+                  type="button"
+                >
+                  <RotateCcw size={15} />
+                  {mobileMode && <span>Restaurar</span>}
+                </button>
+
+                <button
+                  className={`${listBtnClass("red")} ${btnExtra}`}
+                  title="Excluir Definitivamente"
+                  aria-label={`Excluir definitivamente orçamento de ${clientDisplayName}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    confirmHardDelete(r.id);
+                  }}
+                  type="button"
+                >
+                  <Trash2 size={15} />
+                  {mobileMode && <span>Excluir</span>}
+                </button>
+              </>
+            );
+          }
+
+          if (isConcluido || tab === "CONCLUIDOS") {
+            return (
+              <>
+                {setDuplicateId && (
+                  <button
+                    className={`${listBtnClass("orange")} ${btnExtra}`}
+                    title="Usar como modelo para novo orçamento"
+                    aria-label="Usar como modelo"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDuplicateId(r.id);
+                    }}
+                    type="button"
+                  >
+                    <Copy size={15} />
+                  </button>
+                )}
+
+                {handlePdf && (
+                  <button
+                    className={`${listBtnClass("orange")} ${btnExtra}`}
+                    title="Baixar PDF"
+                    aria-label="Baixar PDF"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePdf(r.id, r.tenant_id);
+                    }}
+                    type="button"
+                  >
+                    <FileDown size={15} />
+                  </button>
+                )}
+
+                <button
+                  className={`${listBtnClass("green")} ${btnExtra}`}
+                  title="Enviar via WhatsApp / Compartilhar"
+                  aria-label="Enviar via WhatsApp"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleShare(r);
+                  }}
+                  type="button"
+                  disabled={sharing === r.id}
+                >
+                  {sharing === r.id ? (
+                    <div className="w-3.5 h-3.5 border-2 border-[var(--gm-primary,#FE540B)] border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <WhatsAppIcon size={15} />
+                  )}
+                </button>
+
+                <button
+                  className={`${listBtnClass("red")} ${btnExtra}`}
+                  title="Mover para Lixeira"
+                  aria-label="Mover para Lixeira"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    softDelete(r.id);
+                  }}
+                  type="button"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </>
+            );
+          }
+
+          return (
+            <>
+              <button
+                className={`${listBtnClass("orange")} ${btnExtra}`}
+                title="Editar Orçamento"
+                aria-label={`Editar orçamento de ${clientDisplayName}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditId(r.id);
+                }}
+                type="button"
+              >
+                <Pencil size={15} />
+              </button>
+
+              <button
+                className={`${listBtnClass("orange")} ${btnExtra}`}
+                title="Enviar via WhatsApp / Compartilhar"
+                aria-label="Enviar via WhatsApp"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleShare(r);
+                }}
+                type="button"
+                disabled={sharing === r.id}
+              >
+                {sharing === r.id ? (
+                  <div className="w-3.5 h-3.5 border-2 border-[var(--gm-primary,#FE540B)] border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <WhatsAppIcon size={15} />
+                )}
+              </button>
+
+              {handlePdf && (
+                <button
+                  className={`${listBtnClass("orange")} ${btnExtra}`}
+                  title="Baixar PDF"
+                  aria-label="Baixar PDF"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handlePdf(r.id, r.tenant_id);
+                  }}
+                  type="button"
+                >
+                  <FileDown size={15} />
+                </button>
+              )}
+
+              {setReminderConfigOpen && (
+                <button
+                  className={`${listBtnClass("orange")} ${btnExtra}`}
+                  title="Lembretes / Programar"
+                  aria-label="Programar lembretes"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setReminderConfigOpen(true);
+                  }}
+                  type="button"
+                >
+                  <Bell size={15} />
+                </button>
+              )}
+
+              <button
+                className={`${listBtnClass("red")} ${btnExtra}`}
+                title="Mover para Lixeira"
+                aria-label="Mover para Lixeira"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  softDelete(r.id);
+                }}
+                type="button"
+              >
+                <Trash2 size={15} />
+              </button>
+            </>
+          );
+        };
 
         return (
           <div
@@ -291,7 +468,7 @@ function VirtualizedBudgetList({
             onMouseEnter={() => stopSignal?.(r.id)}
             onTouchStart={() => stopSignal?.(r.id)}
             onClick={() => stopSignal?.(r.id)}
-            className={`gm-budget-row bg-[#131315] rounded-md px-3.5 sm:px-4 py-2.5 transition-all duration-200 relative border border-[#26262A] hover:border-[#3F3F46] hover:bg-[#1B1B1E] !min-h-0 min-h-0 h-auto !h-auto ${
+            className={`gm-budget-row bg-[#131315] rounded-xl lg:rounded-lg px-3.5 sm:px-4 py-3 lg:py-2.5 transition-all duration-200 relative border border-[#26262A] hover:border-[#3F3F46] hover:bg-[#1B1B1E] !min-h-0 min-h-0 h-auto !h-auto ${
               isHighlighted ? "gm-signal-bottom-container" : ""
             }`}
           >
@@ -300,271 +477,181 @@ function VirtualizedBudgetList({
               onDismiss={() => stopSignal?.(r.id)}
             />
 
-            {/* LINHA PRINCIPAL DA BARRA EM UMA LINHA SÓ */}
-            <div className="w-full overflow-x-auto no-scrollbar">
-              <div className="flex items-center min-w-[1080px] 2xl:min-w-0 w-full min-h-0 py-0.5">
-                {/* IDENTIFICAÇÃO: EXPANSÃO + EMISSÃO + CLIENTE (COLUNA FIXA) */}
-                <div className="flex items-center gap-2.5 sm:gap-3 w-[310px] 2xl:w-[350px] shrink-0 min-w-0">
-                  {/* SETA DE EXPANSÃO DESTACADA */}
+            {/* LAYOUT MOBILE & TABLET (< lg): CARD EMPILHADO LIMPO SEM ROLAGEM HORIZONTAL */}
+            <div className="lg:hidden flex flex-col gap-3 w-full min-w-0">
+              <div className="flex items-start justify-between gap-2.5 min-w-0">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleRow(r.id);
                     }}
-                    className={`w-7 h-7 !w-7 !h-7 !p-0 p-0 rounded-[4px] flex items-center justify-center transition-all duration-200 border cursor-pointer shrink-0 ${
+                    className={`w-9 h-9 !w-9 !h-9 !p-0 p-0 rounded-[10px] flex items-center justify-center transition-all duration-200 border cursor-pointer shrink-0 mt-0.5 ${
                       isExpanded
-                        ? "bg-[var(--gm-primary)] text-white border-[var(--gm-primary)] scale-105"
-                        : "bg-[#1B1B1E] text-[var(--gm-primary)] border-[#26262A] hover:border-[var(--gm-primary)] hover:bg-[var(--gm-primary)]/15 hover:text-white"
+                        ? "bg-[var(--gm-primary)] text-white border-[var(--gm-primary)]"
+                        : "bg-[#1B1B1E] text-[var(--gm-primary)] border-[#26262A]"
                     } active:scale-95`}
-                    title={isExpanded ? "Recolher informações do orçamento" : `Expandir detalhes: ${clientDisplayName} • ${budgetTitle}`}
+                    title={isExpanded ? "Recolher detalhes" : "Expandir detalhes"}
                     aria-expanded={isExpanded}
                   >
                     <ChevronDown
-                      size={15}
-                      className={`transition-transform duration-300 stroke-[2.5] ${isExpanded ? "rotate-180" : ""}`}
+                      size={16}
+                      className={`transition-transform duration-200 stroke-[2.5] ${isExpanded ? "rotate-180" : ""}`}
                     />
                   </button>
 
-                  {/* EMISSÃO 24/08/2026 */}
                   <div
                     onClick={() => toggleRow(r.id)}
-                    className="flex items-center gap-1.5 shrink-0 cursor-pointer select-none whitespace-nowrap"
-                    title={`Data de Emissão: ${formattedDate}`}
+                    className="min-w-0 flex-1 cursor-pointer select-none"
                   >
-                    <span className="text-[11px] font-black text-[var(--gm-primary)] uppercase tracking-wider">
-                      EMISSÃO
-                    </span>
-                    <span className="text-xs font-mono tabular-nums font-bold text-white">
-                      {formattedDate}
-                    </span>
-                  </div>
-
-                  <span className="text-white/20 text-xs select-none shrink-0">•</span>
-
-                  {/* CLIENTE: DRA. VANESSA CARLA */}
-                  <div
-                    onClick={() => toggleRow(r.id)}
-                    className="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer select-none"
-                    title={`Cliente: ${clientDisplayName}`}
-                  >
-                    <span className="text-[11px] font-black text-[var(--gm-primary)] uppercase tracking-wider shrink-0">
-                      CLIENTE:
-                    </span>
-                    <span className="text-xs font-black text-white uppercase tracking-tight truncate">
+                    <div className="text-[14.5px] font-extrabold text-white uppercase tracking-tight truncate leading-snug">
                       {clientDisplayName}
-                    </span>
-                  </div>
-                </div>
-
-                {/* CÁPSULAS DE STATUS - ALINHADAS À ESQUERDA */}
-                <div className="flex items-center justify-start gap-1.5 w-[385px] 2xl:w-[440px] shrink-0 pl-4 2xl:pl-8">
-                  {STATUS_OPTIONS.map((opt) => {
-                    const isActive = currentStatus === opt.value;
-                    const activeCls = pillClass(opt.value);
-                    const inactiveCls = "gm-status-capsule--inactive";
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          updateStatusInstant(r.id, opt.value);
-                        }}
-                        className={`gm-status-capsule h-7 px-3 rounded-full text-[11px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer shrink-0 text-center whitespace-nowrap ${
-                          isActive ? activeCls : inactiveCls
-                        }`}
-                        title={`Alterar status para ${opt.label}`}
-                      >
-                        <span>{opt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* VALOR TOTAL - AFASTADO PARA A DIREITA E ALINHADO À ESQUERDA */}
-                <div
-                  onClick={() => toggleRow(r.id)}
-                  className="flex items-center justify-start gap-1.5 w-[195px] 2xl:w-[230px] shrink-0 pl-4 2xl:pl-12 whitespace-nowrap cursor-pointer select-none"
-                  title="Valor Total"
-                >
-                  <span className="text-[11px] font-black text-[var(--gm-primary)] uppercase tracking-wider">
-                    VALOR:
-                  </span>
-                  <span className="text-sm sm:text-base font-black tabular-nums text-white leading-none">
-                    {totalFormatted}
-                  </span>
-                  <span className="text-[11px] font-black text-[var(--gm-primary)] uppercase tracking-wider">
-                    TOTAL
-                  </span>
-                </div>
-
-                {/* BOTÕES DE AÇÃO DISTRIBUÍDOS HORIZONTALMENTE EM UMA LINHA SÓ */}
-                <div className="ml-auto flex items-center gap-1 sm:gap-1.5 flex-nowrap justify-end shrink-0 pr-2">
-                  {tab !== "LIXEIRA" ? (
-                    <>
-                      {(isConcluido || tab === "CONCLUIDOS") ? (
-                        /* ORÇAMENTOS CONCLUÍDOS: 4 BOTÕES (USAR MODELO, GERAR PDF, WHATSAPP, LIXEIRA) */
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-white/55 font-mono tabular-nums">
+                      <span>{formattedDate}</span>
+                      {budgetTitle && budgetTitle !== "Orçamento" && (
                         <>
-                          {setDuplicateId && (
-                            <button
-                              className={listBtnClass("orange")}
-                              title="Usar como modelo para novo orçamento"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDuplicateId(r.id);
-                              }}
-                              type="button"
-                            >
-                              <Copy size={15} />
-                            </button>
-                          )}
-
-                          {handlePdf && (
-                            <button
-                              className={listBtnClass("orange")}
-                              title="Baixar PDF"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handlePdf(r.id, r.tenant_id);
-                              }}
-                              type="button"
-                            >
-                              <FileDown size={15} />
-                            </button>
-                          )}
-
-                          <button
-                            className={listBtnClass("green")}
-                            title="Enviar via WhatsApp / Compartilhar"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleShare(r);
-                            }}
-                            type="button"
-                            disabled={sharing === r.id}
-                          >
-                            {sharing === r.id ? (
-                              <div className="w-3.5 h-3.5 border-2 border-[var(--gm-primary,#FE540B)] border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <WhatsAppIcon size={15} />
-                            )}
-                          </button>
-
-                          <button
-                            className={listBtnClass("red")}
-                            title="Mover para Lixeira"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              softDelete(r.id);
-                            }}
-                            type="button"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </>
-                      ) : (
-                        /* DEMAIS STATUS: EDITAR, WHATSAPP, PDF, LEMBRETES, LIXEIRA */
-                        <>
-                          <button
-                            className={listBtnClass("orange")}
-                            title="Editar Orçamento"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditId(r.id);
-                            }}
-                            type="button"
-                          >
-                            <Pencil size={15} />
-                          </button>
-
-                          <button
-                            className={listBtnClass("orange")}
-                            title="Enviar via WhatsApp / Compartilhar"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleShare(r);
-                            }}
-                            type="button"
-                            disabled={sharing === r.id}
-                          >
-                            {sharing === r.id ? (
-                              <div className="w-3.5 h-3.5 border-2 border-[var(--gm-primary,#FE540B)] border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <WhatsAppIcon size={15} />
-                            )}
-                          </button>
-
-                          {handlePdf && (
-                            <button
-                              className={listBtnClass("orange")}
-                              title="Baixar PDF"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handlePdf(r.id, r.tenant_id);
-                              }}
-                              type="button"
-                            >
-                              <FileDown size={15} />
-                            </button>
-                          )}
-
-                          {setReminderConfigOpen && (
-                            <button
-                              className={listBtnClass("orange")}
-                              title="Lembretes / Programar"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setReminderConfigOpen(true);
-                              }}
-                              type="button"
-                            >
-                              <Bell size={15} />
-                            </button>
-                          )}
-
-                          <button
-                            className={listBtnClass("red")}
-                            title="Mover para Lixeira"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              softDelete(r.id);
-                            }}
-                            type="button"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          <span className="text-white/25">•</span>
+                          <span className="truncate font-sans font-medium">{budgetTitle}</span>
                         </>
                       )}
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className={listBtnClass("green")}
-                        title="Restaurar Orçamento"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          restore(r.id);
-                        }}
-                        type="button"
-                      >
-                        <RotateCcw size={15} />
-                      </button>
-
-                      <button
-                        className={listBtnClass("red")}
-                        title="Excluir Definitivamente"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          confirmHardDelete(r.id);
-                        }}
-                        type="button"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </>
-                  )}
+                    </div>
+                  </div>
                 </div>
+
+                <div
+                  onClick={() => toggleRow(r.id)}
+                  className="text-right shrink-0 cursor-pointer select-none pl-1"
+                >
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Total</div>
+                  <div className="text-[15.5px] font-black tabular-nums text-white leading-tight whitespace-nowrap">
+                    {totalFormatted}
+                  </div>
+                </div>
+              </div>
+
+              {/* CÁPSULAS DE STATUS COM QUEBRA SUAVE E ALVO DE TOQUE CONFORTÁVEL */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {STATUS_OPTIONS.map((opt) => {
+                  const isActive = currentStatus === opt.value;
+                  const activeCls = pillClass(opt.value);
+                  const inactiveCls = "gm-status-capsule--inactive";
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateStatusInstant(r.id, opt.value);
+                      }}
+                      className={`gm-status-capsule h-8 px-3 rounded-full text-[11.5px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer shrink-0 text-center whitespace-nowrap ${
+                        isActive ? activeCls : inactiveCls
+                      }`}
+                      title={`Alterar status para ${opt.label}`}
+                    >
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* BARRA DE AÇÕES MOBILE COM ALVOS >= 40PX */}
+              <div
+                className={`grid gap-2 pt-2.5 border-t border-white/[0.07] ${
+                  tab === "LIXEIRA"
+                    ? "grid-cols-2"
+                    : isConcluido || tab === "CONCLUIDOS"
+                    ? "grid-cols-4"
+                    : "grid-cols-5"
+                }`}
+              >
+                {renderActionButtons(true)}
+              </div>
+            </div>
+
+            {/* LAYOUT DESKTOP (lg+): GRID FLUIDO ALINHADO AO CABEÇALHO — ZERO OVERFLOW HORIZONTAL */}
+            <div className="hidden lg:grid lg:grid-cols-[minmax(210px,1.25fr)_minmax(272px,auto)_minmax(115px,0.55fr)_minmax(144px,auto)] xl:grid-cols-[minmax(260px,1.35fr)_minmax(316px,auto)_minmax(132px,0.6fr)_minmax(164px,auto)] items-center gap-3 xl:gap-4 w-full min-h-0 py-0.5">
+              {/* COLUNA 1: EXPANSÃO + EMISSÃO + CLIENTE */}
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleRow(r.id);
+                  }}
+                  className={`w-7 h-7 !w-7 !h-7 !p-0 p-0 rounded-[6px] flex items-center justify-center transition-all duration-200 border cursor-pointer shrink-0 ${
+                    isExpanded
+                      ? "bg-[var(--gm-primary)] text-white border-[var(--gm-primary)] scale-105"
+                      : "bg-[#1B1B1E] text-[var(--gm-primary)] border-[#26262A] hover:border-[var(--gm-primary)] hover:bg-[var(--gm-primary)]/15 hover:text-white"
+                  } active:scale-95`}
+                  title={isExpanded ? "Recolher informações do orçamento" : `Expandir detalhes: ${clientDisplayName} • ${budgetTitle}`}
+                  aria-expanded={isExpanded}
+                >
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform duration-300 stroke-[2.5] ${isExpanded ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                <span
+                  onClick={() => toggleRow(r.id)}
+                  className="w-[78px] shrink-0 text-[12px] font-mono tabular-nums font-semibold text-white/80 cursor-pointer select-none whitespace-nowrap"
+                  title={`Data de Emissão: ${formattedDate}`}
+                >
+                  {formattedDate}
+                </span>
+
+                <div
+                  onClick={() => toggleRow(r.id)}
+                  className="min-w-0 flex-1 cursor-pointer select-none"
+                  title={`Cliente: ${clientDisplayName}${budgetTitle ? ` — ${budgetTitle}` : ""}`}
+                >
+                  <span className="block text-[12.5px] xl:text-[13px] font-extrabold text-white uppercase tracking-tight truncate">
+                    {clientDisplayName}
+                  </span>
+                </div>
+              </div>
+
+              {/* COLUNA 2: CÁPSULAS DE STATUS */}
+              <div className="flex items-center justify-start gap-1 xl:gap-1.5 flex-nowrap">
+                {STATUS_OPTIONS.map((opt) => {
+                  const isActive = currentStatus === opt.value;
+                  const activeCls = pillClass(opt.value);
+                  const inactiveCls = "gm-status-capsule--inactive";
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateStatusInstant(r.id, opt.value);
+                      }}
+                      className={`gm-status-capsule h-7 px-2.5 xl:px-3 rounded-full text-[10.5px] xl:text-[11px] font-extrabold tracking-tight transition-all flex items-center justify-center border cursor-pointer shrink-0 text-center whitespace-nowrap ${
+                        isActive ? activeCls : inactiveCls
+                      }`}
+                      title={`Alterar status para ${opt.label}`}
+                    >
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* COLUNA 3: VALOR TOTAL */}
+              <div
+                onClick={() => toggleRow(r.id)}
+                className="flex items-center justify-end whitespace-nowrap cursor-pointer select-none"
+                title="Valor Total"
+              >
+                <span className="text-[13.5px] xl:text-[15px] font-black tabular-nums text-white leading-none">
+                  {totalFormatted}
+                </span>
+              </div>
+
+              {/* COLUNA 4: BOTÕES DE AÇÃO */}
+              <div className="flex items-center gap-1 xl:gap-1.5 flex-nowrap justify-end shrink-0">
+                {renderActionButtons(false)}
               </div>
             </div>
 
@@ -1305,7 +1392,9 @@ export default function Budgets() {
     const needle = q.trim().toLowerCase();
 
     const isTrash = tab === "LIXEIRA";
-    const base = rows.filter((r) => (isTrash ? !!r.deleted_at : !r.deleted_at));
+    const isBudgetDeleted = (r: any) =>
+      Boolean(r?.deleted_at) || r?.is_deleted === true || String(r?.status || "").toLowerCase() === "lixeira";
+    const base = rows.filter((r) => (isTrash ? isBudgetDeleted(r) : !isBudgetDeleted(r)));
 
     let byTab = (() => {
       if (isTrash) return base;
@@ -1491,6 +1580,7 @@ export default function Budgets() {
         isPrint: String(i.service_type || "").toUpperCase().includes("IMP"),
       }));
 
+      const { generateOrcamentoPdf } = await import("../services/pdfService");
       await generateOrcamentoPdf(
         {
           id: fullBudget.id,

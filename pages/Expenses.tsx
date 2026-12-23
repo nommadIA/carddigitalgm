@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { Page } from "../components/ui/Page";
 import { supabase } from "../lib/supabase";
 import { softDelete as softDeleteApi, restore as restoreApi } from "../lib/trash";
+import { getPageCache, setPageCache } from "../lib/pageDataCache";
 import {
   Plus,
   Trash2,
@@ -186,14 +187,6 @@ export default function Expenses() {
   const { subscription, canAccess, checkQuota, isExpired } = usePlanAccess();
   const expensesAccess = canAccess("expenses");
   const recurringAccess = canAccess("expenses_recurring");
-  const [expenses, setExpenses] = useState<ExpenseUI[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [lockModal, setLockModal] = useState<{
-    title: string;
-    reason?: string;
-    requiredPlan?: PlanId;
-  } | null>(null);
-
   const location = useLocation();
 
   const [month, setMonth] = useState(() => {
@@ -205,6 +198,16 @@ export default function Expenses() {
   const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
 
   const [tab, setTab] = useState<"active" | "recurring" | "trash">("active");
+  const expensesCacheKey = `expenses:${tenantId || "anon"}:${month}:${tab}`;
+  const [expenses, setExpenses] = useState<ExpenseUI[]>(
+    () => getPageCache<ExpenseUI[]>(expensesCacheKey) ?? []
+  );
+  const [loading, setLoading] = useState(() => !getPageCache<ExpenseUI[]>(expensesCacheKey));
+  const [lockModal, setLockModal] = useState<{
+    title: string;
+    reason?: string;
+    requiredPlan?: PlanId;
+  } | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "pending">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -292,7 +295,13 @@ export default function Expenses() {
   }, [location.search]);
 
   async function loadExpenses() {
-    setLoading(true);
+    const cached = getPageCache<ExpenseUI[]>(expensesCacheKey);
+    if (cached) {
+      setExpenses(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const { startISO, nextISO } = monthRange(month);
 
@@ -385,6 +394,7 @@ export default function Expenses() {
       }
 
       setExpenses(rows);
+      setPageCache(expensesCacheKey, rows);
     } catch (e) {
       console.error("Error loading expenses:", e);
     } finally {

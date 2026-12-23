@@ -21,6 +21,7 @@ import { Lock } from "lucide-react";
 import { usePlanAccess } from "../hooks/usePlanAccess";
 import PlanLockedNotice from "../components/plans/PlanLockedNotice";
 import { PlanId } from "../lib/subscriptionPlans";
+import { getPageCache, setPageCache } from "../lib/pageDataCache";
 
 const cardBase =
   "gm-bg-glass-card relative rounded-lg transition-all bg-[#131315] border border-[#26262A] hover:border-[#3F3F46] overflow-hidden";
@@ -347,8 +348,9 @@ export default function Clients() {
   const { subscription, checkQuota, isExpired } = usePlanAccess();
   const isMobile = useIsMobile(860);
 
-  const [rows, setRows] = useState<ClientRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const clientsCacheKey = `clients:${tenantId || "anon"}`;
+  const [rows, setRows] = useState<ClientRow[]>(() => getPageCache<ClientRow[]>(clientsCacheKey) ?? []);
+  const [loading, setLoading] = useState(() => !getPageCache<ClientRow[]>(clientsCacheKey));
 
   const [tab, setTab] = useState<"ATIVOS" | "LIXEIRA">("ATIVOS");
   const [q, setQ] = useState("");
@@ -428,9 +430,11 @@ export default function Clients() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId]);
 
-  async function load() {
+  async function load(silent = false) {
     if (!tenantId) return;
-    setLoading(true);
+    if (!silent && !getPageCache<ClientRow[]>(clientsCacheKey)) {
+      setLoading(true);
+    }
     try {
       const { data, error } = await supabase
         .from("clients")
@@ -439,7 +443,9 @@ export default function Clients() {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      setRows((data || []) as ClientRow[]);
+      const nextRows = (data || []) as ClientRow[];
+      setRows(nextRows);
+      setPageCache(clientsCacheKey, nextRows);
     } catch (e) {
       console.error(e);
     } finally {

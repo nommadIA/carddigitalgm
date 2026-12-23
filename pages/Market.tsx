@@ -17,6 +17,7 @@ import { GoogleGenAI } from '@google/genai';
 import { usePlanAccess } from '../hooks/usePlanAccess';
 import PlanLockedNotice from '../components/plans/PlanLockedNotice';
 import { PlanId } from '../lib/subscriptionPlans';
+import { getPageCache, setPageCache } from '../lib/pageDataCache';
 
 type CartItem = {
   id: string;
@@ -100,11 +101,15 @@ const Market = () => {
     requiredPlan?: PlanId;
   } | null>(null);
   
-  const [walletBalance, setWalletBalance] = useState(0);
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const marketWalletKey = `market:wallet:${tenantId || "anon"}:${user?.id || "anon"}`;
+  const marketCartKey = `market:cart:${tenantId || "anon"}:${user?.id || "anon"}`;
+  const marketHistKey = `market:hist:${tenantId || "anon"}:${user?.id || "anon"}`;
+
+  const [walletBalance, setWalletBalance] = useState(() => getPageCache<number>(marketWalletKey) ?? 0);
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => getPageCache<CartItem[]>(marketCartKey) ?? []);
   const [loading, setLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [history, setHistory] = useState<MarketHistory[]>([]);
+  const [history, setHistory] = useState<MarketHistory[]>(() => getPageCache<MarketHistory[]>(marketHistKey) ?? []);
   const [showHistory, setShowHistory] = useState(false);
   const [expandedMonths, setExpandedMonths] = useState<Set<string>>(new Set());
 
@@ -282,7 +287,9 @@ const Market = () => {
         .eq("tenant_id", tenantId)
         .eq("user_id", user?.id)
         .maybeSingle();
-    setWalletBalance(Number(data?.balance ?? 0));
+    const bal = Number(data?.balance ?? 0);
+    setWalletBalance(bal);
+    setPageCache(marketWalletKey, bal);
     setLoading(false);
   };
 
@@ -295,11 +302,16 @@ const Market = () => {
         .is("deleted_at", null)
         .order("created_at", { ascending: false });
     
-    if (data) setCartItems(data);
+    if (data) {
+      setCartItems(data);
+      setPageCache(marketCartKey, data);
+    }
   };
 
   const fetchHistory = async () => {
-    setHistoryLoading(true);
+    if (!getPageCache(marketHistKey)) {
+      setHistoryLoading(true);
+    }
     try {
         const { data, error } = await supabase
             .from("market_transactions")
@@ -333,6 +345,7 @@ const Market = () => {
         }).sort((a, b) => b.month.localeCompare(a.month));
 
         setHistory(formatted);
+        setPageCache(marketHistKey, formatted);
     } catch (e) {
         console.error(e);
     } finally {

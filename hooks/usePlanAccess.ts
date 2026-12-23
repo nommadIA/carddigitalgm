@@ -13,6 +13,43 @@ import {
   syncUserSubscriptionFromCloud,
 } from "../lib/subscriptionPlans";
 
+const CLOUD_SYNC_COOLDOWN_MS = 30_000;
+let lastCloudSyncKey = "";
+let lastCloudSyncAt = 0;
+let inFlightCloudSync: Promise<UserSubscriptionState> | null = null;
+
+async function dedupedSyncCloud(
+  tenantId: string | null | undefined,
+  email: string | null | undefined,
+  force = false
+): Promise<UserSubscriptionState> {
+  const key = `${tenantId || ""}|${(email || "").toLowerCase()}`;
+  const now = Date.now();
+
+  if (!force && key === lastCloudSyncKey && now - lastCloudSyncAt < CLOUD_SYNC_COOLDOWN_MS) {
+    return getUserSubscription(tenantId, email);
+  }
+
+  if (inFlightCloudSync && key === lastCloudSyncKey) {
+    return inFlightCloudSync;
+  }
+
+  lastCloudSyncKey = key;
+  const req = syncUserSubscriptionFromCloud(tenantId, email)
+    .then((synced) => {
+      lastCloudSyncAt = Date.now();
+      return synced;
+    })
+    .finally(() => {
+      if (inFlightCloudSync === req) {
+        inFlightCloudSync = null;
+      }
+    });
+
+  inFlightCloudSync = req;
+  return req;
+}
+
 export function usePlanAccess() {
   const { tenantId, user, isAdmin } = useAuth();
   const [subscription, setSubscription] = useState<UserSubscriptionState>(() =>
@@ -20,25 +57,47 @@ export function usePlanAccess() {
   );
 
   const refreshLocal = useCallback(() => {
-    setSubscription(getUserSubscription(tenantId, user?.email));
+    const next = getUserSubscription(tenantId, user?.email);
+    setSubscription((prev) =>
+      prev.planId === next.planId &&
+      prev.status === next.status &&
+      prev.isActive === next.isActive &&
+      prev.daysRemaining === next.daysRemaining &&
+      prev.expiresAt === next.expiresAt &&
+      prev.isSuperAdmin === next.isSuperAdmin
+        ? prev
+        : next
+    );
   }, [tenantId, user?.email]);
 
-  const refreshCloud = useCallback(async () => {
-    const synced = await syncUserSubscriptionFromCloud(tenantId, user?.email);
-    setSubscription(synced);
-  }, [tenantId, user?.email]);
+  const refreshCloud = useCallback(
+    async (force = false) => {
+      const synced = await dedupedSyncCloud(tenantId, user?.email, force);
+      setSubscription((prev) =>
+        prev.planId === synced.planId &&
+        prev.status === synced.status &&
+        prev.isActive === synced.isActive &&
+        prev.daysRemaining === synced.daysRemaining &&
+        prev.expiresAt === synced.expiresAt &&
+        prev.isSuperAdmin === synced.isSuperAdmin
+          ? prev
+          : synced
+      );
+    },
+    [tenantId, user?.email]
+  );
 
   useEffect(() => {
     refreshLocal();
-    void refreshCloud();
+    void refreshCloud(false);
 
     const handlePlanUpdated = () => refreshLocal();
     const handleRemotePlanChanged = () => {
-      void refreshCloud();
+      void refreshCloud(true);
     };
     const handleFocus = () => {
       if (document.visibilityState === "visible") {
-        void refreshCloud();
+        void refreshCloud(false);
       }
     };
 
